@@ -1,0 +1,26 @@
+# MpvG – zasady pracy
+
+Projekt: MpvG (fork REX Player, repo laszko14/MpvG). Język rozmów: polski. Odpowiedzi krótkie: najpierw wynik, potem uzasadnienie i następny krok.
+
+## Przeznaczenie
+Aplikacja służy tylko do odtwarzania linków do strumieni wideo z 1DM (Android) i BrowserG, wyłącznie na telefonie Łukasza. YouTube nie jest używany. Nie udostępniamy APK innym (licencja GPLv3 libmpv/FFmpeg wymagałaby wtedy dołączenia źródeł i licencji).
+
+## Sposób pracy
+- Nie używaj agentów ani subagentów (Agent, Task, równoległe sesje). Wszystko rób bezpośrednio narzędziami.
+- Oszczędzaj limit: czytaj tylko potrzebne pliki i fragmenty, nie przeszukuj całego repo bez potrzeby, nie powtarzaj poleceń, nie uruchamiaj zbędnych buildów i testów.
+- Nie kosztem jakości: zrozum kod przed zmianą, po zmianie sprawdź diff, błędy naprawiaj u przyczyny.
+- Nie zmieniaj niczego w GitHubie (commit, push, merge, ustawienia, workflow) bez wyraźnej zgody Łukasza.
+
+## Funkcje
+- Zachowaj: odtwarzanie strumieni z 1DM i BrowserG, mpv.conf, Ambient, filtry audio, skrypty, gesty.
+- Wyłączone na razie (w konfiguracji, bez usuwania kodu): yt-dlp, Jellyfin, SMB, FTP, WebDAV, Web Share, Shorts, skanowanie biblioteki, aktualizator REX Playera. Kod usuwamy dopiero po osobnej zgodzie Łukasza.
+
+## Build i wersje
+- APK buduj tylko w GitHub Actions, po zatwierdzonej zmianie. Po uruchomieniu workflow zatrzymaj się i czekaj na informację od Łukasza, bez odpytywania statusu.
+- Wersje: v0.1, v0.2 itd., rosnący versionCode, stały podpis.
+- applicationId: io.github.laszko14.mpvg.
+
+## Podpis i sekrety
+- Klucz podpisu i hasła nigdy w repozytorium, logach ani rozmowach. Hasła trafiają do sekretów GitHub, które wpisuje sam Łukasz.
+- Klucz generuje się lokalnie na komputerze Łukasza, nie w chmurze.
+- Kopia zapasowa pliku klucza leży poza repozytorium (utrata klucza uniemożliwia aktualizacje).
