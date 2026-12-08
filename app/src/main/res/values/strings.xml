@@ -1217,4 +1217,11 @@ To access private space, long press on the app name at the top of the main scree
     <!-- Video variants -->
     <string name="player_video_variants">Video quality (variants)</string>
     <string name="player_video_variant_n">Variant %1$d</string>
+
+    <!-- Hardware decoding mode -->
+    <string name="pref_hwdec_mode">Hardware decoding mode</string>
+    <string name="pref_hwdec_mode_zero_copy">HW+ (mediacodec)</string>
+    <string name="pref_hwdec_mode_zero_copy_summary">HW+ (default): fastest, but may be unstable on some devices.</string>
+    <string name="pref_hwdec_mode_copy">HW (mediacodec-copy)</string>
+    <string name="pref_hwdec_mode_copy_summary">HW: copies frames to RAM, slightly slower but safer when HW+ shows glitches or crashes. Takes effect on the next video.</string>
 </resources>

@@ -110,7 +110,7 @@ class MPVView(
     // mediacodec-copy (HW) is omitted as it often causes Surface-related crashes on certain devices
     MPVLib.setOptionString(
       "hwdec",
-      if (decoderPreferences.tryHWDecoding.get()) "mediacodec,no" else "no",
+      if (decoderPreferences.tryHWDecoding.get()) decoderPreferences.hwDecodeMode.get().mpvValue else "no",
     )
     MPVLib.setOptionString("hwdec-codecs", "all")
     MPVLib.setOptionString("ytdl", if (FeatureFlags.YTDL) "yes" else "no")

@@ -1,14 +1,26 @@
 package app.marlboroadvance.mpvex.preferences
 
+import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.preferences.preference.PreferenceStore
 import app.marlboroadvance.mpvex.preferences.preference.getEnum
 import app.marlboroadvance.mpvex.ui.player.Debanding
+
+/** Hardware decoding mode used when "Try hardware decoding" is on (mpv `hwdec`). */
+enum class HwDecodeMode(
+  @androidx.annotation.StringRes val titleRes: Int,
+  @androidx.annotation.StringRes val summaryRes: Int,
+  val mpvValue: String,
+) {
+  ZeroCopy(R.string.pref_hwdec_mode_zero_copy, R.string.pref_hwdec_mode_zero_copy_summary, "mediacodec,no"),
+  Copy(R.string.pref_hwdec_mode_copy, R.string.pref_hwdec_mode_copy_summary, "mediacodec-copy,no"),
+}
 
 class DecoderPreferences(
   preferenceStore: PreferenceStore,
 ) {
   val profile = preferenceStore.getString("mpv_profile", "fast")
   val tryHWDecoding = preferenceStore.getBoolean("try_hw_dec", true)
+  val hwDecodeMode = preferenceStore.getEnum("hw_decode_mode", HwDecodeMode.ZeroCopy)
   val gpuNext = preferenceStore.getBoolean("gpu_next")
   val useVulkan = preferenceStore.getBoolean("use_vulkan", false)
   val useYUV420P = preferenceStore.getBoolean("use_yuv420p", false)

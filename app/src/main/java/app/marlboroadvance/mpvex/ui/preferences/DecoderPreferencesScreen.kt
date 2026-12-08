@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.preferences.DecoderPreferences
+import app.marlboroadvance.mpvex.preferences.HwDecodeMode
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.presentation.Screen
 import app.marlboroadvance.mpvex.ui.player.Debanding
@@ -121,6 +122,25 @@ object DecoderPreferencesScreen : Screen {
                 },
                 title = { Text(stringResource(R.string.pref_decoder_try_hw_dec_title)) },
               )
+
+              if (tryHWDecoding) {
+                PreferenceDivider()
+
+                val hwMode by preferences.hwDecodeMode.collectAsState()
+                ListPreference(
+                  value = hwMode,
+                  onValueChange = preferences.hwDecodeMode::set,
+                  values = HwDecodeMode.entries,
+                  valueToText = { androidx.compose.ui.text.AnnotatedString(context.getString(it.titleRes)) },
+                  title = { Text(stringResource(R.string.pref_hwdec_mode)) },
+                  summary = {
+                    Text(
+                      text = stringResource(hwMode.summaryRes),
+                      color = MaterialTheme.colorScheme.outline,
+                    )
+                  },
+                )
+              }
 
               PreferenceDivider()
 
