@@ -388,6 +388,13 @@ object SearchablePreferences {
                 screen = DecoderPreferencesScreen,
             ))
             add(SearchablePreference(
+                titleRes = R.string.pref_decoder_interpolation_title,
+                summaryRes = R.string.pref_decoder_interpolation_summary,
+                keywords = listOf("interpolation", "smooth", "fps", "motion", "display-resample"),
+                category = "Decoder",
+                screen = DecoderPreferencesScreen,
+            ))
+            add(SearchablePreference(
                 titleRes = R.string.pref_decoder_yuv420p_title,
                 summaryRes = R.string.pref_decoder_yuv420p_summary,
                 keywords = listOf("yuv420p", "chroma", "subsampling", "format", "compatibility"),

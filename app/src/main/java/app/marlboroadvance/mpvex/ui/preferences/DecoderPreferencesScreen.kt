@@ -241,6 +241,21 @@ object DecoderPreferencesScreen : Screen {
 
               PreferenceDivider()
 
+              val frameInterpolation by preferences.frameInterpolation.collectAsState()
+              SwitchPreference(
+                value = frameInterpolation,
+                onValueChange = { preferences.frameInterpolation.set(it) },
+                title = { Text(stringResource(R.string.pref_decoder_interpolation_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_decoder_interpolation_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
+
+              PreferenceDivider()
+
               val useYUV420p by preferences.useYUV420P.collectAsState()
               SwitchPreference(
                 value = useYUV420p,

@@ -118,6 +118,12 @@ class MPVView(
     if (decoderPreferences.useYUV420P.get()) {
       MPVLib.setOptionString("vf", "format=yuv420p")
     }
+    if (decoderPreferences.frameInterpolation.get()) {
+      // Smoother motion (e.g. 24/30 fps on a higher refresh rate display); off by default
+      MPVLib.setOptionString("video-sync", "display-resample")
+      MPVLib.setOptionString("interpolation", "yes")
+      MPVLib.setOptionString("tscale", "oversample")
+    }
     val logLevel = if (advancedPreferences.verboseLogging.get()) "v" else "warn"
     MPVLib.setOptionString("msg-level", "all=$logLevel")
 
