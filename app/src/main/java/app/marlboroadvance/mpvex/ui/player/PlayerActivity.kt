@@ -2036,7 +2036,6 @@ class PlayerActivity :
       val props = listOf("interpolation", "tscale", "video-sync", "display-fps", "display-fps-override","display-resample", "display-sync-active")
       val text = props.joinToString(", ") { "$it=${runCatching { MPVLib.getPropertyString(it) }.getOrNull()}" }
       Log.i(TAG, "Interpolation state: $text")
-      runCatching { MPVLib.command("show-text", "Interpolation: $text", "6000") }
     }
   }
 
