@@ -39,7 +39,7 @@ jobs:
 
           echo "${{ secrets.SIGNING_KEYSTORE }}" | base64 -d > release.keystore
 
-          APK_COUNT=$(find "$RELEASE_DIR" -name "app-*-release.apk" -type f | wc -l)
+          APK_COUNT=$(find "$RELEASE_DIR" -name "app-*-release-unsigned.apk" -type f | wc -l)
           if [ "$APK_COUNT" -eq 0 ]; then
             echo "No unsigned APK files found"
             ls -lah "$RELEASE_DIR"
@@ -47,7 +47,7 @@ jobs:
             exit 1
           fi
 
-          find "$RELEASE_DIR" -name "app-*-release.apk" -type f | while read -r apk; do
+          find "$RELEASE_DIR" -name "app-*-release-unsigned.apk" -type f | while read -r apk; do
             signed_apk="${apk/-unsigned/}"
 
             $ANDROID_HOME/build-tools/34.0.0/apksigner sign \
