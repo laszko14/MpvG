@@ -122,6 +122,7 @@ class PlayerActivity :
    * Preferences for player settings.
    */
   private val playerPreferences: PlayerPreferences by inject()
+  private val decoderPreferences: app.marlboroadvance.mpvex.preferences.DecoderPreferences by inject()
 
   /**
    * Preferences for gesture settings.
@@ -1944,6 +1945,17 @@ class PlayerActivity :
     }
   }
 
+  /** Diagnostics: logs and briefly shows the effective interpolation-related mpv properties. */
+  private fun logInterpolationState() {
+    lifecycleScope.launch {
+      kotlinx.coroutines.delay(1500) // VO needs a moment to report display-fps
+      val props = listOf("interpolation", "tscale", "video-sync", "display-fps", "display-resample", "display-sync-active")
+      val text = props.joinToString(", ") { "$it=${runCatching { MPVLib.getPropertyString(it) }.getOrNull()}" }
+      Log.i(TAG, "Interpolation state: $text")
+      runCatching { MPVLib.command("show-text", "Interpolation: $text", "6000") }
+    }
+  }
+
   /**
    * Handles the file loaded event from MPV.
    * Initializes playback state, loads saved playback data, restores custom settings,
@@ -1951,6 +1963,7 @@ class PlayerActivity :
    */
   private fun handleFileLoaded() {
     isOrientationRestored = false
+    if (decoderPreferences.frameInterpolation.get()) logInterpolationState()
     // Extract fileName from intent only if not already set
     // This preserves fileName set in onNewIntent or onCreate
     if (fileName.isBlank()) {
