@@ -353,7 +353,6 @@ object AppearancePreferencesScreen : Screen {
                                     Text(
                                         text = stringResource(id = R.string.pref_appearance_tab_network_title),
                                     )
-                            }
                                 },
                                 summary = {
                                     Text(
@@ -362,6 +361,7 @@ object AppearancePreferencesScreen : Screen {
                                     )
                                 }
                             )
+                            }
                         }
                     }
 
