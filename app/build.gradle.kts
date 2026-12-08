@@ -176,6 +176,12 @@ dependencies {
   implementation(libs.androidx.material3.icons.extended)
   implementation(libs.androidx.compose.animation.graphics)
   implementation(libs.mediasession)
+
+  // Media3 (ExoPlayer) - second playback engine for DASH and fallback
+  implementation(libs.media3.exoplayer)
+  implementation(libs.media3.exoplayer.dash)
+  implementation(libs.media3.exoplayer.hls)
+  implementation(libs.media3.ui)
   implementation(libs.androidx.documentfile)
   implementation(libs.saveable)
 

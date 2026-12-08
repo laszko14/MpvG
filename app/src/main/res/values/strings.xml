@@ -156,6 +156,15 @@
 
     <string name="pref_player">Player</string>
     <string name="pref_player_summary">Orientation, gestures and controls</string>
+    <string name="pref_playback_engine">Playback engine</string>
+    <string name="pref_playback_engine_auto">Auto</string>
+    <string name="pref_playback_engine_auto_summary">mpv for everything. Media3 for DASH (.mpd) links and for streams mpv fails to open. In Media3 mode Ambient, audio filters, Lua scripts and mpv.conf are unavailable.</string>
+    <string name="pref_playback_engine_mpv">mpv</string>
+    <string name="pref_playback_engine_mpv_summary">Always mpv. All features available, but DASH (.mpd) links will not play.</string>
+    <string name="pref_playback_engine_media3">Media3 (ExoPlayer)</string>
+    <string name="pref_playback_engine_media3_summary">Always Media3. Ambient, audio filters, Lua scripts and mpv.conf are unavailable. Basic controls only.</string>
+    <string name="media3_switch_to_mpv">mpv</string>
+    <string name="media3_playback_error">Media3 could not play this stream: %1$s</string>
     <string name="pref_player_orientation">Orientation</string>
     <string name="pref_player_orientation_free">Free</string>
     <string name="pref_player_orientation_video">Video</string>

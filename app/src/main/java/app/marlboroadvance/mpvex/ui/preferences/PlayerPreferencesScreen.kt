@@ -24,6 +24,7 @@ import app.marlboroadvance.mpvex.preferences.PlayerPreferences
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.presentation.Screen
 import app.marlboroadvance.mpvex.ui.player.PlayerOrientation
+import app.marlboroadvance.mpvex.ui.player.engine.PlaybackEngine
 import app.marlboroadvance.mpvex.ui.player.controls.components.sheets.toFixed
 import app.marlboroadvance.mpvex.ui.utils.LocalBackStack
 import kotlinx.serialization.Serializable
@@ -79,6 +80,23 @@ object PlayerPreferencesScreen : Screen {
           
           item {
             PreferenceCard {
+              val engine by preferences.playbackEngine.collectAsState()
+              ListPreference(
+                value = engine,
+                onValueChange = preferences.playbackEngine::set,
+                values = PlaybackEngine.entries,
+                valueToText = { AnnotatedString(context.getString(it.titleRes)) },
+                title = { Text(text = stringResource(id = R.string.pref_playback_engine)) },
+                summary = {
+                  Text(
+                    text = stringResource(id = engine.summaryRes),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
+
+              PreferenceDivider()
+
               val orientation by preferences.orientation.collectAsState()
               ListPreference(
                 value = orientation,
