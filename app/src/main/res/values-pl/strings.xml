@@ -1218,4 +1218,8 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="stream_reconnecting">Utracono połączenie. Ponawiam (%1$d/%2$d)…</string>
     <string name="stream_link_expired">Link wygasł lub jest już nieważny (HTTP %1$d). Otwórz go ponownie z 1DM lub BrowserG.</string>
     <string name="stream_recovery_failed">Nie udało się wznowić odtwarzania.</string>
+
+    <!-- Warianty wideo -->
+    <string name="player_video_variants">Jakość wideo (warianty)</string>
+    <string name="player_video_variant_n">Wariant %1$d</string>
 </resources>

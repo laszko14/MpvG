@@ -38,6 +38,8 @@ import org.koin.compose.koinInject
 
 @Composable
 fun AudioTracksSheet(
+  videoTracks: ImmutableList<TrackNode>,
+  onSelectVideo: (TrackNode) -> Unit,
   tracks: ImmutableList<TrackNode>,
   onSelect: (TrackNode) -> Unit,
   onAddAudioTrack: () -> Unit,
@@ -75,6 +77,22 @@ fun AudioTracksSheet(
           .fillMaxWidth()
           .padding(MaterialTheme.spacing.medium)
       ) {
+        if (videoTracks.size > 1) {
+          // Several video tracks: HLS quality variants
+          Text(
+            text = stringResource(id = R.string.player_video_variants),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          videoTracks.forEach { vt ->
+            AudioTrackRow(
+              title = videoVariantTitle(vt),
+              isSelected = vt.isSelected,
+              onClick = { onSelectVideo(vt) },
+              modifier = Modifier.padding(horizontal = 0.dp),
+            )
+          }
+        }
         Spacer(modifier = Modifier.height(MaterialTheme.spacing.medium))
         Text(
           text = stringResource(id = R.string.pref_audio_channels),
@@ -134,4 +152,16 @@ fun AudioTrackRow(
       fontStyle = if (isSelected) FontStyle.Italic else FontStyle.Normal,
     )
   }
+}
+
+/** Label for a video variant: resolution and bitrate when known (HLS), else the track id. */
+@Composable
+private fun videoVariantTitle(track: TrackNode): String {
+  val w = track.demuxW
+  val h = track.demuxH
+  val parts = mutableListOf<String>()
+  if (w != null && h != null && w > 0 && h > 0) parts += "${w}x$h"
+  track.hlsBitrate?.takeIf { it > 0 }?.let { parts += "%.1f Mb/s".format(it / 1_000_000.0) }
+  if (parts.isEmpty()) return stringResource(R.string.player_video_variant_n, track.id)
+  return parts.joinToString(" · ")
 }

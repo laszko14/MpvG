@@ -1213,4 +1213,8 @@ To access private space, long press on the app name at the top of the main scree
     <string name="stream_reconnecting">Connection lost. Reconnecting (%1$d/%2$d)…</string>
     <string name="stream_link_expired">The link has expired or is no longer valid (HTTP %1$d). Open it again from 1DM or BrowserG.</string>
     <string name="stream_recovery_failed">Could not restore playback.</string>
+
+    <!-- Video variants -->
+    <string name="player_video_variants">Video quality (variants)</string>
+    <string name="player_video_variant_n">Variant %1$d</string>
 </resources>

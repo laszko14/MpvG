@@ -241,6 +241,12 @@ class PlayerViewModel(
       .map { it.filter { t -> t.isAudio } }
       .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
+  /** Video tracks (e.g. HLS quality variants); empty or single entry for ordinary files. */
+  val videoTracks: StateFlow<List<TrackNode>> =
+    observeTracks(json)
+      .map { it.filter { t -> t.type == "video" && t.image != true && t.albumArt != true } }
+      .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
   val chapters: StateFlow<List<dev.vivvvek.seeker.Segment>> =
     observeChapters(json)
       .stateIn(viewModelScope, SharingStarted.Lazily, persistentListOf())

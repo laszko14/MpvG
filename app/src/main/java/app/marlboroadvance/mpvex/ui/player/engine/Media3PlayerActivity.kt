@@ -122,7 +122,7 @@ class Media3PlayerActivity : AppCompatActivity() {
     releasePlayer()
 
     val extras = intent.extras
-    val headers = linkedMapOf<String, String>()
+    val headers = java.util.TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER)
     var userAgent: String? = null
 
     if (HttpUtils.isNetworkStream(url)) {
