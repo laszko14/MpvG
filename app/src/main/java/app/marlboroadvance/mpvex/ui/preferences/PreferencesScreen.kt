@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Subtitles
@@ -186,6 +187,26 @@ object PreferencesScreen : Screen {
                 onClick = { backstack.add(PlayerPreferencesScreen) },
               )
               
+              PreferenceDivider()
+
+              Preference(
+                title = { Text(text = stringResource(id = R.string.pref_network)) },
+                summary = {
+                  Text(
+                    text = stringResource(id = R.string.pref_network_summary),
+                    color = MaterialTheme.colorScheme.outline
+                  )
+                },
+                icon = {
+                  Icon(
+                    Icons.Outlined.Wifi,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                  )
+                },
+                onClick = { backstack.add(NetworkPreferencesScreen) },
+              )
+
               PreferenceDivider()
               
               Preference(

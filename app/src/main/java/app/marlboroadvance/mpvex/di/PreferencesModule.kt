@@ -8,6 +8,7 @@ import app.marlboroadvance.mpvex.preferences.BrowserPreferences
 import app.marlboroadvance.mpvex.preferences.DecoderPreferences
 import app.marlboroadvance.mpvex.preferences.FoldersPreferences
 import app.marlboroadvance.mpvex.preferences.GesturePreferences
+import app.marlboroadvance.mpvex.preferences.NetworkPreferences
 import app.marlboroadvance.mpvex.preferences.PlayerPreferences
 import app.marlboroadvance.mpvex.preferences.SettingsManager
 import app.marlboroadvance.mpvex.preferences.SubtitlesPreferences
@@ -25,6 +26,7 @@ val PreferencesModule =
 
     single { AppearancePreferences(get()) }
     singleOf(::PlayerPreferences)
+    singleOf(::NetworkPreferences)
     singleOf(::GesturePreferences)
     singleOf(::DecoderPreferences)
     singleOf(::SubtitlesPreferences)

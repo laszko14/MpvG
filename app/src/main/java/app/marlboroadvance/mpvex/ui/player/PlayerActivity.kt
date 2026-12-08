@@ -126,6 +126,7 @@ class PlayerActivity :
    * Preferences for player settings.
    */
   private val playerPreferences: PlayerPreferences by inject()
+  private val networkPreferences: app.marlboroadvance.mpvex.preferences.NetworkPreferences by inject()
   private val decoderPreferences: app.marlboroadvance.mpvex.preferences.DecoderPreferences by inject()
 
   /**
@@ -1456,6 +1457,18 @@ class PlayerActivity :
       "cache-pause-wait" to "3",
       "stream-lavf-o" to "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5",
     )
+    // User-configurable network options (Settings > Network streams). Risky ones are off by default.
+    val np = networkPreferences
+    net["network-timeout"] = np.timeoutSeconds.get().toString()
+    net["cache-pause-initial"] = if (np.bufferBeforeStart.get()) "yes" else "no"
+    net["hls-bitrate"] = np.hlsQuality.get().mpvValue
+    net["force-seekable"] = if (np.forceSeekable.get()) "yes" else "no"
+    net["stream-buffer-size"] = if (np.largeStreamBuffer.get()) "4MiB" else "128KiB"
+    net["cache-on-disk"] = if (np.cacheOnDisk.get()) "yes" else "no"
+    if (np.fastProbe.get()) {
+      net["demuxer-lavf-analyzeduration"] = "3"
+      net["demuxer-lavf-probesize"] = "2MiB"
+    }
     if (isNetwork) {
       // Options the user set explicitly in mpv.conf always win over these defaults
       val userKeys = userMpvConfKeys()

@@ -1187,4 +1187,30 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="ambient_off">Tryb Ambient: wył.</string>
     <string name="mediainfo_none_provided">Nie podano pliku multimedialnego</string>
     <string name="mediainfo_generated_by">Wygenerowano w mpvEx przy użyciu MediaInfoLib</string>
+
+    <!-- Strumienie sieciowe -->
+    <string name="pref_network">Strumienie sieciowe</string>
+    <string name="pref_network_summary">Limit czasu, buforowanie, jakość HLS, opcje zaawansowane</string>
+    <string name="pref_net_category_connection">Połączenie</string>
+    <string name="pref_net_category_advanced">Zaawansowane (domyślnie wyłączone)</string>
+    <string name="pref_net_seconds">%1$d s</string>
+    <string name="pref_net_timeout">Limit czasu sieci</string>
+    <string name="pref_net_timeout_summary">%1$d s. Po tym czasie bez danych połączenie jest ponawiane albo strumień przechodzi na Media3. Dla wolnych serwerów wybierz dłuższy czas. Wartość z mpv.conf ma pierwszeństwo.</string>
+    <string name="pref_net_buffer_before_start">Buforuj przed startem</string>
+    <string name="pref_net_buffer_before_start_summary">Odtwarzanie rusza po napełnieniu bufora, więc na początku jest mniej przycięć. Start następuje o kilka sekund później.</string>
+    <string name="pref_net_hls_quality">Jakość HLS</string>
+    <string name="pref_net_hls_quality_summary">%1$s. Dotyczy linków HLS (.m3u8) z kilkoma wariantami.</string>
+    <string name="pref_net_hls_max">Najwyższa</string>
+    <string name="pref_net_hls_high">Do 8 Mb/s</string>
+    <string name="pref_net_hls_medium">Do 4 Mb/s</string>
+    <string name="pref_net_hls_low">Do 1,5 Mb/s</string>
+    <string name="pref_net_hls_min">Najniższa</string>
+    <string name="pref_net_force_seekable">Wymuś przewijanie</string>
+    <string name="pref_net_force_seekable_summary">Pozwala przewijać w obrębie bufora na serwerach bez obsługi Range. Przewijanie poza bufor nadal się tam nie uda.</string>
+    <string name="pref_net_large_stream_buffer">Większy bufor strumienia (4 MiB)</string>
+    <string name="pref_net_large_stream_buffer_summary">Może pomóc przy plikach mp4 po HTTP z wieloma małymi przeskokami. W innych przypadkach może pogorszyć wydajność.</string>
+    <string name="pref_net_fast_probe">Szybszy start MKV/TS</string>
+    <string name="pref_net_fast_probe_summary">Krótsza analiza strumienia. Ścieżki mogą zostać źle wykryte.</string>
+    <string name="pref_net_cache_on_disk">Bufor na dysku</string>
+    <string name="pref_net_cache_on_disk_summary">Trzyma bufor strumienia w pliku tymczasowym zamiast w RAM. Zajmuje pamięć masową i może spowolnić przewijanie.</string>
 </resources>
