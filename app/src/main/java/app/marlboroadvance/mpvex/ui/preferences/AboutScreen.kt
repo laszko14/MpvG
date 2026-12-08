@@ -96,11 +96,11 @@ object AboutScreen : Screen {
     LaunchedEffect(updateState) {
         when (updateState) {
             is UpdateViewModel.UpdateState.NoUpdate -> {
-                Toast.makeText(context, "You are up to date!", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.about_up_to_date), Toast.LENGTH_SHORT).show()
                 updateViewModel?.dismissNoUpdate()
             }
             is UpdateViewModel.UpdateState.Error -> {
-                Toast.makeText(context, "Failed to check for updates", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.about_update_check_failed), Toast.LENGTH_SHORT).show()
                 updateViewModel?.dismissNoUpdate()
             }
             else -> {}
@@ -284,13 +284,13 @@ object AboutScreen : Screen {
                 ) {
                   Icon(
                     imageVector = Icons.Filled.Info,
-                    contentDescription = "Device Info",
+                    contentDescription = stringResource(R.string.about_device_info),
                     modifier = Modifier.size(20.dp),
                     tint = cs.onPrimaryContainer,
                   )
                   Spacer(modifier = Modifier.width(8.dp))
                   Text(
-                    text = "Device Info",
+                    text = stringResource(R.string.about_device_info),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onPrimaryContainer,
@@ -310,15 +310,15 @@ object AboutScreen : Screen {
 
         // Updates Section
         if (BuildConfig.ENABLE_UPDATE_FEATURE) {
-          PreferenceSectionHeader(title = "Updates")
+          PreferenceSectionHeader(title = stringResource(R.string.about_category_updates))
           PreferenceCard {
             SwitchPreference(
               value = isAutoUpdateEnabled,
               onValueChange = { updateViewModel?.toggleAutoUpdate(it) },
-              title = { Text("Auto Check for Updates") },
+              title = { Text(stringResource(R.string.about_auto_check_updates_title)) },
               summary = {
                 Text(
-                  "Check for new versions on startup",
+                  stringResource(R.string.about_auto_check_updates_summary),
                   color = MaterialTheme.colorScheme.outline,
                 )
               },
@@ -334,12 +334,12 @@ object AboutScreen : Screen {
             PreferenceDivider()
             
             Preference(
-              title = { Text("Check for Updates") },
+              title = { Text(stringResource(R.string.about_check_updates_title)) },
               summary = {
                 if (updateState is UpdateViewModel.UpdateState.Loading) {
-                  Text("Checking...", color = MaterialTheme.colorScheme.primary)
+                  Text(stringResource(R.string.about_checking), color = MaterialTheme.colorScheme.primary)
                 } else {
-                  Text("Manually check for new versions on GitHub", color = MaterialTheme.colorScheme.outline)
+                  Text(stringResource(R.string.about_check_updates_summary), color = MaterialTheme.colorScheme.outline)
                 }
               },
               icon = {
