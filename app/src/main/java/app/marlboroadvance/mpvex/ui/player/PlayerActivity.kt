@@ -953,9 +953,20 @@ class PlayerActivity :
     finish()
   }
 
+  /** Intent for the stream being played right now (current playlist item, with its headers). */
+  private fun buildStreamIntent(url: String, headers: Map<String, String>): Intent =
+    Intent(intent).apply {
+      action = Intent.ACTION_VIEW
+      setDataAndType(url.toUri(), type?.takeIf { it != "text/plain" })
+      putExtra("headers", headers.flatMap { listOf(it.key, it.value) }.toTypedArray())
+    }
+
+  private var fallbackJob: kotlinx.coroutines.Job? = null
+
   /**
-   * Called on mpv's end-file event. In Auto mode, when mpv fails to open a network stream
-   * (error before the file was ever loaded), the stream is replayed with Media3.
+   * Called on mpv's end-file event. When mpv fails to open a network stream (error before the
+   * file was ever loaded), in Auto mode the current stream is replayed with Media3, unless the
+   * server says the link is no longer valid or the network is down.
    */
   internal fun onMpvEndFile(data: MPVNode) {
     if (isFinishing) return
@@ -966,9 +977,24 @@ class PlayerActivity :
       recoverStreamAfterError()
       return
     }
-    if (!PlaybackEngineSelector.canFallback(playerPreferences.playbackEngine.get(), intent)) return
-    Log.w(TAG, "mpv failed to open the stream, switching to Media3")
-    startMedia3(intent, forced = true)
+    val url = currentStreamUrl ?: return
+    if (!PlaybackEngineSelector.canFallback(playerPreferences.playbackEngine.get(), intent, url.toUri())) return
+    if (fallbackJob?.isActive == true) return
+    val headers = currentStreamHeaders
+    fallbackJob = lifecycleScope.launch {
+      val status = withContext(Dispatchers.IO) { probeHttpStatus(url, headers) }
+      if (isFinishing) return@launch
+      if (status in EXPIRED_LINK_STATUSES) {
+        viewModel.showToast(getString(R.string.stream_link_expired, status))
+        return@launch
+      }
+      if (status == -1 && !isNetworkAvailable()) {
+        viewModel.showToast(getString(R.string.stream_recovery_failed))
+        return@launch
+      }
+      Log.w(TAG, "mpv failed to open the stream (HTTP $status), switching to Media3")
+      startMedia3(buildStreamIntent(url, headers), forced = true)
+    }
   }
 
   // ==================== Stream recovery (network loss, expired links) ====================
@@ -978,7 +1004,9 @@ class PlayerActivity :
   private var currentStreamHeaders: Map<String, String> = emptyMap()
   private var streamRecoveryAttempts = 0
   private var streamRecoveryJob: kotlinx.coroutines.Job? = null
+  private var attemptsResetJob: kotlinx.coroutines.Job? = null
   private var streamRecoveryReload = false
+  private var recoveryStartSet = false
 
   private fun isNetworkAvailable(): Boolean {
     val cm = getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
@@ -995,6 +1023,8 @@ class PlayerActivity :
         conn.connectTimeout = 8000
         conn.readTimeout = 8000
         conn.requestMethod = "GET"
+        // Same User-Agent as mpv would send, otherwise some CDNs answer 403 to the Java default
+        conn.setRequestProperty("User-Agent", "libmpv")
         headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
         conn.setRequestProperty("Range", "bytes=0-0")
         conn.responseCode
@@ -1002,6 +1032,23 @@ class PlayerActivity :
         conn.disconnect()
       }
     }.getOrDefault(-1)
+
+  /** Clears the one-shot start position set for a reload that did not succeed. */
+  private fun clearRecoveryStart() {
+    streamRecoveryReload = false
+    if (recoveryStartSet) {
+      recoveryStartSet = false
+      safeSetPropertyString("start", "none")
+    }
+  }
+
+  /** A new item is being loaded: forget any recovery in progress. */
+  private fun resetStreamRecovery() {
+    streamRecoveryJob?.cancel()
+    attemptsResetJob?.cancel()
+    streamRecoveryAttempts = 0
+    clearRecoveryStart()
+  }
 
   /**
    * Called when mpv fails in the middle of playing a stream.
@@ -1012,6 +1059,8 @@ class PlayerActivity :
     val url = currentStreamUrl ?: return
     if (!HttpUtils.isNetworkStream(url.toUri()) || streamRecoveryJob?.isActive == true) return
     val positionSec = (viewModel.pos ?: MPVLib.getPropertyDouble("time-pos")?.toInt() ?: 0)
+    // A new cycle: the delayed counter reset of the previous reload must not zero the attempts
+    attemptsResetJob?.cancel()
     streamRecoveryJob = lifecycleScope.launch {
       while (streamRecoveryAttempts < MAX_STREAM_RECOVERY_ATTEMPTS && !isFinishing) {
         streamRecoveryAttempts++
@@ -1028,6 +1077,7 @@ class PlayerActivity :
         val status = withContext(Dispatchers.IO) { probeHttpStatus(url, currentStreamHeaders) }
         if (status in EXPIRED_LINK_STATUSES) {
           viewModel.showToast(getString(R.string.stream_link_expired, status))
+          clearRecoveryStart()
           return@launch
         }
         if (status == -1 || status >= 500) {
@@ -1038,11 +1088,15 @@ class PlayerActivity :
         // Server answers: reopen from the last position (same headers are still set in mpv)
         streamRecoveryReload = true
         withContext(Dispatchers.Default) {
-          if (positionSec > 5) safeSetPropertyString("start", positionSec.toString())
+          if (positionSec > 5) {
+            recoveryStartSet = true
+            safeSetPropertyString("start", positionSec.toString())
+          }
           MPVLib.command("loadfile", url, "replace")
         }
         return@launch
       }
+      clearRecoveryStart()
       viewModel.showToast(getString(R.string.stream_recovery_failed))
     }
   }
@@ -1050,10 +1104,10 @@ class PlayerActivity :
   /** Called after FILE_LOADED: clears the one-shot start position and the attempt counter. */
   private fun onStreamLoadedAfterRecovery() {
     if (streamRecoveryReload) {
-      streamRecoveryReload = false
-      safeSetPropertyString("start", "none")
+      clearRecoveryStart()
       // Keep the attempt count for 30 s so a stream that breaks right away does not loop forever
-      lifecycleScope.launch {
+      attemptsResetJob?.cancel()
+      attemptsResetJob = lifecycleScope.launch {
         delay(30_000)
         streamRecoveryAttempts = 0
       }
@@ -1594,88 +1648,114 @@ class PlayerActivity :
       val line = raw.trim()
       if (line.startsWith("[")) break
       if (line.isEmpty() || line.startsWith("#")) continue
-      keys += line.removePrefix("--").substringBefore("=").trim()
+      var key = line.removePrefix("--").substringBefore("=").trim()
+      // Normalise forms like "no-cache" and "stream-lavf-o-append" to the base option name
+      key = key.removePrefix("no-")
+      for (suffix in listOf("-append", "-add", "-set", "-pre", "-clr", "-remove", "-toggle")) {
+        key = key.removeSuffix(suffix)
+      }
+      keys += key
     }
     keys
   }.getOrDefault(emptySet())
 
+  /** Headers and User-Agent delivered with the intent (1DM, BrowserG), and the host they belong to. */
+  private var intentHeaders: Map<String, String> = emptyMap()
+  private var intentUserAgent: String? = null
+  private var intentHeadersHost: String? = null
+
+  /** User-Agent mpv had before a stream overrode it, restored when the next item has none. */
+  private var defaultUserAgent: String? = null
+  private var userAgentOverridden = false
+
+  private fun applyUserAgent(userAgent: String?) {
+    if (userAgent != null) {
+      if (!userAgentOverridden) {
+        defaultUserAgent = runCatching { MPVLib.getPropertyString("user-agent") }.getOrNull()
+        userAgentOverridden = true
+      }
+      safeSetPropertyString("user-agent", userAgent)
+    } else if (userAgentOverridden) {
+      safeSetPropertyString("user-agent", defaultUserAgent?.takeIf { it.isNotBlank() } ?: "libmpv")
+      userAgentOverridden = false
+    }
+  }
+
+  /** Always sets the full list (empty when there are none), so headers never leak between items. */
+  private fun applyHeaderFields(headerMap: Map<String, String>) {
+    val headersString = headerMap
+      .map { "${it.key}: ${it.value.replace(",", "\\,")}" }
+      .joinToString(",")
+    safeSetPropertyString("http-header-fields", headersString)
+    if (headersString.isNotEmpty()) Log.d(TAG, "Set HTTP headers: $headersString")
+  }
+
   private fun setHttpHeadersFromExtras(extras: Bundle?) {
-    applyStreamOptions(extractUriFromIntent(intent)?.let { HttpUtils.isNetworkStream(it) } == true)
+    val uri = extractUriFromIntent(intent)
+    val isNetwork = uri != null && HttpUtils.isNetworkStream(uri)
+    applyStreamOptions(isNetwork)
     // Build header map starting with auto-detected referer
     // Header names are case-insensitive: "referer" from the intent replaces the auto "Referer"
     val headerMap = java.util.TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER)
+    var userAgent: String? = null
 
-    // Automatically extract and set referer domain from the URL
-    val uri = extractUriFromIntent(intent)
-    if (uri != null && HttpUtils.isNetworkStream(uri)) {
-      HttpUtils.extractRefererDomain(uri)?.let { referer ->
+    if (isNetwork || uri == null) {
+      uri?.let { HttpUtils.extractRefererDomain(it) }?.let { referer ->
         headerMap["Referer"] = referer
         Log.d(TAG, "Auto-detected Referer: $referer")
       }
-    }
 
-    // Process headers from extras (these can override the auto-detected referer)
-    extras?.getStringArray("headers")?.let { headers ->
-      if (headers.size < 2) return@let
-
-      // User-Agent may appear at any position in the (name, value) list
-      headers.asSequence()
-        .chunked(2)
-        .firstOrNull { it.size == 2 && it[0]?.trim().equals("User-Agent", ignoreCase = true) }
-        ?.get(1)
-        ?.takeIf { it.isNotBlank() }
-        ?.let { safeSetPropertyString("user-agent", it) }
-
-      // Safe iteration in pairs to avoid null/unpaired crashes
-      headers.asSequence()
-        .chunked(2)
-        .filter { it.size == 2 && !it[0].isNullOrBlank() && !it[1].isNullOrBlank() }
-        .forEach { (key, value) ->
-          headerMap[key!!] = value!!
+      // Headers from extras (these can override the auto-detected referer).
+      // Format: ["Key", "Value", "Key", "Value", ...]; User-Agent may be at any position.
+      extras?.getStringArray("headers")?.asSequence()
+        ?.chunked(2)
+        ?.filter { it.size == 2 && !it[0].isNullOrBlank() && !it[1].isNullOrBlank() }
+        ?.forEach { (key, value) ->
+          if (key!!.trim().equals("User-Agent", ignoreCase = true)) userAgent = value
+          headerMap[key.trim()] = value!!
         }
     }
 
-    currentStreamUrl = uri?.toString()?.takeIf { HttpUtils.isNetworkStream(uri) }
+    currentStreamUrl = uri?.toString()?.takeIf { isNetwork }
     currentStreamHeaders = headerMap.toMap()
-    // Set all headers in MPV
-    if (headerMap.isNotEmpty()) {
-      val headersString = headerMap
-        .map { "${it.key}: ${it.value.replace(",", "\\,")}" }
-        .joinToString(",")
+    intentHeaders = headerMap.toMap()
+    intentUserAgent = userAgent
+    intentHeadersHost = uri?.host.takeIf { isNetwork }
 
-      safeSetPropertyString("http-header-fields", headersString)
-      Log.d(TAG, "Set HTTP headers: $headersString")
-    }
+    resetStreamRecovery()
+    applyUserAgent(userAgent)
+    applyHeaderFields(headerMap)
   }
+
   /**
    * Sets HTTP headers for a specific URI (used for playlist items).
-   * Automatically extracts and sets the Referer header based on the URI origin.
+   * Adds the Referer based on the URI origin. Headers and User-Agent delivered with the intent
+   * are kept only for items on the same host as the intent URL (so cookies never reach other hosts).
    *
    * @param uri The URI to extract referer from and set headers for
    */
   private fun setHttpHeadersForUri(uri: Uri) {
-    applyStreamOptions(HttpUtils.isNetworkStream(uri))
-    if (!HttpUtils.isNetworkStream(uri)) return
+    val isNetwork = HttpUtils.isNetworkStream(uri)
+    applyStreamOptions(isNetwork)
 
-    val headerMap = mutableMapOf<String, String>()
-
-    // Automatically extract and set referer domain from the URI
-    HttpUtils.extractRefererDomain(uri)?.let { referer ->
-      headerMap["Referer"] = referer
-      Log.d(TAG, "Auto-detected Referer for playlist item: $referer")
+    val headerMap = java.util.TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER)
+    var userAgent: String? = null
+    if (isNetwork) {
+      HttpUtils.extractRefererDomain(uri)?.let { referer ->
+        headerMap["Referer"] = referer
+        Log.d(TAG, "Auto-detected Referer for playlist item: $referer")
+      }
+      if (uri.host != null && uri.host.equals(intentHeadersHost, ignoreCase = true)) {
+        headerMap.putAll(intentHeaders)
+        userAgent = intentUserAgent
+      }
     }
 
-    // Set all headers in MPV
-    currentStreamUrl = uri.toString()
+    currentStreamUrl = uri.toString().takeIf { isNetwork }
     currentStreamHeaders = headerMap.toMap()
-    if (headerMap.isNotEmpty()) {
-      val headersString = headerMap
-        .map { "${it.key}: ${it.value.replace(",", "\\,")}" }
-        .joinToString(",")
-
-      safeSetPropertyString("http-header-fields", headersString)
-      Log.d(TAG, "Set HTTP headers for playlist item: $headersString")
-    }
+    resetStreamRecovery()
+    applyUserAgent(userAgent)
+    applyHeaderFields(headerMap)
   }
 
   /**
@@ -3530,6 +3610,15 @@ class PlayerActivity :
           Log.e(TAG, "Error updating playlist history", e)
         }
       }
+    }
+
+    // DASH (.mpd) items cannot be opened by mpv: hand them to Media3 like the first item
+    if (playerPreferences.playbackEngine.get() == PlaybackEngine.Auto &&
+      !intent.hasExtra(PlaybackEngineSelector.EXTRA_FORCED_ENGINE) &&
+      PlaybackEngineSelector.isDash(Intent(), uri)
+    ) {
+      startMedia3(buildStreamIntent(uri.toString(), currentStreamHeaders), forced = false)
+      return
     }
 
     // Load the new video

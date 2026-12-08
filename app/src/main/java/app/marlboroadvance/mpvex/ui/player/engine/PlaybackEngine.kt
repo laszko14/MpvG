@@ -64,8 +64,8 @@ object PlaybackEngineSelector {
   }
 
   /** Automatic fallback is allowed only in Auto mode, for network URLs, and when no engine was forced. */
-  fun canFallback(preference: PlaybackEngine, intent: Intent): Boolean =
+  fun canFallback(preference: PlaybackEngine, intent: Intent, url: Uri? = urlFromIntent(intent)): Boolean =
     preference == PlaybackEngine.Auto &&
       !intent.hasExtra(EXTRA_FORCED_ENGINE) &&
-      isHttp(urlFromIntent(intent))
+      isHttp(url)
 }
