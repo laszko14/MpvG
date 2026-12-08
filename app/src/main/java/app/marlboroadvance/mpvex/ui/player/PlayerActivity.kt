@@ -1991,7 +1991,7 @@ class PlayerActivity :
   private fun logInterpolationState() {
     lifecycleScope.launch {
       kotlinx.coroutines.delay(1500) // VO needs a moment to report display-fps
-      val props = listOf("interpolation", "tscale", "video-sync", "display-fps", "display-resample", "display-sync-active")
+      val props = listOf("interpolation", "tscale", "video-sync", "display-fps", "display-fps-override","display-resample", "display-sync-active")
       val text = props.joinToString(", ") { "$it=${runCatching { MPVLib.getPropertyString(it) }.getOrNull()}" }
       Log.i(TAG, "Interpolation state: $text")
       runCatching { MPVLib.command("show-text", "Interpolation: $text", "6000") }

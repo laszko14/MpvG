@@ -123,6 +123,13 @@ class MPVView(
       MPVLib.setOptionString("video-sync", "display-resample")
       MPVLib.setOptionString("interpolation", "yes")
       MPVLib.setOptionString("tscale", "oversample")
+      // libmpv on Android does not detect the display refresh rate (display-fps=null),
+      // so display-resample would stay inactive. Provide it from the system.
+      runCatching {
+        val dm = context.getSystemService(android.content.Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
+        val hz = dm.getDisplay(android.view.Display.DEFAULT_DISPLAY).refreshRate
+        if (hz >= 24f) MPVLib.setOptionString("display-fps-override", hz.toString())
+      }
     }
     val logLevel = if (advancedPreferences.verboseLogging.get()) "v" else "warn"
     MPVLib.setOptionString("msg-level", "all=$logLevel")
