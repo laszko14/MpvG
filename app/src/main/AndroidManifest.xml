@@ -49,6 +49,16 @@
         </activity>
 
         <activity
+            android:name=".ui.player.engine.Media3PlayerActivity"
+            android:autoRemoveFromRecents="true"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:documentLaunchMode="never"
+            android:resizeableActivity="true"
+            android:theme="@style/Theme.mpvex.Player" />
+
+        <activity
             android:name=".ui.player.PlayerActivity"
             android:autoRemoveFromRecents="true"
             android:noHistory="false"
@@ -83,6 +93,7 @@
                 <data android:mimeType="application/ogg" />
                 <data android:mimeType="application/sdp" />
                 <data android:mimeType="application/vnd.3gp*" />
+                <data android:mimeType="application/dash+xml" />
                 <data android:mimeType="application/vnd.apple.mpegurl" />
                 <data android:mimeType="application/vnd.dvd*" />
                 <data android:mimeType="application/vnd.dolby*" />
@@ -212,6 +223,14 @@
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.m3u8*" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.m3u8*" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.m3u8*" />
+
+                <data android:pathPattern=".*\\.mpd" />
+                <data android:pathPattern=".*\\..*\\.mpd" />
+                <data android:pathPattern=".*\\..*\\..*\\.mpd" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.mpd" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.mpd" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.mpd" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.mpd" />
             </intent-filter>
         </activity>
         <activity android:name=".presentation.crash.CrashActivity" />

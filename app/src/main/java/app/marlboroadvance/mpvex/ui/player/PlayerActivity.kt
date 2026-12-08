@@ -49,6 +49,9 @@ import app.marlboroadvance.mpvex.database.repository.VideoMetadataCacheRepositor
 import app.marlboroadvance.mpvex.ui.player.controls.PlayerControls
 import app.marlboroadvance.mpvex.ui.theme.MpvexPlayerTheme
 import app.marlboroadvance.mpvex.utils.history.RecentlyPlayedOps
+import app.marlboroadvance.mpvex.ui.player.engine.Media3PlayerActivity
+import app.marlboroadvance.mpvex.ui.player.engine.PlaybackEngine
+import app.marlboroadvance.mpvex.ui.player.engine.PlaybackEngineSelector
 import app.marlboroadvance.mpvex.utils.media.HttpUtils
 import app.marlboroadvance.mpvex.utils.media.SubtitleOps
 import app.marlboroadvance.mpvex.utils.storage.FileTypeUtils
@@ -314,6 +317,10 @@ class PlayerActivity :
     // Smooth fade-in transition when opening the player
     overridePendingTransition(android.R.anim.fade_in, 0)
     super.onCreate(savedInstanceState)
+
+    // Playback engine selection: DASH and "Media3" mode go to the Media3 player before mpv is initialised
+    if (redirectToMedia3IfNeeded(intent)) return
+
     setContentView(binding.root)
 
     pendingIntentExtras = true
@@ -919,6 +926,41 @@ class PlayerActivity :
     } catch (e: Exception) {
       Log.e(TAG, "Failed to restore system UI insets", e)
     }
+  }
+
+  /**
+   * Engine selection (Settings > Player > Playback engine). Starts [Media3PlayerActivity] with the
+   * same intent and finishes this activity when Media3 should play it.
+   *
+   * @return true when the intent was handed over to Media3
+   */
+  private fun redirectToMedia3IfNeeded(intent: Intent): Boolean {
+    val engine = PlaybackEngineSelector.resolve(playerPreferences.playbackEngine.get(), intent)
+    if (engine != PlaybackEngine.Media3) return false
+    startMedia3(intent, forced = false)
+    return true
+  }
+
+  private fun startMedia3(intent: Intent, forced: Boolean) {
+    val next = Intent(intent).setClass(this, Media3PlayerActivity::class.java)
+    if (forced) {
+      next.putExtra(PlaybackEngineSelector.EXTRA_FORCED_ENGINE, PlaybackEngineSelector.FORCED_MEDIA3)
+    }
+    startActivity(next)
+    finish()
+  }
+
+  /**
+   * Called on mpv's end-file event. In Auto mode, when mpv fails to open a network stream
+   * (error before the file was ever loaded), the stream is replayed with Media3.
+   */
+  internal fun onMpvEndFile(data: MPVNode) {
+    if (isReady || isFinishing) return
+    val reason = runCatching { data.asMap()?.get("reason")?.asString() }.getOrNull()
+    if (reason != "error") return
+    if (!PlaybackEngineSelector.canFallback(playerPreferences.playbackEngine.get(), intent)) return
+    Log.w(TAG, "mpv failed to open the stream, switching to Media3")
+    startMedia3(intent, forced = true)
   }
 
   /**
@@ -2533,6 +2575,8 @@ class PlayerActivity :
    */
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
+
+    if (redirectToMedia3IfNeeded(intent)) return
 
     pendingIntentExtras = true
     // Update the intent first so getFileName uses the new intent data

@@ -17,8 +17,8 @@ android {
     applicationId = "io.github.laszko14.mpvg"
     minSdk = 26
     targetSdk = 36
-    versionCode = 203
-    versionName = "0.1"
+    versionCode = 204
+    versionName = "0.2"
 
     vectorDrawables {
       useSupportLibrary = true
@@ -176,6 +176,12 @@ dependencies {
   implementation(libs.androidx.material3.icons.extended)
   implementation(libs.androidx.compose.animation.graphics)
   implementation(libs.mediasession)
+
+  // Media3 (ExoPlayer) - second playback engine for DASH and fallback
+  implementation(libs.media3.exoplayer)
+  implementation(libs.media3.exoplayer.dash)
+  implementation(libs.media3.exoplayer.hls)
+  implementation(libs.media3.ui)
   implementation(libs.androidx.documentfile)
   implementation(libs.saveable)
 
