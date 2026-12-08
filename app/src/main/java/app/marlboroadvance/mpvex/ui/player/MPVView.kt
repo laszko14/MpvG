@@ -1,5 +1,7 @@
 package app.marlboroadvance.mpvex.ui.player
 
+import app.marlboroadvance.mpvex.config.FeatureFlags
+
 import android.content.Context
 import android.os.Environment
 import android.util.AttributeSet
@@ -111,6 +113,7 @@ class MPVView(
       if (decoderPreferences.tryHWDecoding.get()) "mediacodec,no" else "no",
     )
     MPVLib.setOptionString("hwdec-codecs", "all")
+    MPVLib.setOptionString("ytdl", if (FeatureFlags.YTDL) "yes" else "no")
 
     if (decoderPreferences.useYUV420P.get()) {
       MPVLib.setOptionString("vf", "format=yuv420p")

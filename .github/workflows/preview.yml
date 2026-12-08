@@ -12,6 +12,7 @@ on:
 
 jobs:
   build:
+    if: false
     runs-on: ubuntu-latest
     outputs:
       commit_count: ${{ steps.set_commit.outputs.commit_count }}
@@ -111,6 +112,7 @@ jobs:
           path: output/
 
   publish:
+    if: false
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -142,6 +144,7 @@ jobs:
           path: ./public
 
   deploy:
+    if: false
     needs: publish
     runs-on: ubuntu-latest
     environment:

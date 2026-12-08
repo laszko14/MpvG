@@ -1,5 +1,7 @@
 package app.marlboroadvance.mpvex.ui.browser
 
+import app.marlboroadvance.mpvex.config.FeatureFlags
+
 import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -164,7 +166,7 @@ object MainScreen : Screen {
             FolderListScreen.Content()
           }
         )
-        if (isShortsEnabled) {
+        if (FeatureFlags.SHORTS && isShortsEnabled) {
           add(
             VisibleTab("shorts", "Shorts", Icons.Filled.VideoLibrary) {
               ShortsScreen().Content()
@@ -185,7 +187,7 @@ object MainScreen : Screen {
             }
           )
         }
-        if (enableTabNetwork) {
+        if (FeatureFlags.NETWORK_SHARES && enableTabNetwork) {
           add(
             VisibleTab("network", "Network", Icons.Filled.Language) {
               NetworkStreamingScreen.Content()

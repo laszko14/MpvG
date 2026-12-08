@@ -1,4 +1,6 @@
 package app.marlboroadvance.mpvex.utils.update
+
+import app.marlboroadvance.mpvex.config.FeatureFlags
 import android.app.Application
 import android.content.Context
 import android.content.Intent
@@ -84,8 +86,8 @@ class UpdateManager(
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun checkForUpdate(forceShow: Boolean = false): Release? {
-        // Return null immediately if update feature is disabled (F-Droid flavor)
-        if (!BuildConfig.ENABLE_UPDATE_FEATURE) {
+        // Return null immediately if update feature is disabled (F-Droid flavor or FeatureFlags.UPDATER off)
+        if (!FeatureFlags.UPDATER || !BuildConfig.ENABLE_UPDATE_FEATURE) {
             return null
         }
         

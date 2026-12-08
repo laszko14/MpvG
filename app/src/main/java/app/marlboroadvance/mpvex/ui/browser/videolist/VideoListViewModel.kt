@@ -1,5 +1,7 @@
 package app.marlboroadvance.mpvex.ui.browser.videolist
 
+import app.marlboroadvance.mpvex.config.FeatureFlags
+
 import android.app.Application
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -205,6 +207,7 @@ class VideoListViewModel(
   }
 
   private fun triggerMediaScan() {
+    if (!FeatureFlags.LIBRARY_SCAN) return
     try {
       val folder = File(bucketId)
       if (folder.exists() && folder.isDirectory) {
