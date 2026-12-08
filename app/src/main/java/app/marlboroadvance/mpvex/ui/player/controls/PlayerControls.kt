@@ -114,6 +114,7 @@ import app.marlboroadvance.mpvex.ui.player.controls.components.ControlsButton
 import app.marlboroadvance.mpvex.ui.player.controls.components.LockHint
 import app.marlboroadvance.mpvex.ui.player.controls.components.MultipleSpeedPlayerUpdate
 import app.marlboroadvance.mpvex.ui.player.controls.components.SeekPlayerUpdate
+import app.marlboroadvance.mpvex.ui.player.controls.components.MiniProgressBar
 import app.marlboroadvance.mpvex.ui.player.controls.components.SeekbarWithTimers
 import app.marlboroadvance.mpvex.ui.player.controls.components.SlideToUnlock
 import app.marlboroadvance.mpvex.ui.player.controls.components.SpeedControlSlider
@@ -178,6 +179,7 @@ fun PlayerControls(
   val duration by MPVLib.propInt["duration"].collectAsState()
   val position by MPVLib.propInt["time-pos"].collectAsState()
   val demuxerCacheDuration by MPVLib.propFloat["demuxer-cache-duration"].collectAsState()
+  val demuxerCacheTime by MPVLib.propFloat["demuxer-cache-time"].collectAsState()
   val cacheBufferingState by MPVLib.propInt["cache-buffering-state"].collectAsState()
   val precisePosition by viewModel.precisePosition.collectAsState()
   val preciseDuration by viewModel.preciseDuration.collectAsState()
@@ -331,6 +333,7 @@ fun PlayerControls(
         val (bottomRightControls, bottomLeftControls) = createRefs()
         val playerPauseButton = createRef()
         val seekbar = createRef()
+        val miniBar = createRef()
         val (playerUpdates, playerLockHint) = createRefs()
         val (customLeftButtonsRef, customRightButtonsRef) = createRefs()
         val customButtonsPortraitRef = createRef()
@@ -1085,6 +1088,25 @@ fun PlayerControls(
             }
           }
         }
+
+        // Thin progress bar with the buffered part, visible only while the main controls are hidden
+        MiniProgressBar(
+          controlsVisible = controlsShown || seekBarShown,
+          paused = paused ?: false,
+          position = precisePosition,
+          duration = if (preciseDuration > 0) preciseDuration else duration?.toFloat() ?: 0f,
+          bufferedUntil = run {
+            val cacheTime = demuxerCacheTime ?: 0f
+            if (cacheTime > 0f) cacheTime else precisePosition + (demuxerCacheDuration ?: 0f)
+          },
+          showSystemNavigationBar = showSystemNavigationBar,
+          modifier = Modifier.constrainAs(miniBar) {
+            bottom.linkTo(parent.bottom)
+            start.linkTo(parent.start)
+            end.linkTo(parent.end)
+            width = Dimension.fillToConstraints
+          },
+        )
 
         AnimatedVisibility(
           visible = (controlsShown || seekBarShown) && !areControlsLocked,

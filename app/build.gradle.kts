@@ -17,8 +17,8 @@ android {
     applicationId = "io.github.laszko14.mpvg"
     minSdk = 26
     targetSdk = 36
-    versionCode = 219
-    versionName = "0.17"
+    versionCode = 220
+    versionName = "0.18"
 
     vectorDrawables {
       useSupportLibrary = true

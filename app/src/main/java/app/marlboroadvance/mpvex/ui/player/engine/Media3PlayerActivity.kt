@@ -126,6 +126,19 @@ class Media3PlayerActivity : AppCompatActivity() {
       return
     }
 
+    // Same stream sent again with a new token: continue from where this session is, or keep it
+    val running = player
+    var resumeMs: Long? = null
+    val previousUrl = lastUrl
+    if (running != null && previousUrl != null && HttpUtils.isNetworkStream(url) && sameResource(previousUrl, url)) {
+      if (previousUrl == url.toString() && lastHeaders == intent.extras?.getStringArray("headers")?.toList()) {
+        return // identical address and headers: nothing to reload
+      }
+      resumeMs = running.currentPosition.takeIf { it > 2000 }
+    }
+    lastUrl = url.toString()
+    lastHeaders = intent.extras?.getStringArray("headers")?.toList()
+
     releasePlayer()
 
     val extras = intent.extras
@@ -153,8 +166,17 @@ class Media3PlayerActivity : AppCompatActivity() {
     startJob = lifecycleScope.launch {
       val mime = detectMimeType(intent, url, headers, userAgent)
       if (isFinishing || isDestroyed) return@launch
-      createPlayer(intent, url, httpFactory, mime)
+      createPlayer(intent, url, httpFactory, mime, resumeMs)
     }
+  }
+
+  private var lastUrl: String? = null
+  private var lastHeaders: List<String>? = null
+
+  /** Same video, only the query (token) differs. */
+  private fun sameResource(a: String, b: android.net.Uri): Boolean {
+    val x = android.net.Uri.parse(a)
+    return x.scheme == b.scheme && x.host == b.host && x.port == b.port && x.path == b.path
   }
 
   private var startJob: Job? = null
@@ -206,6 +228,7 @@ class Media3PlayerActivity : AppCompatActivity() {
     url: android.net.Uri,
     httpFactory: DefaultHttpDataSource.Factory,
     mimeType: String?,
+    resumeMs: Long? = null,
   ) {
     releasePlayer()
     val extras = intent.extras
@@ -244,7 +267,7 @@ class Media3PlayerActivity : AppCompatActivity() {
     player = exo
 
     // Same unit as the mpv player: "position" is in milliseconds.
-    val startMs = extras?.getInt("position", -1)?.takeIf { it > 0 }?.toLong()
+    val startMs = resumeMs ?: extras?.getInt("position", -1)?.takeIf { it > 0 }?.toLong()
     exo.setMediaItem(
       MediaItem.Builder()
         .setUri(url.toString().toUri())

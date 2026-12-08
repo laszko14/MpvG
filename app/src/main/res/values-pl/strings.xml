@@ -1230,4 +1230,13 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="pref_hwdec_mode_zero_copy_summary">HW+ (domyślny): najszybszy, ale na części urządzeń może być niestabilny.</string>
     <string name="pref_hwdec_mode_copy">HW (mediacodec-copy)</string>
     <string name="pref_hwdec_mode_copy_summary">HW: kopiuje klatki do RAM, jest nieco wolniejszy, ale bezpieczniejszy, gdy HW+ daje artefakty lub zawieszenia. Działa od następnego filmu.</string>
+
+    <string name="mini_bar_settings_title">Mini pasek postępu</string>
+    <string name="mini_bar_enabled">Pokaż mini pasek postępu</string>
+    <string name="mini_bar_show_when_paused">Pokaż na pauzie</string>
+    <string name="mini_bar_thickness">Grubość</string>
+    <string name="mini_bar_opacity">Przezroczystość</string>
+    <string name="mini_bar_bottom_margin">Dolny margines</string>
+    <string name="mini_bar_progress_color">Kolor postępu</string>
+    <string name="mini_bar_buffer_color">Kolor bufora</string>
 </resources>

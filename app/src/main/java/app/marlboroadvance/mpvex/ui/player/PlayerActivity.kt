@@ -2789,9 +2789,12 @@ class PlayerActivity :
    * @param state The saved playback state entity
    */
   private suspend fun applyPlaybackState(state: PlaybackStateEntity?) {
+    // A stream reopened with a new address resumes where it was, whatever the saved state says
+    val resumeSec = reopenPositionSec
+    reopenPositionSec = null
     if (state == null) {
       // Force reset position for new items in playlist
-      MPVLib.setPropertyInt("time-pos", 0)
+      MPVLib.setPropertyInt("time-pos", resumeSec ?: 0)
       return
     }
 
@@ -2844,7 +2847,9 @@ class PlayerActivity :
     MPVLib.setPropertyDouble("video-zoom", state.videoZoom.toDouble())
     viewModel.setVideoZoom(state.videoZoom)
 
-    if (playerPreferences.savePositionOnQuit.get()) {
+    if (resumeSec != null) {
+      MPVLib.setPropertyInt("time-pos", resumeSec)
+    } else if (playerPreferences.savePositionOnQuit.get()) {
       MPVLib.setPropertyInt("time-pos", state.lastPosition)
     } else {
       MPVLib.setPropertyInt("time-pos", 0)
@@ -2962,6 +2967,36 @@ class PlayerActivity :
       }
     }
 
+    // Same stream sent again (1DM/BrowserG often resend it with a fresh token in the address)
+    val newUrl = extractUriFromIntent(intent)?.takeIf { HttpUtils.isNetworkStream(it) }?.toString()
+    val oldUrl = currentStreamUrl
+    val reopening = isReady && newUrl != null && oldUrl != null &&
+      !intent.hasExtra("playlist_id") && !intent.hasExtra("playlist") &&
+      isSameStreamResource(oldUrl, newUrl, getFileName(intent))
+    if (reopening) {
+      pendingIntentExtras = false // headers are applied below; position comes from the running session
+      val oldHeaders = currentStreamHeaders
+      val oldUa = intentUserAgent
+      val positionSec = viewModel.pos ?: MPVLib.getPropertyDouble("time-pos")?.toInt() ?: 0
+      // Keep name and saved-state identity so the position, tracks and speed survive the new token
+      setHttpHeadersFromExtras(intent.extras)
+      if (newUrl == oldUrl && currentStreamHeaders == oldHeaders && intentUserAgent == oldUa) {
+        Log.d(TAG, "onNewIntent: same stream, same address - keeping the current session")
+        return
+      }
+      Log.d(TAG, "onNewIntent: same stream with a new address/headers - reloading from ${positionSec}s")
+      reopenPositionSec = positionSec.takeIf { it > 2 }
+      lifecycleScope.launch(Dispatchers.Default) {
+        if (positionSec > 2) {
+          recoveryStartSet = true
+          streamRecoveryReload = true
+          safeSetPropertyString("start", positionSec.toString())
+        }
+        getPlayableUri(intent)?.let { MPVLib.command("loadfile", it, "replace") }
+      }
+      return
+    }
+
     // Extract the new fileName before loading the file
     fileName = getFileName(intent)
     if (fileName.isBlank()) {
@@ -2979,6 +3014,22 @@ class PlayerActivity :
         MPVLib.command("loadfile", uri)
       }
     }
+  }
+
+  /** Position (s) to resume at after the current stream was reopened with a new address. */
+  private var reopenPositionSec: Int? = null
+
+  /**
+   * True when [newUrl] points at the same video as [oldUrl]: same scheme, host, port and path
+   * (only the query/token changed), or the same host and the same explicit title from the intent.
+   */
+  private fun isSameStreamResource(oldUrl: String, newUrl: String, newName: String): Boolean {
+    val a = oldUrl.toUri()
+    val b = newUrl.toUri()
+    if (a.scheme != b.scheme || a.host != b.host || a.port != b.port) return false
+    if (a.path == b.path) return true
+    return (intent.hasExtra("title") || intent.hasExtra("filename")) &&
+      newName.isNotBlank() && newName == fileName
   }
 
   // ==================== Picture-in-Picture Management ====================

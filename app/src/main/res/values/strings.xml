@@ -1225,4 +1225,13 @@ To access private space, long press on the app name at the top of the main scree
     <string name="pref_hwdec_mode_zero_copy_summary">HW+ (default): fastest, but may be unstable on some devices.</string>
     <string name="pref_hwdec_mode_copy">HW (mediacodec-copy)</string>
     <string name="pref_hwdec_mode_copy_summary">HW: copies frames to RAM, slightly slower but safer when HW+ shows glitches or crashes. Takes effect on the next video.</string>
+
+    <string name="mini_bar_settings_title">Mini progress bar</string>
+    <string name="mini_bar_enabled">Show mini progress bar</string>
+    <string name="mini_bar_show_when_paused">Show when paused</string>
+    <string name="mini_bar_thickness">Thickness</string>
+    <string name="mini_bar_opacity">Opacity</string>
+    <string name="mini_bar_bottom_margin">Bottom margin</string>
+    <string name="mini_bar_progress_color">Progress color</string>
+    <string name="mini_bar_buffer_color">Buffer color</string>
 </resources>

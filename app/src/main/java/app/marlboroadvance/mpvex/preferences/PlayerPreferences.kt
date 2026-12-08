@@ -20,6 +20,15 @@ class PlayerPreferences(
   val showSeekTimeWhileSeeking = preferenceStore.getBoolean("show_seek_time_while_seeking", true)
   val usePreciseSeeking = preferenceStore.getBoolean("use_precise_seeking", false)
 
+  // Mini progress bar shown at the bottom while the main controls are hidden
+  val miniBarEnabled = preferenceStore.getBoolean("mini_bar_enabled", true)
+  val miniBarThickness = preferenceStore.getInt("mini_bar_thickness_dp", 3)
+  val miniBarProgressColor = preferenceStore.getInt("mini_bar_progress_color", 0xFFFF5252.toInt())
+  val miniBarBufferColor = preferenceStore.getInt("mini_bar_buffer_color", 0xFFFFFFFF.toInt())
+  val miniBarOpacity = preferenceStore.getInt("mini_bar_opacity_percent", 90)
+  val miniBarBottomMargin = preferenceStore.getInt("mini_bar_bottom_margin_dp", 0)
+  val miniBarShowWhenPaused = preferenceStore.getBoolean("mini_bar_show_when_paused", true)
+
   val brightnessGesture = preferenceStore.getBoolean("gestures_brightness", true)
   val volumeGesture = preferenceStore.getBoolean("volume_brightness", true)
   val pinchToZoomGesture = preferenceStore.getBoolean("pinch_to_zoom_gesture", true)
