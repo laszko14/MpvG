@@ -1457,22 +1457,43 @@ class PlayerActivity :
       "stream-lavf-o" to "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5",
     )
     if (isNetwork) {
+      // Options the user set explicitly in mpv.conf always win over these defaults
+      val userKeys = userMpvConfKeys()
+      val toApply = net.filterKeys { it !in userKeys }
       if (savedLocalCacheOpts == null) {
-        savedLocalCacheOpts = net.keys.associateWith { k ->
+        savedLocalCacheOpts = toApply.keys.associateWith { k ->
           runCatching { MPVLib.getPropertyString(k) }.getOrNull()
         }
       }
-      net.forEach { (k, v) -> safeSetPropertyString(k, v) }
+      toApply.forEach { (k, v) -> safeSetPropertyString(k, v) }
     } else {
       savedLocalCacheOpts?.forEach { (k, v) -> v?.let { safeSetPropertyString(k, it) } }
       savedLocalCacheOpts = null
     }
   }
 
+  /**
+   * Option names set in the global part of the user's mpv.conf (before any [profile] section).
+   * Used so that built-in stream defaults never override what the user configured.
+   */
+  private fun userMpvConfKeys(): Set<String> = runCatching {
+    val conf = File(filesDir, "mpv.conf")
+    if (!conf.isFile) return@runCatching emptySet<String>()
+    val keys = mutableSetOf<String>()
+    for (raw in conf.readLines()) {
+      val line = raw.trim()
+      if (line.startsWith("[")) break
+      if (line.isEmpty() || line.startsWith("#")) continue
+      keys += line.removePrefix("--").substringBefore("=").trim()
+    }
+    keys
+  }.getOrDefault(emptySet())
+
   private fun setHttpHeadersFromExtras(extras: Bundle?) {
     applyStreamOptions(extractUriFromIntent(intent)?.let { HttpUtils.isNetworkStream(it) } == true)
     // Build header map starting with auto-detected referer
-    val headerMap = mutableMapOf<String, String>()
+    // Header names are case-insensitive: "referer" from the intent replaces the auto "Referer"
+    val headerMap = java.util.TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER)
 
     // Automatically extract and set referer domain from the URL
     val uri = extractUriFromIntent(intent)
@@ -1487,12 +1508,13 @@ class PlayerActivity :
     extras?.getStringArray("headers")?.let { headers ->
       if (headers.size < 2) return@let
 
-      // Handle User-Agent if it's the first pair
-      if (headers[0]?.startsWith("User-Agent", ignoreCase = true) == true) {
-        headers[1]?.let { ua ->
-          safeSetPropertyString("user-agent", ua)
-        }
-      }
+      // User-Agent may appear at any position in the (name, value) list
+      headers.asSequence()
+        .chunked(2)
+        .firstOrNull { it.size == 2 && it[0]?.trim().equals("User-Agent", ignoreCase = true) }
+        ?.get(1)
+        ?.takeIf { it.isNotBlank() }
+        ?.let { safeSetPropertyString("user-agent", it) }
 
       // Safe iteration in pairs to avoid null/unpaired crashes
       headers.asSequence()
