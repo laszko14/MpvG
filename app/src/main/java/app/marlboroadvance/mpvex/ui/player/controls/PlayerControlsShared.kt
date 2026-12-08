@@ -1280,6 +1280,59 @@ fun RenderPlayerButton(
         }
     }
 
+    PlayerButton.FRAME_INTERPOLATION -> {
+      val decoderPreferences = org.koin.compose.koinInject<app.marlboroadvance.mpvex.preferences.DecoderPreferences>()
+      val interpolationEnabled by decoderPreferences.frameInterpolation.collectAsState()
+      if (isMoreSheet) {
+        Surface(
+          shape = CircleShape,
+          color = if (interpolationEnabled) activeSurfaceColor else surfaceColor,
+          contentColor = if (interpolationEnabled) activeContentColor else contentColor,
+          border = if (interpolationEnabled) activeBorderColor else borderColor,
+          modifier = Modifier
+            .height(buttonSize)
+            .clip(CircleShape)
+            .clickable { activity.setFrameInterpolation(!interpolationEnabled) }
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
+            modifier = Modifier.padding(horizontal = MaterialTheme.spacing.smaller)
+          ) {
+            Icon(imageVector = androidx.compose.material.icons.Icons.Outlined.Animation, contentDescription = null, modifier = Modifier.size(24.dp))
+            Text(text = "Interpolation", style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+          }
+        }
+      } else {
+        Surface(
+          shape = CircleShape,
+          color = if (interpolationEnabled) activeSurfaceColor else surfaceColor,
+          contentColor = if (interpolationEnabled) activeContentColor else contentColor,
+          border = if (interpolationEnabled) activeBorderColor else borderColor,
+          modifier = Modifier
+            .size(buttonSize)
+            .clip(CircleShape)
+            .clickable(
+              interactionSource = remember { MutableInteractionSource() },
+              indication = ripple(bounded = true),
+              onClick = {
+                clickEvent()
+                activity.setFrameInterpolation(!interpolationEnabled)
+              },
+            ),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = androidx.compose.material.icons.Icons.Outlined.Animation,
+              contentDescription = "Frame Interpolation",
+              tint = if (interpolationEnabled) activeContentColor else contentColor,
+              modifier = Modifier.size(24.dp),
+            )
+          }
+        }
+      }
+    }
+
     PlayerButton.NONE -> { /* Do nothing */
     }
   }

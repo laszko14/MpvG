@@ -1987,8 +1987,11 @@ class PlayerActivity :
     }
   }
 
-  /** Asks the system for the highest refresh rate at the current resolution (used with frame interpolation). */
-  private fun requestHighestRefreshRate() {
+  /**
+   * Asks the system for the highest refresh rate at the current resolution (used with frame interpolation)
+   * and, if [setOverride] is true, passes that rate to mpv as display-fps-override.
+   */
+  private fun requestHighestRefreshRate(setOverride: Boolean = false) {
     runOnUiThread {
       runCatching {
         val display = window.decorView.display ?: return@runOnUiThread
@@ -1999,7 +2002,29 @@ class PlayerActivity :
         val lp = window.attributes
         lp.preferredDisplayModeId = best.modeId
         window.attributes = lp
+        if (setOverride) MPVLib.setPropertyString("display-fps-override", best.refreshRate.toString())
         Log.i(TAG, "Requested display mode ${best.modeId} (${best.refreshRate} Hz), current ${current.refreshRate} Hz")
+      }
+    }
+  }
+
+  /** Switches frame interpolation on or off during playback (same options as in MPVView.initOptions). */
+  fun setFrameInterpolation(enabled: Boolean) {
+    decoderPreferences.frameInterpolation.set(enabled)
+    if (enabled) {
+      MPVLib.setPropertyString("video-sync", "display-resample")
+      MPVLib.setPropertyString("interpolation", "yes")
+      MPVLib.setPropertyString("tscale", "oversample")
+      requestHighestRefreshRate(setOverride = true)
+      logInterpolationState()
+    } else {
+      MPVLib.setPropertyString("interpolation", "no")
+      MPVLib.setPropertyString("video-sync", "audio")
+      MPVLib.setPropertyString("display-fps-override", "0")
+      runOnUiThread {
+        val lp = window.attributes
+        lp.preferredDisplayModeId = 0 // back to the system default
+        window.attributes = lp
       }
     }
   }
