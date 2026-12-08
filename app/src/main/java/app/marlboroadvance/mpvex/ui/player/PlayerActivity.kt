@@ -1987,6 +1987,23 @@ class PlayerActivity :
     }
   }
 
+  /** Asks the system for the highest refresh rate at the current resolution (used with frame interpolation). */
+  private fun requestHighestRefreshRate() {
+    runOnUiThread {
+      runCatching {
+        val display = window.decorView.display ?: return@runOnUiThread
+        val current = display.mode
+        val best = display.supportedModes
+          .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+          .maxByOrNull { it.refreshRate } ?: return@runOnUiThread
+        val lp = window.attributes
+        lp.preferredDisplayModeId = best.modeId
+        window.attributes = lp
+        Log.i(TAG, "Requested display mode ${best.modeId} (${best.refreshRate} Hz), current ${current.refreshRate} Hz")
+      }
+    }
+  }
+
   /** Diagnostics: logs and briefly shows the effective interpolation-related mpv properties. */
   private fun logInterpolationState() {
     lifecycleScope.launch {
@@ -2005,7 +2022,10 @@ class PlayerActivity :
    */
   private fun handleFileLoaded() {
     isOrientationRestored = false
-    if (decoderPreferences.frameInterpolation.get()) logInterpolationState()
+    if (decoderPreferences.frameInterpolation.get()) {
+      requestHighestRefreshRate()
+      logInterpolationState()
+    }
     // Extract fileName from intent only if not already set
     // This preserves fileName set in onNewIntent or onCreate
     if (fileName.isBlank()) {
