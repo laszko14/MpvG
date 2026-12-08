@@ -1213,4 +1213,9 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="pref_net_fast_probe_summary">Krótsza analiza strumienia. Ścieżki mogą zostać źle wykryte.</string>
     <string name="pref_net_cache_on_disk">Bufor na dysku</string>
     <string name="pref_net_cache_on_disk_summary">Trzyma bufor strumienia w pliku tymczasowym zamiast w RAM. Zajmuje pamięć masową i może spowolnić przewijanie.</string>
+
+    <!-- Wznawianie strumienia -->
+    <string name="stream_reconnecting">Utracono połączenie. Ponawiam (%1$d/%2$d)…</string>
+    <string name="stream_link_expired">Link wygasł lub jest już nieważny (HTTP %1$d). Otwórz go ponownie z 1DM lub BrowserG.</string>
+    <string name="stream_recovery_failed">Nie udało się wznowić odtwarzania.</string>
 </resources>

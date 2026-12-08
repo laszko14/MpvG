@@ -1208,4 +1208,9 @@ To access private space, long press on the app name at the top of the main scree
     <string name="pref_net_fast_probe_summary">Shorter stream analysis. Tracks may be detected incorrectly.</string>
     <string name="pref_net_cache_on_disk">Cache on disk</string>
     <string name="pref_net_cache_on_disk_summary">Keeps the stream buffer in a temporary file instead of RAM. Uses storage and may slow down seeking.</string>
+
+    <!-- Stream recovery -->
+    <string name="stream_reconnecting">Connection lost. Reconnecting (%1$d/%2$d)…</string>
+    <string name="stream_link_expired">The link has expired or is no longer valid (HTTP %1$d). Open it again from 1DM or BrowserG.</string>
+    <string name="stream_recovery_failed">Could not restore playback.</string>
 </resources>

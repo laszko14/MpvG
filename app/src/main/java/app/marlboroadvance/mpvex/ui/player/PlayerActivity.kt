@@ -62,6 +62,7 @@ import `is`.xyz.mpv.MPVLib
 import `is`.xyz.mpv.MPVNode
 import `is`.xyz.mpv.Utils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -957,12 +958,108 @@ class PlayerActivity :
    * (error before the file was ever loaded), the stream is replayed with Media3.
    */
   internal fun onMpvEndFile(data: MPVNode) {
-    if (isReady || isFinishing) return
+    if (isFinishing) return
     val reason = runCatching { data.asMap()?.get("reason")?.asString() }.getOrNull()
     if (reason != "error") return
+    if (isReady) {
+      // The stream was playing and then failed (network loss, expired link, server error)
+      recoverStreamAfterError()
+      return
+    }
     if (!PlaybackEngineSelector.canFallback(playerPreferences.playbackEngine.get(), intent)) return
     Log.w(TAG, "mpv failed to open the stream, switching to Media3")
     startMedia3(intent, forced = true)
+  }
+
+  // ==================== Stream recovery (network loss, expired links) ====================
+
+  /** URL and headers of the network stream being played; used to probe and reopen it. */
+  private var currentStreamUrl: String? = null
+  private var currentStreamHeaders: Map<String, String> = emptyMap()
+  private var streamRecoveryAttempts = 0
+  private var streamRecoveryJob: kotlinx.coroutines.Job? = null
+  private var streamRecoveryReload = false
+
+  private fun isNetworkAvailable(): Boolean {
+    val cm = getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+      ?: return true
+    val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
+    return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+  }
+
+  /** Returns the HTTP status of a 1-byte Range request to [url], or -1 on a network error. */
+  private fun probeHttpStatus(url: String, headers: Map<String, String>): Int =
+    runCatching {
+      val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+      try {
+        conn.connectTimeout = 8000
+        conn.readTimeout = 8000
+        conn.requestMethod = "GET"
+        headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+        conn.setRequestProperty("Range", "bytes=0-0")
+        conn.responseCode
+      } finally {
+        conn.disconnect()
+      }
+    }.getOrDefault(-1)
+
+  /**
+   * Called when mpv fails in the middle of playing a stream.
+   * Waits for the network, checks whether the link itself expired (401/403/404/410),
+   * and otherwise reopens the stream from the last position. At most 3 attempts.
+   */
+  private fun recoverStreamAfterError() {
+    val url = currentStreamUrl ?: return
+    if (!HttpUtils.isNetworkStream(url.toUri()) || streamRecoveryJob?.isActive == true) return
+    val positionSec = (viewModel.pos ?: MPVLib.getPropertyDouble("time-pos")?.toInt() ?: 0)
+    streamRecoveryJob = lifecycleScope.launch {
+      while (streamRecoveryAttempts < MAX_STREAM_RECOVERY_ATTEMPTS && !isFinishing) {
+        streamRecoveryAttempts++
+        viewModel.showToast(getString(R.string.stream_reconnecting, streamRecoveryAttempts, MAX_STREAM_RECOVERY_ATTEMPTS))
+
+        // Wait up to 2 minutes for the network to come back
+        var waited = 0
+        while (!isNetworkAvailable() && waited < NETWORK_WAIT_SECONDS) {
+          delay(1000)
+          waited++
+        }
+        if (!isNetworkAvailable()) break
+
+        val status = withContext(Dispatchers.IO) { probeHttpStatus(url, currentStreamHeaders) }
+        if (status in EXPIRED_LINK_STATUSES) {
+          viewModel.showToast(getString(R.string.stream_link_expired, status))
+          return@launch
+        }
+        if (status == -1 || status >= 500) {
+          delay(2000L * (1 shl (streamRecoveryAttempts - 1)))
+          continue
+        }
+
+        // Server answers: reopen from the last position (same headers are still set in mpv)
+        streamRecoveryReload = true
+        withContext(Dispatchers.Default) {
+          if (positionSec > 5) safeSetPropertyString("start", positionSec.toString())
+          MPVLib.command("loadfile", url, "replace")
+        }
+        return@launch
+      }
+      viewModel.showToast(getString(R.string.stream_recovery_failed))
+    }
+  }
+
+  /** Called after FILE_LOADED: clears the one-shot start position and the attempt counter. */
+  private fun onStreamLoadedAfterRecovery() {
+    if (streamRecoveryReload) {
+      streamRecoveryReload = false
+      safeSetPropertyString("start", "none")
+      // Keep the attempt count for 30 s so a stream that breaks right away does not loop forever
+      lifecycleScope.launch {
+        delay(30_000)
+        streamRecoveryAttempts = 0
+      }
+    } else {
+      streamRecoveryAttempts = 0
+    }
   }
 
   /**
@@ -1538,6 +1635,8 @@ class PlayerActivity :
         }
     }
 
+    currentStreamUrl = uri?.toString()?.takeIf { HttpUtils.isNetworkStream(uri) }
+    currentStreamHeaders = headerMap.toMap()
     // Set all headers in MPV
     if (headerMap.isNotEmpty()) {
       val headersString = headerMap
@@ -1567,6 +1666,8 @@ class PlayerActivity :
     }
 
     // Set all headers in MPV
+    currentStreamUrl = uri.toString()
+    currentStreamHeaders = headerMap.toMap()
     if (headerMap.isNotEmpty()) {
       val headersString = headerMap
         .map { "${it.key}: ${it.value.replace(",", "\\,")}" }
@@ -2004,6 +2105,7 @@ class PlayerActivity :
   internal fun event(eventId: Int) {
     when (eventId) {
       MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED -> {
+        onStreamLoadedAfterRecovery()
         handleFileLoaded()
         isReady = true
       }
@@ -3683,6 +3785,9 @@ class PlayerActivity :
      * Constant used when playback position is not set.
      */
     private const val POSITION_NOT_SET = 0
+    private const val MAX_STREAM_RECOVERY_ATTEMPTS = 3
+    private const val NETWORK_WAIT_SECONDS = 120
+    private val EXPIRED_LINK_STATUSES = setOf(401, 403, 404, 410)
 
     /**
      * Maximum volume for MPV in percent.
