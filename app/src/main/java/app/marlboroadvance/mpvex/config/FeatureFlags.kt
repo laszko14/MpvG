@@ -19,4 +19,10 @@ object FeatureFlags {
 
   /** yt-dlp / ytdl hook in libmpv (ui/player/MPVView.kt). */
   const val YTDL = false
+
+  /** Jellyfin integration. No feature code was found in the repo (only a comment in PlayerActivity.kt), so nothing is gated yet. */
+  const val JELLYFIN = false
+
+  /** Web Share (LAN file sharing). No such feature was found. NetworkStreamingProxy binds to 127.0.0.1 and serves internal streams only, so it stays on. Nothing is gated yet. */
+  const val WEB_SHARE = false
 }
