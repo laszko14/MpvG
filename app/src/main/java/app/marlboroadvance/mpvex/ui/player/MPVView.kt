@@ -106,8 +106,8 @@ class MPVView(
       MPVLib.setOptionString("gpu-context", "androidvk")
     }
 
-    // Set hwdec with fallback order: HW+ (mediacodec) -> SW (no)
-    // mediacodec-copy (HW) is omitted as it often causes Surface-related crashes on certain devices
+    // Hardware decoding: "mediacodec,no" (zero copy, default) or "mediacodec-copy,no" (Settings > Decoder),
+    // both fall back to software decoding ("no"); the mode is chosen in DecoderPreferences.hwDecodeMode
     MPVLib.setOptionString(
       "hwdec",
       if (decoderPreferences.tryHWDecoding.get()) decoderPreferences.hwDecodeMode.get().mpvValue else "no",

@@ -209,6 +209,8 @@ class PlayerActivity :
   private var isManualBackgroundPlayback = false // Track manual background playback trigger
   private var noisyReceiverRegistered = false
   private var mpvInitialized = false // Track MPV initialization state
+  private var handedOverAtCreate = false // true when onCreate passed the intent to Media3 (no mpv, no UI)
+  private var savedVideoSync: String? = null // video-sync before the interpolation button changed it
   private var savePlaybackStateJob: kotlinx.coroutines.Job? = null // Track ongoing save job
   private var pendingIntentExtras = false // Track if intent extras should be applied to next loaded file
   private var lastVid = -1 // Track video track for background playback optimization
@@ -322,7 +324,11 @@ class PlayerActivity :
     super.onCreate(savedInstanceState)
 
     // Playback engine selection: DASH and "Media3" mode go to the Media3 player before mpv is initialised
-    if (redirectToMedia3IfNeeded(intent)) return
+    if (redirectToMedia3IfNeeded(intent)) {
+      // mpv was never initialised: the remaining lifecycle callbacks must not touch it
+      handedOverAtCreate = true
+      return
+    }
 
     setContentView(binding.root)
 
@@ -638,15 +644,15 @@ class PlayerActivity :
       savePlaybackStateJob?.let { job ->
         Log.d(TAG, "Waiting for save playback state job to complete...")
         runCatching {
-          // Use runBlocking to ensure we wait for the job to finish
-          // This is safe here as onDestroy is already on the main thread
+          // Wait for the job, but never block the main thread for long (ANR risk)
           kotlinx.coroutines.runBlocking {
-            job.join()
+            kotlinx.coroutines.withTimeoutOrNull(SAVE_JOB_WAIT_MS) { job.join() }
           }
         }
         Log.d(TAG, "Save playback state job completed")
       }
 
+      unregisterDisplayListener()
       cleanupMPV()
       cleanupAudio()
       cleanupReceivers()
@@ -666,8 +672,9 @@ class PlayerActivity :
     // Stop media notification service when activity is destroyed
     endBackgroundPlayback()
 
-    // Don't cleanup MPV if we're doing manual background playback
-    if (!isFinishing || isManualBackgroundPlayback) return
+    // Keep MPV alive for a configuration change or manual background playback. Any other destroy
+    // (finishing, or the system reclaiming the activity) must free the native instance.
+    if (isChangingConfigurations || isManualBackgroundPlayback) return
 
     runCatching {
       MPVLib.removeObserver(playerObserver)
@@ -717,6 +724,10 @@ class PlayerActivity :
 
   @RequiresApi(Build.VERSION_CODES.P)
   override fun onPause() {
+    if (handedOverAtCreate) {
+      super.onPause()
+      return
+    }
     viewModel.isActivityResumed = false
     runCatching {
       val isInPip = isInPictureInPictureMode
@@ -798,6 +809,10 @@ class PlayerActivity :
   }
 
   override fun onStop() {
+    if (handedOverAtCreate) {
+      super.onStop()
+      return
+    }
     viewModel.isActivityStarted = false
     runCatching {
       pipHelper.onStop()
@@ -835,6 +850,7 @@ class PlayerActivity :
   @RequiresApi(Build.VERSION_CODES.P)
   override fun onStart() {
     super.onStart()
+    if (handedOverAtCreate) return
     viewModel.isActivityStarted = true
 
     runCatching {
@@ -1492,6 +1508,7 @@ class PlayerActivity :
 
   override fun onResume() {
     super.onResume()
+    if (handedOverAtCreate) return
     viewModel.isActivityResumed = true
     enableVideoAfterBackground()
     updateVolume()
@@ -2206,8 +2223,9 @@ class PlayerActivity :
   }
 
   /**
-   * Asks the system for the highest refresh rate at the current resolution (used with frame interpolation)
-   * and, if [setOverride] is true, passes that rate to mpv as display-fps-override.
+   * Asks the system for the highest refresh rate at the current resolution (used with frame interpolation).
+   * If [setOverride] is true, mpv's display-fps-override follows the rate the display really runs at:
+   * it is set now and updated by [displayListener] when the system finishes (or refuses) the mode switch.
    */
   private fun requestHighestRefreshRate(setOverride: Boolean = false) {
     runOnUiThread {
@@ -2220,16 +2238,54 @@ class PlayerActivity :
         val lp = window.attributes
         lp.preferredDisplayModeId = best.modeId
         window.attributes = lp
-        if (setOverride) MPVLib.setPropertyString("display-fps-override", best.refreshRate.toString())
+        if (setOverride) {
+          registerDisplayListener()
+          applyActualDisplayFps(display)
+        }
         Log.i(TAG, "Requested display mode ${best.modeId} (${best.refreshRate} Hz), current ${current.refreshRate} Hz")
       }
     }
+  }
+
+  /** Passes the refresh rate the display really runs at to mpv (display-resample needs it on Android). */
+  private fun applyActualDisplayFps(display: android.view.Display) {
+    if (!mpvInitialized || player.isExiting || isFinishing) return
+    val hz = display.refreshRate
+    if (hz >= 24f) MPVLib.setPropertyString("display-fps-override", hz.toString())
+  }
+
+  private val displayListener = object : android.hardware.display.DisplayManager.DisplayListener {
+    override fun onDisplayAdded(displayId: Int) {}
+    override fun onDisplayRemoved(displayId: Int) {}
+    override fun onDisplayChanged(displayId: Int) {
+      if (!decoderPreferences.frameInterpolation.get()) return
+      val display = window.decorView.display ?: return
+      if (display.displayId == displayId) applyActualDisplayFps(display)
+    }
+  }
+  private var displayListenerRegistered = false
+
+  private fun registerDisplayListener() {
+    if (displayListenerRegistered) return
+    val dm = getSystemService(DISPLAY_SERVICE) as android.hardware.display.DisplayManager
+    dm.registerDisplayListener(displayListener, null)
+    displayListenerRegistered = true
+  }
+
+  private fun unregisterDisplayListener() {
+    if (!displayListenerRegistered) return
+    runCatching {
+      (getSystemService(DISPLAY_SERVICE) as android.hardware.display.DisplayManager).unregisterDisplayListener(displayListener)
+    }
+    displayListenerRegistered = false
   }
 
   /** Switches frame interpolation on or off during playback (same options as in MPVView.initOptions). */
   fun setFrameInterpolation(enabled: Boolean) {
     decoderPreferences.frameInterpolation.set(enabled)
     if (enabled) {
+      // Remember the user's own video-sync (e.g. from mpv.conf) so turning interpolation off restores it
+      if (savedVideoSync == null) savedVideoSync = MPVLib.getPropertyString("video-sync") ?: "audio"
       MPVLib.setPropertyString("video-sync", "display-resample")
       MPVLib.setPropertyString("interpolation", "yes")
       MPVLib.setPropertyString("tscale", "oversample")
@@ -2237,8 +2293,10 @@ class PlayerActivity :
       logInterpolationState()
     } else {
       MPVLib.setPropertyString("interpolation", "no")
-      MPVLib.setPropertyString("video-sync", "audio")
+      MPVLib.setPropertyString("video-sync", savedVideoSync ?: "audio")
+      savedVideoSync = null
       MPVLib.setPropertyString("display-fps-override", "0")
+      unregisterDisplayListener()
       runOnUiThread {
         val lp = window.attributes
         lp.preferredDisplayModeId = 0 // back to the system default
@@ -2265,7 +2323,7 @@ class PlayerActivity :
   private fun handleFileLoaded() {
     isOrientationRestored = false
     if (decoderPreferences.frameInterpolation.get()) {
-      requestHighestRefreshRate()
+      requestHighestRefreshRate(setOverride = true)
       logInterpolationState()
     }
     // Extract fileName from intent only if not already set
@@ -3860,6 +3918,8 @@ class PlayerActivity :
 
 
   companion object {
+    private const val SAVE_JOB_WAIT_MS = 1_000L
+
     /**
      * Intent action used to return playback result data to the calling activity.
      */
