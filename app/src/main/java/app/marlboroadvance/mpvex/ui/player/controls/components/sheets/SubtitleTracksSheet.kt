@@ -39,6 +39,9 @@ fun SubtitlesSheet(
 ) {
   val primarySubtitleId = MPVLib.getPropertyInt("sid")
 
+  val embeddedHeader = stringResource(R.string.subtracks_embedded)
+  val localHeader = stringResource(R.string.subtracks_local)
+  val externalHeader = stringResource(R.string.subtracks_external)
   val items = remember(tracks) {
     val list = mutableListOf<SubtitleItem>()
     
@@ -47,10 +50,10 @@ fun SubtitlesSheet(
     val external = tracks.filter { it.external == true }
     
     if (internal.isNotEmpty() || external.isNotEmpty()) {
-        list.add(SubtitleItem.Header(if (internal.isNotEmpty()) "Embedded Subtitles" else "Local Subtitles"))
+        list.add(SubtitleItem.Header(if (internal.isNotEmpty()) embeddedHeader else localHeader))
         list.addAll(internal.map { SubtitleItem.Track(it) })
         if (internal.isNotEmpty() && external.isNotEmpty()) {
-          list.add(SubtitleItem.Header("External Subtitles"))
+          list.add(SubtitleItem.Header(externalHeader))
         }
         list.addAll(external.map { SubtitleItem.Track(it) })
     }
@@ -141,7 +144,7 @@ fun SubtitleTrackRow(
       onCheckedChange = { onToggle() },
     )
     Text(
-      text = if (isPrimary) "$title [primary]" else title,
+      text = if (isPrimary) stringResource(R.string.subtracks_primary, title) else title,
       fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
       modifier = Modifier.weight(1f),
     )

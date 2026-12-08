@@ -55,6 +55,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import androidx.compose.ui.res.stringResource
+import app.marlboroadvance.mpvex.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,11 +98,11 @@ fun MediaInfoSheet(uri: Uri, onDismiss: () -> Unit) {
                     }
                     isLoading = false
                 }.onFailure { e ->
-                    error = e.message ?: "Failed to load media information"
+                    error = e.message ?: context.getString(R.string.mediainfo_load_failed)
                     isLoading = false
                 }
             } catch (e: Exception) {
-                error = e.message ?: "Unknown error"
+                error = e.message ?: context.getString(R.string.generic_unknown_error)
                 isLoading = false
             }
         }
@@ -130,7 +132,7 @@ fun MediaInfoSheet(uri: Uri, onDismiss: () -> Unit) {
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Media Info",
+                    text = stringResource(R.string.mediainfo_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
@@ -149,14 +151,14 @@ fun MediaInfoSheet(uri: Uri, onDismiss: () -> Unit) {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             val clip = ClipData.newPlainText("Media Info - $fileName", textContent!!)
                             clipboard.setPrimaryClip(clip)
-                            Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.copied_to_clipboard), Toast.LENGTH_SHORT).show()
                         },
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         ),
                     ) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = "Copy")
+                        Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.copy))
                     }
                     Spacer(modifier = Modifier.width(4.dp))
                     FilledTonalIconButton(
@@ -168,7 +170,7 @@ fun MediaInfoSheet(uri: Uri, onDismiss: () -> Unit) {
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         ),
                     ) {
-                        Icon(Icons.Filled.Share, contentDescription = "Share")
+                        Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.generic_share))
                     }
                 }
             }
@@ -190,7 +192,7 @@ fun MediaInfoSheet(uri: Uri, onDismiss: () -> Unit) {
                     ) {
                         CircularProgressIndicator(modifier = Modifier.size(40.dp))
                         Text(
-                            text = "Analyzing media file...",
+                            text = stringResource(R.string.mediainfo_analyzing),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -209,7 +211,7 @@ fun MediaInfoSheet(uri: Uri, onDismiss: () -> Unit) {
                         shape = MaterialTheme.shapes.extraLarge,
                     ) {
                         Text(
-                            text = "Error: $error",
+                            text = stringResource(R.string.generic_error_with, error.toString()),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.padding(24.dp),
@@ -330,14 +332,14 @@ private suspend fun shareMediaInfo(context: Context, content: String, fileName: 
                     type = "text/plain"
                     putExtra(Intent.EXTRA_STREAM, fileUri)
                     putExtra(Intent.EXTRA_SUBJECT, "Media Info - $fileName")
-                    putExtra(Intent.EXTRA_TEXT, "Media information for: $fileName")
+                    putExtra(Intent.EXTRA_TEXT, context.getString(R.string.mediainfo_shared_for, fileName))
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                context.startActivity(Intent.createChooser(shareIntent, "Share Media Info"))
+                context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.mediainfo_share)))
             }
         } catch (e: Exception) {
             withContext(Dispatchers.Main) {
-                Toast.makeText(context, "Failed to share: ${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, context.getString(R.string.share_failed, e.message.orEmpty()), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -371,7 +373,7 @@ fun MultiSelectionInfoSheet(count: Int, totalBytes: Long, totalDurationMs: Long,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Selection Info",
+                text = stringResource(R.string.mediainfo_selection),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
@@ -389,7 +391,7 @@ fun MultiSelectionInfoSheet(count: Int, totalBytes: Long, totalDurationMs: Long,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "Selected",
+                            text = stringResource(R.string.mediainfo_selected),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -406,7 +408,7 @@ fun MultiSelectionInfoSheet(count: Int, totalBytes: Long, totalDurationMs: Long,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "Total size",
+                            text = stringResource(R.string.mediainfo_total_size),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -423,7 +425,7 @@ fun MultiSelectionInfoSheet(count: Int, totalBytes: Long, totalDurationMs: Long,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "Total length",
+                            text = stringResource(R.string.mediainfo_total_length),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

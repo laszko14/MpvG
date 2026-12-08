@@ -579,7 +579,7 @@ fun PlayerControls(
             is PlayerUpdates.VideoZoom -> {
               val zoomPercentage = (videoZoom * 100).toInt()
               TextPlayerUpdate(
-                text = String.format("Zoom:%3d%%", zoomPercentage), 
+                text = stringResource(R.string.player_update_zoom, zoomPercentage), 
                 modifier = Modifier, // Let content size determine width
               )
             }
@@ -595,13 +595,13 @@ fun PlayerControls(
             is PlayerUpdates.RepeatMode -> {
               val mode = (currentPlayerUpdate as PlayerUpdates.RepeatMode).mode
               val text = when (mode) {
-                app.marlboroadvance.mpvex.ui.player.RepeatMode.OFF -> "Repeat: Off"
-                app.marlboroadvance.mpvex.ui.player.RepeatMode.ONE -> "Repeat: Current file"
+                app.marlboroadvance.mpvex.ui.player.RepeatMode.OFF -> stringResource(R.string.player_update_repeat_off)
+                app.marlboroadvance.mpvex.ui.player.RepeatMode.ONE -> stringResource(R.string.player_update_repeat_file)
                 app.marlboroadvance.mpvex.ui.player.RepeatMode.ALL -> {
                   if (playlistMode && viewModel.hasPlaylistSupport()) {
-                    "Repeat: All playlist"
+                    stringResource(R.string.player_update_repeat_all)
                   } else {
-                    "Repeat: Current file"
+                    stringResource(R.string.player_update_repeat_file)
                   }
                 }
               }
@@ -612,12 +612,12 @@ fun PlayerControls(
               val enabled = (currentPlayerUpdate as PlayerUpdates.Shuffle).enabled
               val text = if (enabled) {
                 if (playlistMode && viewModel.hasPlaylistSupport()) {
-                  "Shuffle: On"
+                  stringResource(R.string.player_update_shuffle_on)
                 } else {
-                  "Shuffle: Not available"
+                  stringResource(R.string.player_update_shuffle_na)
                 }
               } else {
-                "Shuffle: Off"
+                stringResource(R.string.player_update_shuffle_off)
               }
               TextPlayerUpdate(text)
             }
@@ -625,9 +625,9 @@ fun PlayerControls(
             is PlayerUpdates.FrameInfo -> {
               val frameInfo = (currentPlayerUpdate as PlayerUpdates.FrameInfo)
               val text = if (frameInfo.totalFrames > 0) {
-                "Frame: ${frameInfo.currentFrame}/${frameInfo.totalFrames}"
+                stringResource(R.string.player_update_frame_of, frameInfo.currentFrame, frameInfo.totalFrames)
               } else {
-                "Frame: ${frameInfo.currentFrame}"
+                stringResource(R.string.player_update_frame, frameInfo.currentFrame)
               }
               TextPlayerUpdate(text)
             }
@@ -962,7 +962,7 @@ fun PlayerControls(
                   ) {
                     Icon(
                       imageVector = Icons.Default.SkipPrevious,
-                      contentDescription = "Previous",
+                      contentDescription = stringResource(R.string.pref_gesture_media_previous),
                       tint =
                         if (viewModel.hasPrevious()) {
                           contentColor
@@ -1035,7 +1035,7 @@ fun PlayerControls(
                   ) {
                     Icon(
                       imageVector = Icons.Default.SkipNext,
-                      contentDescription = "Next",
+                      contentDescription = stringResource(R.string.pref_gesture_media_next),
                       tint =
                         if (viewModel.hasNext()) {
                           contentColor
@@ -1480,7 +1480,7 @@ fun PlayerControls(
         ) {
           if (currentPlayerUpdate is PlayerUpdates.SpeedLockHint) {
             val update = currentPlayerUpdate as PlayerUpdates.SpeedLockHint
-            LockHint(text = if (update.isLocked) "Speed Locked" else "Swipe up to lock")
+            LockHint(text = if (update.isLocked) stringResource(R.string.player_speed_locked) else stringResource(R.string.player_swipe_lock))
           }
         }
 
@@ -1542,7 +1542,7 @@ fun PlayerControls(
                 Box(contentAlignment = Alignment.Center) {
                   Icon(
                     imageVector = Icons.Default.Close,
-                    contentDescription = "Clear Loop",
+                    contentDescription = stringResource(R.string.player_clear_loop),
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(16.dp),
                   )

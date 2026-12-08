@@ -38,6 +38,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.marlboroadvance.mpvex.ui.theme.spacing
+import androidx.compose.ui.res.stringResource
+import app.marlboroadvance.mpvex.R
 
 /**
  * A simplified speed indicator that shows the current playback speed with a jumping animation.
@@ -158,7 +160,7 @@ fun CompactSpeedIndicator(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Reset Speed",
+                        contentDescription = stringResource(R.string.speed_reset),
                         modifier = Modifier.size(14.dp),
                         tint = MaterialTheme.colorScheme.onSurface
                     )

@@ -119,7 +119,7 @@ fun MoreSheet(
     }
   }
 
-  val tabs = listOf("Controls", "Settings", "Interaction")
+  val tabs = listOf(stringResource(R.string.pref_player_controls), stringResource(R.string.settings), stringResource(R.string.more_tab_interaction))
 
   PlayerSheet(
     onDismissRequest,
@@ -326,7 +326,7 @@ fun SettingsTab(
         
         if (isHighRes) {
             Text(
-                text = "Not available for 4K/8K video",
+                text = stringResource(R.string.more_not_available_4k),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(bottom = 4.dp)
@@ -528,7 +528,7 @@ fun ControlsTab(
           .verticalScroll(rememberScrollState())
   ) {
       Text(
-          text = "Extended Controls",
+          text = stringResource(R.string.more_extended_controls),
           style = MaterialTheme.typography.titleLarge,
           modifier = Modifier.padding(bottom = MaterialTheme.spacing.medium)
       )
@@ -768,7 +768,7 @@ fun TimePickerDialog(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                "Quick Presets",
+                stringResource(R.string.more_quick_presets),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(bottom = 8.dp)

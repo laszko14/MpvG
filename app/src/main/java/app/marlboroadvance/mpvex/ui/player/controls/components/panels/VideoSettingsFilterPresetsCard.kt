@@ -100,7 +100,7 @@ fun VideoSettingsFilterPresetsCard(modifier: Modifier = Modifier) {
               MPVLib.setPropertyInt("hue", preset.hue)
               MPVLib.setPropertyInt("sharpen", preset.sharpness)
             },
-            label = { Text(preset.displayName) },
+            label = { Text(presetName(preset)) },
             leadingIcon = null,
           )
         }
@@ -110,7 +110,7 @@ fun VideoSettingsFilterPresetsCard(modifier: Modifier = Modifier) {
       currentPreset?.let { preset ->
         if (preset.description.isNotEmpty()) {
           Text(
-            text = preset.description,
+            text = presetDescription(preset),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp),
@@ -119,4 +119,36 @@ fun VideoSettingsFilterPresetsCard(modifier: Modifier = Modifier) {
       }
     }
   }
+}
+
+@Composable
+private fun presetName(preset: FilterPreset): String = when (preset) {
+  FilterPreset.NONE -> stringResource(R.string.preset_none)
+  FilterPreset.VIVID -> stringResource(R.string.preset_vivid)
+  FilterPreset.WARM_TONE -> stringResource(R.string.preset_warm_tone)
+  FilterPreset.COOL_TONE -> stringResource(R.string.preset_cool_tone)
+  FilterPreset.SOFT_PASTEL -> stringResource(R.string.preset_soft_pastel)
+  FilterPreset.CINEMATIC -> stringResource(R.string.preset_cinematic)
+  FilterPreset.DRAMATIC -> stringResource(R.string.preset_dramatic)
+  FilterPreset.NIGHT_MODE -> stringResource(R.string.preset_night_mode)
+  FilterPreset.NOSTALGIC -> stringResource(R.string.preset_nostalgic)
+  FilterPreset.GHIBLI_STYLE -> stringResource(R.string.preset_ghibli_style)
+  FilterPreset.NEON_POP -> stringResource(R.string.preset_neon_pop)
+  FilterPreset.DEEP_BLACK -> stringResource(R.string.preset_deep_black)
+}
+
+@Composable
+private fun presetDescription(preset: FilterPreset): String = when (preset) {
+  FilterPreset.NONE -> stringResource(R.string.preset_none_desc)
+  FilterPreset.VIVID -> stringResource(R.string.preset_vivid_desc)
+  FilterPreset.WARM_TONE -> stringResource(R.string.preset_warm_tone_desc)
+  FilterPreset.COOL_TONE -> stringResource(R.string.preset_cool_tone_desc)
+  FilterPreset.SOFT_PASTEL -> stringResource(R.string.preset_soft_pastel_desc)
+  FilterPreset.CINEMATIC -> stringResource(R.string.preset_cinematic_desc)
+  FilterPreset.DRAMATIC -> stringResource(R.string.preset_dramatic_desc)
+  FilterPreset.NIGHT_MODE -> stringResource(R.string.preset_night_mode_desc)
+  FilterPreset.NOSTALGIC -> stringResource(R.string.preset_nostalgic_desc)
+  FilterPreset.GHIBLI_STYLE -> stringResource(R.string.preset_ghibli_style_desc)
+  FilterPreset.NEON_POP -> stringResource(R.string.preset_neon_pop_desc)
+  FilterPreset.DEEP_BLACK -> stringResource(R.string.preset_deep_black_desc)
 }

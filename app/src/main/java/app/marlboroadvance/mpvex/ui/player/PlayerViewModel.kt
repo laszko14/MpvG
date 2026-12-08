@@ -356,6 +356,7 @@ class PlayerViewModel(
   private val ambientModeManager = AmbientModeManager(
     playerPreferences = playerPreferences,
     cacheDir = host.context.cacheDir,
+    context = appContext,
     scope = viewModelScope,
     onShowText = { text -> playerUpdate.value = PlayerUpdates.ShowText(text) }
   )
@@ -521,16 +522,16 @@ class PlayerViewModel(
         val path =
           uri.resolveUri(host.context)
             ?: return@launch withContext(Dispatchers.Main) {
-              showToast("Failed to load audio file: Invalid URI")
+              showToast(appContext.getString(R.string.failed_load_audio_invalid_uri))
             }
 
         MPVLib.command("audio-add", path, "cached")
         withContext(Dispatchers.Main) {
-          showToast("Audio track added")
+          showToast(appContext.getString(R.string.audio_track_added))
         }
       }.onFailure { e ->
         withContext(Dispatchers.Main) {
-          showToast("Failed to load audio: ${e.message}")
+          showToast(appContext.getString(R.string.failed_load_audio, e.message.orEmpty()))
         }
         android.util.Log.e("PlayerViewModel", "Error adding audio", e)
       }
@@ -1319,7 +1320,7 @@ class PlayerViewModel(
         // Check if file was created
         if (!tempFile.exists() || tempFile.length() == 0L) {
           withContext(Dispatchers.Main) {
-            Toast.makeText(context, "Failed to create screenshot", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.toast_screenshot_failed), Toast.LENGTH_SHORT).show()
           }
           return@launch
         }
@@ -1412,7 +1413,7 @@ class PlayerViewModel(
         }
       } catch (e: Exception) {
         withContext(Dispatchers.Main) {
-          Toast.makeText(context, "Failed to save snapshot: ${e.message}", Toast.LENGTH_LONG).show()
+          Toast.makeText(context, context.getString(R.string.toast_snapshot_failed, e.message.orEmpty()), Toast.LENGTH_LONG).show()
         }
       } finally {
         _isSnapshotLoading.value = false
@@ -1872,7 +1873,7 @@ class PlayerViewModel(
     } else {
       MPVLib.command("vf", "remove", "@mpvex_hflip")
     }
-    playerUpdate.value = PlayerUpdates.ShowText(if (newMirrorState) "H-Flip On" else "H-Flip Off")
+    playerUpdate.value = PlayerUpdates.ShowText(if (newMirrorState) appContext.getString(R.string.flip_h_on) else appContext.getString(R.string.flip_h_off))
   }
 
   fun toggleVerticalFlip() {
@@ -1886,7 +1887,7 @@ class PlayerViewModel(
       MPVLib.command("vf", "remove", "@mpvex_vflip")
     }
 
-    playerUpdate.value = PlayerUpdates.ShowText(if (newState) "V-Flip On" else "V-Flip Off")
+    playerUpdate.value = PlayerUpdates.ShowText(if (newState) appContext.getString(R.string.flip_v_on) else appContext.getString(R.string.flip_v_off))
   }
 
   // ==================== Ambient Mode Integration ====================

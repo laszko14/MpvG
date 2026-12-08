@@ -67,6 +67,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.inject
 import java.io.File
+import app.marlboroadvance.mpvex.R
 
 /**
  * Main player activity that handles video playback using the MPV library.
@@ -399,7 +400,7 @@ class PlayerActivity :
     // Extract fileName early so it's available when video loads
     fileName = getFileName(intent)
     if (fileName.isBlank()) {
-      fileName = intent.data?.lastPathSegment ?: "Unknown Video"
+      fileName = intent.data?.lastPathSegment ?: getString(R.string.service_unknown_video)
     }
     mediaIdentifier = getMediaIdentifier(intent, fileName)
 
@@ -1279,7 +1280,7 @@ class PlayerActivity :
             
             withContext(Dispatchers.Main) {
               MPVLib.command("load-script", targetFile.absolutePath)
-              viewModel.showToast("Loaded script: $scriptName")
+              viewModel.showToast(getString(R.string.toast_script_loaded, scriptName))
             }
           }
         }
@@ -1288,7 +1289,7 @@ class PlayerActivity :
         withContext(Dispatchers.Main) {
           android.widget.Toast.makeText(
             this@PlayerActivity,
-            "Failed to load script: ${e.message}",
+            getString(R.string.toast_script_load_failed, e.message.orEmpty()),
             android.widget.Toast.LENGTH_LONG
           ).show()
         }
@@ -2056,7 +2057,7 @@ class PlayerActivity :
       fileName = getFileName(intent)
       // Ensure fileName is not blank - use a fallback if necessary
       if (fileName.isBlank()) {
-        fileName = intent.data?.lastPathSegment ?: "Unknown Video"
+        fileName = intent.data?.lastPathSegment ?: getString(R.string.service_unknown_video)
       }
       mediaIdentifier = getMediaIdentifier(intent, fileName)
     } else if (mediaIdentifier.isBlank()) {
@@ -2689,7 +2690,7 @@ class PlayerActivity :
     // Extract the new fileName before loading the file
     fileName = getFileName(intent)
     if (fileName.isBlank()) {
-      fileName = intent.data?.lastPathSegment ?: "Unknown Video"
+      fileName = intent.data?.lastPathSegment ?: getString(R.string.service_unknown_video)
     }
     mediaIdentifier = getMediaIdentifier(intent, fileName)
 

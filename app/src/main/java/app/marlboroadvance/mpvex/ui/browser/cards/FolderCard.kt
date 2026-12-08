@@ -45,6 +45,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.ImageBitmap
 
 import app.marlboroadvance.mpvex.preferences.UiSettings
+import androidx.compose.ui.res.stringResource
+import app.marlboroadvance.mpvex.R
 
 @Composable
 fun FolderCard(
@@ -71,7 +73,7 @@ fun FolderCard(
   val browserPreferences = koinInject<BrowserPreferences>()
   val showFolderPath by browserPreferences.showFolderPath.collectAsState()
   val totalCount = folder.videoCount + folder.audioCount
-  val countLabel = if (totalCount == 1) "1 Item" else "$totalCount Items"
+  val countLabel = androidx.compose.ui.platform.LocalContext.current.resources.getQuantityString(R.plurals.items_count, totalCount, totalCount)
   val maxLines = if (uiSettings.unlimitedNameLines) Int.MAX_VALUE else 2
   val parentPath = folder.path.substringBeforeLast("/", folder.path)
 
@@ -84,7 +86,7 @@ fun FolderCard(
     thumbnailIcon = {
       Icon(
         customIcon ?: Icons.Filled.Folder,
-        contentDescription = "Folder",
+        contentDescription = stringResource(R.string.generic_folder),
         modifier = if (isGridMode) {
           Modifier.fillMaxWidth().aspectRatio(thumbnailAspectRatio).scale(1.2f)
         } else {

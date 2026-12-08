@@ -35,6 +35,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.marlboroadvance.mpvex.presentation.components.PlayerSheet
 import app.marlboroadvance.mpvex.ui.theme.spacing
+import androidx.compose.ui.res.stringResource
+import app.marlboroadvance.mpvex.R
 
 data class AspectRatio(
   val label: String,
@@ -52,6 +54,7 @@ fun AspectRatioSheet(
   onDismissRequest: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val invalidText = stringResource(R.string.aspect_invalid)
   val presetRatios =
     listOf(
       AspectRatio("Default", -1.0),
@@ -73,7 +76,7 @@ fun AspectRatioSheet(
           .padding(vertical = MaterialTheme.spacing.medium),
     ) {
       Text(
-        text = "Aspect Ratio",
+        text = stringResource(R.string.btn_label_aspect_ratio),
         style = MaterialTheme.typography.headlineSmall,
         modifier =
           Modifier
@@ -83,7 +86,7 @@ fun AspectRatioSheet(
 
       // Preset ratios
       Text(
-        text = "Presets",
+        text = stringResource(R.string.aspect_presets),
         style = MaterialTheme.typography.titleSmall,
         modifier =
           Modifier
@@ -99,7 +102,7 @@ fun AspectRatioSheet(
           InputChip(
             selected = currentRatio?.let { abs(it - ratio.ratio) < 0.01 } ?: (ratio.ratio == -1.0),
             onClick = { onSelectRatio(ratio.ratio) },
-            label = { Text(ratio.label) },
+            label = { Text(if (ratio.label == "Default") stringResource(R.string.aspect_default) else ratio.label) },
             modifier = Modifier.animateItem(),
             leadingIcon = null,
           )
@@ -109,7 +112,7 @@ fun AspectRatioSheet(
       // Custom ratios
       if (customRatios.isNotEmpty()) {
         Text(
-          text = "Custom",
+          text = stringResource(R.string.pref_gesture_double_tap_custom),
           style = MaterialTheme.typography.titleSmall,
           modifier =
             Modifier
@@ -125,7 +128,7 @@ fun AspectRatioSheet(
             InputChip(
               selected = currentRatio?.let { abs(it - ratio.ratio) < 0.01 } ?: false,
               onClick = { onSelectRatio(ratio.ratio) },
-              label = { Text(ratio.label) },
+              label = { Text(if (ratio.label == "Default") stringResource(R.string.aspect_default) else ratio.label) },
               leadingIcon = null,
               trailingIcon = {
                 Icon(
@@ -166,7 +169,7 @@ private fun AddCustomRatioRow(
         .padding(horizontal = MaterialTheme.spacing.medium),
   ) {
     Text(
-      text = "Add Custom Ratio (e.g. 16:9)",
+      text = stringResource(R.string.aspect_add_custom),
       style = MaterialTheme.typography.titleSmall,
       modifier = Modifier.padding(bottom = MaterialTheme.spacing.small),
     )
@@ -183,7 +186,7 @@ private fun AddCustomRatioRow(
           widthText = it.filter { char -> char.isDigit() || char == '.' }
           errorMessage = null
         },
-        label = { Text("Width") },
+        label = { Text(stringResource(R.string.width)) },
         isError = errorMessage != null,
         keyboardOptions =
           KeyboardOptions(
@@ -209,7 +212,7 @@ private fun AddCustomRatioRow(
           heightText = it.filter { char -> char.isDigit() || char == '.' }
           errorMessage = null
         },
-        label = { Text("Height") },
+        label = { Text(stringResource(R.string.height)) },
         isError = errorMessage != null,
         keyboardOptions =
           KeyboardOptions(
@@ -226,7 +229,7 @@ private fun AddCustomRatioRow(
                 heightText = ""
                 keyboardController?.hide()
               } else {
-                errorMessage = "Invalid"
+                errorMessage = invalidText
               }
             },
           ),
@@ -244,11 +247,11 @@ private fun AddCustomRatioRow(
             heightText = ""
             keyboardController?.hide()
           } else {
-            errorMessage = "Invalid"
+            errorMessage = invalidText
           }
         },
       ) {
-        Icon(Icons.Default.Add, contentDescription = "Add")
+        Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add))
       }
     }
 

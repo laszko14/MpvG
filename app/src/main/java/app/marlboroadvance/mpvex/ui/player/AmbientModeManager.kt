@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
+import app.marlboroadvance.mpvex.R
 
 /**
  * Manages ambient mode functionality for the video player.
@@ -19,6 +20,7 @@ import java.io.File
 class AmbientModeManager(
   private val playerPreferences: PlayerPreferences,
   private val cacheDir: File,
+  private val context: android.content.Context,
   private val scope: CoroutineScope,
   private val onShowText: (String) -> Unit
 ) {
@@ -50,10 +52,10 @@ class AmbientModeManager(
     if (_isAmbientEnabled.value) {
       lastAmbientScaleX = -1.0 // Force rewrite
       updateAmbientStretch()
-      onShowText("Ambience Mode: ON")
+      onShowText(context.getString(R.string.ambient_on))
     } else {
       disableAmbientShader()
-      onShowText("Ambience Mode: OFF")
+      onShowText(context.getString(R.string.ambient_off))
     }
   }
 
