@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.HeadsetOff
 import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.outlined.BlurOn
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.ui.draw.rotate
 import androidx.compose.material3.CircularProgressIndicator
@@ -1299,7 +1300,7 @@ fun RenderPlayerButton(
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
             modifier = Modifier.padding(horizontal = MaterialTheme.spacing.smaller)
           ) {
-            Icon(imageVector = androidx.compose.material.icons.Icons.Outlined.Animation, contentDescription = null, modifier = Modifier.size(24.dp))
+            Icon(imageVector = Icons.Outlined.Movie, contentDescription = null, modifier = Modifier.size(24.dp))
             Text(text = "Interpolation", style = MaterialTheme.typography.bodyMedium, maxLines = 1)
           }
         }
@@ -1323,7 +1324,7 @@ fun RenderPlayerButton(
         ) {
           Box(contentAlignment = Alignment.Center) {
             Icon(
-              imageVector = androidx.compose.material.icons.Icons.Outlined.Animation,
+              imageVector = Icons.Outlined.Movie,
               contentDescription = "Frame Interpolation",
               tint = if (interpolationEnabled) activeContentColor else contentColor,
               modifier = Modifier.size(24.dp),

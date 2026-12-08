@@ -3,7 +3,7 @@ package app.marlboroadvance.mpvex.preferences
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Segment
-import androidx.compose.material.icons.outlined.Animation
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.Audiotrack
 import androidx.compose.material.icons.outlined.Bookmarks
@@ -59,7 +59,7 @@ enum class PlayerButton(
   CUSTOM_SKIP(Icons.Outlined.FastForward),
   BACKGROUND_PLAYBACK(Icons.Outlined.Headset),
   AMBIENT_MODE(Icons.Outlined.BlurOn),
-  FRAME_INTERPOLATION(Icons.Outlined.Animation),
+  FRAME_INTERPOLATION(Icons.Outlined.Movie),
   NONE(Icons.Outlined.Bookmarks),
 }
 
