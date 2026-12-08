@@ -380,6 +380,7 @@
     <string name="player_sheets_sub_scale_by_window">Skaluj według okna</string>
     <string name="player_sheets_sub_scale_by_window_summary">Skaluj napisy według rozmiaru okna i uwzględniaj marginesy wideo</string>
     <string name="player_sheets_sub_scale">Skala</string>
+    <string name="gesture_sub_position_value">Położenie napisów</string>
     <string name="player_sheets_sub_position">Położenie</string>
     <string name="player_sheets_sub_typography_card_title">Typografia</string>
     <string name="player_sheets_sub_typography_font">Czcionka</string>
@@ -930,23 +931,23 @@ Tej operacji nie można cofnąć.</string>
     <string name="loading_scanning">Wyszukiwanie filmów…</string>
     <string name="loading_wait">Poczekaj, przeszukujemy Twoje urządzenie</string>
     <string name="perm_title">Wymagany dostęp do pamięci</string>
-    <string name="perm_photos_videos">Aplikacja mpvEx wymaga uprawnienia „Zdjęcia i filmy”, aby uzyskać dostęp do filmów zapisanych na urządzeniu i je odtwarzać.</string>
-    <string name="perm_storage">Aplikacja mpvEx wymaga uprawnienia „Pamięć”, aby uzyskać dostęp do plików multimedialnych zapisanych na urządzeniu i je odtwarzać.</string>
-    <string name="perm_all_files">Aplikacja mpvEx wymaga uprawnienia „Dostęp do wszystkich plików”, aby znajdować multimedia i napisy na urządzeniu, ze względu na zmianę zasad bezpieczeństwa w Androidzie 11 i nowszych.</string>
+    <string name="perm_photos_videos">Aplikacja MpvG wymaga uprawnienia „Zdjęcia i filmy”, aby uzyskać dostęp do filmów zapisanych na urządzeniu i je odtwarzać.</string>
+    <string name="perm_storage">Aplikacja MpvG wymaga uprawnienia „Pamięć”, aby uzyskać dostęp do plików multimedialnych zapisanych na urządzeniu i je odtwarzać.</string>
+    <string name="perm_all_files">Aplikacja MpvG wymaga uprawnienia „Dostęp do wszystkich plików”, aby znajdować multimedia i napisy na urządzeniu, ze względu na zmianę zasad bezpieczeństwa w Androidzie 11 i nowszych.</string>
     <string name="perm_allow">ZEZWÓL NA DOSTĘP</string>
     <string name="perm_why_see">Dlaczego to widzę?</string>
     <string name="perm_why_needed">Dlaczego to uprawnienie jest potrzebne</string>
-    <string name="perm_core">Aplikacja mpvEx potrzebuje dostępu do Twoich plików wideo, aby działać jako odtwarzacz multimediów.</string>
+    <string name="perm_core">Aplikacja MpvG potrzebuje dostępu do Twoich plików wideo, aby działać jako odtwarzacz multimediów.</string>
     <string name="perm_a13">W Androidzie 13 i nowszych to uprawnienie pozwala aplikacji odczytywać pliki wideo z pamięci urządzenia, w tym z folderów Pobrane, Filmy i DCIM.</string>
     <string name="perm_generic">To uprawnienie pozwala aplikacji odczytywać pliki multimedialne z pamięci urządzenia w celu odtwarzania filmów i dźwięku.</string>
     <string name="perm_used_for">Uprawnienie jest używane wyłącznie do:</string>
     <string name="perm_used_list">• wyszukiwania i wyświetlania plików wideo
 • odtwarzania multimediów
 • wczytywania plików napisów</string>
-    <string name="perm_always">Aplikacja mpvEx zawsze wymagała uprawnienia do pamięci, ponieważ jest ono niezbędne do znajdowania wszystkich plików multimedialnych i napisów na urządzeniu, także tych, których system nie obsługuje.</string>
+    <string name="perm_always">Aplikacja MpvG zawsze wymagała uprawnienia do pamięci, ponieważ jest ono niezbędne do znajdowania wszystkich plików multimedialnych i napisów na urządzeniu, także tych, których system nie obsługuje.</string>
     <string name="perm_policy">Jednak ze względu na zmianę zasad bezpieczeństwa aplikacje przeznaczone dla Androida 11 i nowszych wymagają dodatkowego uprawnienia, aby nadal mieć dostęp do tych samych plików.</string>
     <string name="perm_private">Pamiętaj, że to uprawnienie służy wyłącznie do automatycznego wyszukiwania plików multimedialnych i napisów na urządzeniu i w żaden sposób nie pozwala nam na dostęp do prywatnych danych innych aplikacji.</string>
-    <string name="perm_open_source">mpvEx jest projektem open source. Możesz przejrzeć kod źródłowy i sprawdzić, jak są wykorzystywane uprawnienia, odwiedzając nasze repozytorium GitHub:</string>
+    <string name="perm_open_source">MpvG jest projektem open source. Możesz przejrzeć kod źródłowy i sprawdzić, jak są wykorzystywane uprawnienia, odwiedzając nasze repozytorium GitHub:</string>
     <string name="perm_privacy">Możesz być spokojny: Twoja prywatność jest dla nas najważniejsza. Nie korzystamy z Twoich plików w innych celach ani nie przesyłamy ich ani nie przechowujemy na naszych serwerach. Pozostają bezpieczne na Twoim urządzeniu.</string>
     <string name="private_moving">Przenoszenie do przestrzeni prywatnej…</string>
     <string name="private_moved_title">Przeniesiono do przestrzeni prywatnej</string>
@@ -1186,7 +1187,7 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="ambient_on">Tryb Ambient: wł.</string>
     <string name="ambient_off">Tryb Ambient: wył.</string>
     <string name="mediainfo_none_provided">Nie podano pliku multimedialnego</string>
-    <string name="mediainfo_generated_by">Wygenerowano w mpvEx przy użyciu MediaInfoLib</string>
+    <string name="mediainfo_generated_by">Wygenerowano w MpvG przy użyciu MediaInfoLib</string>
 
     <!-- Strumienie sieciowe -->
     <string name="pref_network">Strumienie sieciowe</string>

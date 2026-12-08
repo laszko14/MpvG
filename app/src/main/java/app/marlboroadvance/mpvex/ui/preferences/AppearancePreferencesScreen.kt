@@ -1,5 +1,6 @@
 package app.marlboroadvance.mpvex.ui.preferences
 
+import app.marlboroadvance.mpvex.config.FeatureFlags
 import android.os.Build
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -288,6 +289,7 @@ object AppearancePreferencesScreen : Screen {
                             val enableTabPlaylists by browserPreferences.enableTabPlaylists.collectAsState()
                             val enableTabNetwork by browserPreferences.enableTabNetwork.collectAsState()
 
+                            if (FeatureFlags.SHORTS) {
                             SwitchPreference(
                                 value = enableShorts,
                                 onValueChange = { browserPreferences.enableShorts.set(it) },
@@ -305,6 +307,7 @@ object AppearancePreferencesScreen : Screen {
                             )
 
                             PreferenceDivider()
+                            }
 
                             SwitchPreference(
                                 value = enableTabRecents,
@@ -340,6 +343,7 @@ object AppearancePreferencesScreen : Screen {
                                 }
                             )
 
+                            if (FeatureFlags.NETWORK_SHARES) {
                             PreferenceDivider()
 
                             SwitchPreference(
@@ -349,6 +353,7 @@ object AppearancePreferencesScreen : Screen {
                                     Text(
                                         text = stringResource(id = R.string.pref_appearance_tab_network_title),
                                     )
+                            }
                                 },
                                 summary = {
                                     Text(

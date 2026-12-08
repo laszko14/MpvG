@@ -81,6 +81,7 @@ fun GestureHandler(
   interactionSource: MutableInteractionSource,
   modifier: Modifier = Modifier,
 ) {
+  val subPositionLabel = androidx.compose.ui.res.stringResource(app.marlboroadvance.mpvex.R.string.gesture_sub_position_value)
   val playerPreferences = koinInject<PlayerPreferences>()
   val audioPreferences = koinInject<AudioPreferences>()
   val gesturePreferences = koinInject<GesturePreferences>()
@@ -609,7 +610,7 @@ fun GestureHandler(
                       if (newSubPos != lastSubPosValue) {
                         MPVLib.setPropertyInt("sub-pos", newSubPos)
                         lastSubPosValue = newSubPos
-                        viewModel.playerUpdate.update { PlayerUpdates.ShowText("Sub position: $newSubPos") }
+                        viewModel.playerUpdate.update { PlayerUpdates.ShowText("$subPositionLabel: $newSubPos") }
                       }
                       change.consume()
                     }

@@ -1,5 +1,6 @@
 package app.marlboroadvance.mpvex.ui.preferences
 
+import app.marlboroadvance.mpvex.config.FeatureFlags
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -328,7 +329,8 @@ object PreferencesScreen : Screen {
             }
           }
 
-          // RexShorts Section
+          if (FeatureFlags.SHORTS) {
+          // RexShorts Section (disabled by FeatureFlags.SHORTS)
           item {
             PreferenceSectionHeader(title = "RexShorts")
           }
@@ -354,7 +356,8 @@ object PreferencesScreen : Screen {
               )
             }
           }
-          
+          }
+
           // Advanced & About Section
           item {
             PreferenceSectionHeader(title = stringResource(R.string.pref_category_advanced_about))

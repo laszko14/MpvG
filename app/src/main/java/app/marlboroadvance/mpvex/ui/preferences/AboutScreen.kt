@@ -1,5 +1,6 @@
 package app.marlboroadvance.mpvex.ui.preferences
 
+import app.marlboroadvance.mpvex.config.FeatureFlags
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.widget.ImageView
@@ -309,7 +310,7 @@ object AboutScreen : Screen {
         Spacer(Modifier.height(8.dp))
 
         // Updates Section
-        if (BuildConfig.ENABLE_UPDATE_FEATURE) {
+        if (FeatureFlags.UPDATER && BuildConfig.ENABLE_UPDATE_FEATURE) {
           PreferenceSectionHeader(title = stringResource(R.string.about_category_updates))
           PreferenceCard {
             SwitchPreference(

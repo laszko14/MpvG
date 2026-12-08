@@ -18,8 +18,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    
+
     <uses-feature
         android:name="android.hardware.usb.host"
         android:required="false" />
@@ -240,13 +239,13 @@
             android:name=".ui.mediainfo.MediaInfoActivity"
             android:exported="false"
             android:theme="@style/Theme.mpvex"
-            android:label="Media Info" />
+            android:label="@string/mediainfo_title" />
 
         <activity-alias
             android:name=".MediaInfoIntentHandler"
             android:targetActivity=".ui.mediainfo.MediaInfoActivity"
             android:exported="true"
-            android:label="Media Info">
+            android:label="@string/mediainfo_title">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
