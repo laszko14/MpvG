@@ -32,28 +32,60 @@ jobs:
       - name: Build with Gradle
         run: ./gradlew assembleRelease
 
+      - name: Sign APKs
+        run: |
+          set -e
+          RELEASE_DIR="app/build/outputs/apk/release"
+
+          echo "${{ secrets.SIGNING_KEYSTORE }}" | base64 -d > release.keystore
+
+          APK_COUNT=$(find "$RELEASE_DIR" -name "app-*-release.apk" -type f | wc -l)
+          if [ "$APK_COUNT" -eq 0 ]; then
+            echo "No unsigned APK files found"
+            ls -lah "$RELEASE_DIR"
+            rm release.keystore
+            exit 1
+          fi
+
+          find "$RELEASE_DIR" -name "app-*-release.apk" -type f | while read -r apk; do
+            signed_apk="${apk/-unsigned/}"
+
+            $ANDROID_HOME/build-tools/34.0.0/apksigner sign \
+              --ks release.keystore \
+              --ks-key-alias "${{ secrets.SIGNING_KEY_ALIAS }}" \
+              --ks-pass "pass:${{ secrets.SIGNING_STORE_PASSWORD }}" \
+              --key-pass "pass:${{ secrets.KEY_PASSWORD }}" \
+              --out "$signed_apk" \
+              "$apk"
+
+            $ANDROID_HOME/build-tools/34.0.0/apksigner verify "$signed_apk"
+            rm "$apk"
+          done
+
+          rm release.keystore
+
       - name: Upload app-arm64-v8a Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mpvRex-arm64-v8a-release-unsigned-${{ env.SHORT_SHA }}
-          path: app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk
+          name: mpvRex-arm64-v8a-release-${{ env.SHORT_SHA }}
+          path: app/build/outputs/apk/release/app-arm64-v8a-release.apk
       - name: Upload app-armeabi-v7a Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mpvRex-armeabi-v7a-release-unsigned-${{ env.SHORT_SHA }}
-          path: app/build/outputs/apk/release/app-armeabi-v7a-release-unsigned.apk
+          name: mpvRex-armeabi-v7a-release-${{ env.SHORT_SHA }}
+          path: app/build/outputs/apk/release/app-armeabi-v7a-release.apk
       - name: Upload app-universal Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mpvRex-universal-release-unsigned-${{ env.SHORT_SHA }}
-          path: app/build/outputs/apk/release/app-universal-release-unsigned.apk
+          name: mpvRex-universal-release-${{ env.SHORT_SHA }}
+          path: app/build/outputs/apk/release/app-universal-release.apk
       - name: Upload app-x86 Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mpvRex-x86-release-unsigned-${{ env.SHORT_SHA }}
-          path: app/build/outputs/apk/release/app-x86-release-unsigned.apk
+          name: mpvRex-x86-release-${{ env.SHORT_SHA }}
+          path: app/build/outputs/apk/release/app-x86-release.apk
       - name: Upload app-x86_64 Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mpvRex-x86_64-release-unsigned-${{ env.SHORT_SHA }}
-          path: app/build/outputs/apk/release/app-x86_64-release-unsigned.apk
+          name: mpvRex-x86_64-release-${{ env.SHORT_SHA }}
+          path: app/build/outputs/apk/release/app-x86_64-release.apk
