@@ -534,7 +534,7 @@ data class PlaylistDetailScreen(val playlistId: Int) : Screen {
           onDismiss = { showUrlDialog = false },
           onCopy = {
             val clipboardManager = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            val clip = android.content.ClipData.newPlainText(stringResource(R.string.stream_url), urlDialogContent)
+            val clip = android.content.ClipData.newPlainText(context.getString(R.string.stream_url), urlDialogContent)
             clipboardManager.setPrimaryClip(clip)
             android.widget.Toast.makeText(context, context.getString(R.string.playlist_url_copied), android.widget.Toast.LENGTH_SHORT).show()
           }

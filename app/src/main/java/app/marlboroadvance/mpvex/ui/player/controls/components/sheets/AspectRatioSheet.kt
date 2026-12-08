@@ -54,7 +54,6 @@ fun AspectRatioSheet(
   onDismissRequest: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val invalidText = stringResource(R.string.aspect_invalid)
   val presetRatios =
     listOf(
       AspectRatio("Default", -1.0),
@@ -160,6 +159,7 @@ private fun AddCustomRatioRow(
   var widthText by remember { mutableStateOf("") }
   var heightText by remember { mutableStateOf("") }
   var errorMessage by remember { mutableStateOf<String?>(null) }
+  val invalidText = stringResource(R.string.aspect_invalid)
   val keyboardController = LocalSoftwareKeyboardController.current
 
   Column(
