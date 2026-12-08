@@ -81,7 +81,6 @@ val allPlayerButtons =
  * TODO: You must add these string resources to your `strings.xml` file.
  */
 @Composable
-@Composable
 fun getPlayerButtonLabel(button: PlayerButton): String =
   when (button) {
     PlayerButton.BACK_ARROW -> stringResource(R.string.btn_label_back_arrow)
