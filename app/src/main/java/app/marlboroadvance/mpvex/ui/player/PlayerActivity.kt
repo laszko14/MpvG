@@ -1395,7 +1395,38 @@ class PlayerActivity :
     }
   }
 
+  /**
+   * Network buffering and reconnect defaults for stream links (1DM, BrowserG).
+   * Applied only when the item is http(s); for local files the previous values are
+   * restored, so local playback is unchanged. Not a UI setting.
+   */
+  private var savedLocalCacheOpts: Map<String, String?>? = null
+
+  private fun applyStreamOptions(isNetwork: Boolean) {
+    val net = linkedMapOf(
+      "cache" to "yes",
+      "cache-secs" to "120",
+      "demuxer-max-bytes" to "200MiB",
+      "demuxer-max-back-bytes" to "50MiB",
+      "demuxer-readahead-secs" to "120",
+      "cache-pause-wait" to "3",
+      "stream-lavf-o" to "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5",
+    )
+    if (isNetwork) {
+      if (savedLocalCacheOpts == null) {
+        savedLocalCacheOpts = net.keys.associateWith { k ->
+          runCatching { MPVLib.getPropertyString(k) }.getOrNull()
+        }
+      }
+      net.forEach { (k, v) -> safeSetPropertyString(k, v) }
+    } else {
+      savedLocalCacheOpts?.forEach { (k, v) -> v?.let { safeSetPropertyString(k, it) } }
+      savedLocalCacheOpts = null
+    }
+  }
+
   private fun setHttpHeadersFromExtras(extras: Bundle?) {
+    applyStreamOptions(extractUriFromIntent(intent)?.let { HttpUtils.isNetworkStream(it) } == true)
     // Build header map starting with auto-detected referer
     val headerMap = mutableMapOf<String, String>()
 
@@ -1445,6 +1476,7 @@ class PlayerActivity :
    * @param uri The URI to extract referer from and set headers for
    */
   private fun setHttpHeadersForUri(uri: Uri) {
+    applyStreamOptions(HttpUtils.isNetworkStream(uri))
     if (!HttpUtils.isNetworkStream(uri)) return
 
     val headerMap = mutableMapOf<String, String>()
