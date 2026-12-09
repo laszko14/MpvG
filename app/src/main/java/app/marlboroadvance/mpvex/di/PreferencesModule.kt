@@ -26,6 +26,7 @@ val PreferencesModule =
 
     single { AppearancePreferences(get()) }
     singleOf(::PlayerPreferences)
+    single { app.marlboroadvance.mpvex.preferences.HudPreferences(get()) }
     singleOf(::NetworkPreferences)
     singleOf(::GesturePreferences)
     singleOf(::DecoderPreferences)

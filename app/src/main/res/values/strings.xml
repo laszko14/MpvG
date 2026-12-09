@@ -1236,4 +1236,33 @@ To access private space, long press on the app name at the top of the main scree
     <string name="mini_bar_buffer_color">Buffer color</string>
     <string name="cb_always_on_top">Always on top</string>
     <string name="cb_always_on_top_summary">The button stays visible even when the other controls hide</string>
+
+    <string name="pref_hud_title">HUD</string>
+    <string name="pref_hud_summary">Clock, battery, speeds and time left in the corners of the video</string>
+    <string name="hud_enabled">Show HUD</string>
+    <string name="hud_section_items">Items</string>
+    <string name="hud_section_style">Look</string>
+    <string name="hud_item_clock">Clock</string>
+    <string name="hud_item_battery">Battery</string>
+    <string name="hud_item_speed">Playback speed</string>
+    <string name="hud_item_download">Download speed</string>
+    <string name="hud_item_remaining">Time left (normal and at current speed)</string>
+    <string name="hud_corner">Corner</string>
+    <string name="hud_scale">Size</string>
+    <string name="hud_color">Color</string>
+    <string name="hud_bg_color">Background color</string>
+    <string name="hud_bg_opacity">Background opacity</string>
+    <string name="hud_spacing">Spacing</string>
+    <string name="hud_bold">Bold</string>
+    <string name="hud_contrast">Text contrast</string>
+    <string name="hud_outline_width">Text outline thickness</string>
+    <string name="hud_outline_color">Text outline color</string>
+    <string name="hud_font">Font</string>
+    <string name="hud_font_default">Default</string>
+    <string name="hud_font_sans">Sans</string>
+    <string name="hud_font_serif">Serif</string>
+    <string name="hud_font_mono">Mono</string>
+    <string name="hud_section_corners">Corner adjustment (rounded screen corners)</string>
+    <string name="hud_offset_x">Horizontal offset</string>
+    <string name="hud_offset_y">Vertical offset</string>
 </resources>

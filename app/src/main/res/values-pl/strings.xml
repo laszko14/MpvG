@@ -1241,4 +1241,33 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="mini_bar_buffer_color">Kolor bufora</string>
     <string name="cb_always_on_top">Zawsze na wierzchu</string>
     <string name="cb_always_on_top_summary">Przycisk jest widoczny cały czas, także gdy reszta przycisków znika</string>
+
+    <string name="pref_hud_title">HUD</string>
+    <string name="pref_hud_summary">Godzina, bateria, prędkości i czas do końca w rogach filmu</string>
+    <string name="hud_enabled">Pokaż HUD</string>
+    <string name="hud_section_items">Pozycje</string>
+    <string name="hud_section_style">Wygląd</string>
+    <string name="hud_item_clock">Godzina</string>
+    <string name="hud_item_battery">Bateria</string>
+    <string name="hud_item_speed">Prędkość odtwarzania</string>
+    <string name="hud_item_download">Prędkość pobierania</string>
+    <string name="hud_item_remaining">Czas do końca (zwykły i przy aktualnej prędkości)</string>
+    <string name="hud_corner">Róg</string>
+    <string name="hud_scale">Rozmiar</string>
+    <string name="hud_color">Kolor</string>
+    <string name="hud_bg_color">Kolor tła</string>
+    <string name="hud_bg_opacity">Przezroczystość tła</string>
+    <string name="hud_spacing">Odstępy</string>
+    <string name="hud_bold">Pogrubienie</string>
+    <string name="hud_contrast">Kontrast tekstu</string>
+    <string name="hud_outline_width">Grubość konturu tekstu</string>
+    <string name="hud_outline_color">Kolor konturu tekstu</string>
+    <string name="hud_font">Czcionka</string>
+    <string name="hud_font_default">Domyślna</string>
+    <string name="hud_font_sans">Bezszeryfowa</string>
+    <string name="hud_font_serif">Szeryfowa</string>
+    <string name="hud_font_mono">Stałej szerokości</string>
+    <string name="hud_section_corners">Korekta rogów (zaokrąglone rogi ekranu)</string>
+    <string name="hud_offset_x">Przesunięcie poziome</string>
+    <string name="hud_offset_y">Przesunięcie pionowe</string>
 </resources>

@@ -114,6 +114,7 @@ import app.marlboroadvance.mpvex.ui.player.controls.components.ControlsButton
 import app.marlboroadvance.mpvex.ui.player.controls.components.LockHint
 import app.marlboroadvance.mpvex.ui.player.controls.components.MultipleSpeedPlayerUpdate
 import app.marlboroadvance.mpvex.ui.player.controls.components.SeekPlayerUpdate
+import app.marlboroadvance.mpvex.ui.player.controls.components.HudOverlay
 import app.marlboroadvance.mpvex.ui.player.controls.components.MiniProgressBar
 import app.marlboroadvance.mpvex.ui.player.controls.components.SeekbarWithTimers
 import app.marlboroadvance.mpvex.ui.player.controls.components.SlideToUnlock
@@ -334,6 +335,7 @@ fun PlayerControls(
         val playerPauseButton = createRef()
         val seekbar = createRef()
         val miniBar = createRef()
+        val hudRef = createRef()
         val (playerUpdates, playerLockHint) = createRefs()
         val (customLeftButtonsRef, customRightButtonsRef) = createRefs()
         val customButtonsPortraitRef = createRef()
@@ -1094,6 +1096,23 @@ fun PlayerControls(
             }
           }
         }
+
+        // Corner HUD (clock, battery, speed, download, time left): always on top, not touchable
+        HudOverlay(
+          position = position?.toFloat() ?: 0f,
+          duration = duration?.toFloat() ?: 0f,
+          speed = playbackSpeed ?: 1f,
+          controlsVisible = controlsShown || seekBarShown,
+          isPortrait = isPortrait,
+          modifier = Modifier.constrainAs(hudRef) {
+            top.linkTo(parent.top)
+            bottom.linkTo(parent.bottom)
+            start.linkTo(parent.start)
+            end.linkTo(parent.end)
+            width = Dimension.fillToConstraints
+            height = Dimension.fillToConstraints
+          },
+        )
 
         // Thin progress bar with the buffered part, visible only while the main controls are hidden
         MiniProgressBar(

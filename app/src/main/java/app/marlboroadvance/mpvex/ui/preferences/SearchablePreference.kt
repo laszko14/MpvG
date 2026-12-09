@@ -83,6 +83,13 @@ object SearchablePreferences {
                 screen = PlayerControlsPreferencesScreen,
             ))
             add(SearchablePreference(
+                titleRes = R.string.pref_hud_title,
+                summaryRes = R.string.pref_hud_summary,
+                keywords = listOf("hud", "clock", "battery", "speed", "download", "time", "remaining", "overlay"),
+                categoryRes = R.string.pref_appearance_title,
+                screen = HudPreferencesScreen,
+            ))
+            add(SearchablePreference(
                 titleRes = R.string.pref_layout_top_right_controls,
                 keywords = listOf("controls", "top", "right", "landscape", "buttons"),
                 categoryRes = R.string.pref_appearance_title,
