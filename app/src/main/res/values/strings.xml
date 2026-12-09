@@ -759,6 +759,7 @@ Please restart the app for all changes to take effect.</string>
     <string name="btn_label_background_playback">Background Playback</string>
     <string name="btn_label_ambient_mode">Ambience Mode</string>
     <string name="btn_label_frame_interpolation">Frame Interpolation</string>
+    <string name="btn_label_dialogue_enhance">Clear dialogue</string>
     <string name="btn_label_none">None</string>
     <string name="btn_preview_chapter">1:06 • Chapter 1</string>
     <string name="cb_export_success">Buttons exported successfully</string>
@@ -1100,6 +1101,13 @@ To access private space, long press on the app name at the top of the main scree
     <string name="ctrl_background">Background</string>
     <string name="ctrl_ambient">Ambient</string>
     <string name="ctrl_interpolation">Interpolation</string>
+    <string name="ctrl_dialogue">Dialogue</string>
+    <string name="ctrl_dialogue_level">Dialogue %1$d</string>
+    <string name="dialogue_level_1">Clear dialogue: level 1 (gentle)</string>
+    <string name="dialogue_level_2">Clear dialogue: level 2 (clear)</string>
+    <string name="dialogue_level_3">Clear dialogue: level 3 (maximum)</string>
+    <string name="dialogue_off">Clear dialogue: off</string>
+    <string name="dialogue_error">Could not enable clear dialogue</string>
     <string name="player_update_zoom">Zoom:%1$3d%%</string>
     <string name="player_update_repeat_off">Repeat: Off</string>
     <string name="player_update_repeat_file">Repeat: Current file</string>

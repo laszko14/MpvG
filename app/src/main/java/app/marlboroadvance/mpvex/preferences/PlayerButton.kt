@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Headset
 import androidx.compose.material.icons.outlined.BlurOn
+import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -62,6 +63,7 @@ enum class PlayerButton(
   BACKGROUND_PLAYBACK(Icons.Outlined.Headset),
   AMBIENT_MODE(Icons.Outlined.BlurOn),
   FRAME_INTERPOLATION(Icons.Outlined.Movie),
+  DIALOGUE_ENHANCE(Icons.Outlined.RecordVoiceOver),
   NONE(Icons.Outlined.Bookmarks),
 }
 
@@ -107,5 +109,6 @@ fun getPlayerButtonLabel(button: PlayerButton): String =
     PlayerButton.BACKGROUND_PLAYBACK -> stringResource(R.string.btn_label_background_playback)
     PlayerButton.AMBIENT_MODE -> stringResource(R.string.btn_label_ambient_mode)
     PlayerButton.FRAME_INTERPOLATION -> stringResource(R.string.btn_label_frame_interpolation)
+    PlayerButton.DIALOGUE_ENHANCE -> stringResource(R.string.btn_label_dialogue_enhance)
     PlayerButton.NONE -> stringResource(R.string.btn_label_none)
   }

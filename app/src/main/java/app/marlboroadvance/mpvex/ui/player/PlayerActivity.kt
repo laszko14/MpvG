@@ -41,6 +41,8 @@ import app.marlboroadvance.mpvex.domain.playbackstate.repository.PlaybackStateRe
 import app.marlboroadvance.mpvex.preferences.AdvancedPreferences
 import app.marlboroadvance.mpvex.preferences.AppearancePreferences
 import app.marlboroadvance.mpvex.preferences.AudioPreferences
+import app.marlboroadvance.mpvex.preferences.AudioChannels
+import app.marlboroadvance.mpvex.preferences.AudioFilterLabels
 import app.marlboroadvance.mpvex.preferences.BrowserPreferences
 import app.marlboroadvance.mpvex.preferences.GesturePreferences
 import app.marlboroadvance.mpvex.preferences.PlayerPreferences
@@ -566,12 +568,19 @@ class PlayerActivity :
 
   private fun setupAudio() {
     audioPreferences.audioChannels.get().let {
+      // Reversed stereo is an audio filter (already in the initial af chain, see MPVView), so it is not set
+      // as the "af" property here: that would replace every other audio filter.
+      val property = if (it == AudioChannels.ReverseStereo) AudioChannels.AutoSafe.property else it.property
+      val value = if (it == AudioChannels.ReverseStereo) AudioChannels.AutoSafe.value else it.value
       runCatching {
-        safeSetPropertyString(it.property, it.value)
+        safeSetPropertyString(property, value)
       }.onFailure { e ->
-        Log.e(TAG, "Error setting audio channels: ${it.property}=${it.value}", e)
+        Log.e(TAG, "Error setting audio channels: $property=$value", e)
       }
     }
+
+    // Dialogue clarity chain (0 = off); added on top of the other audio filters
+    DialogueEnhancer.apply(audioPreferences.dialogueLevel.get())
 
     if (!serviceBound) {
       audioFocusRequest =
@@ -2192,6 +2201,14 @@ class PlayerActivity :
     // Currently no properties use this signature
   }
 
+  /** Re-adds the dialogue chain if the early attempt in setupAudio() did not stick (e.g. core not ready yet). */
+  private fun ensureDialogueFilter() {
+    val level = audioPreferences.dialogueLevel.get()
+    if (level <= 0) return
+    val active = runCatching { MPVLib.getPropertyString("af") }.getOrNull()?.contains(AudioFilterLabels.DIALOGUE) == true
+    if (!active) DialogueEnhancer.apply(level)
+  }
+
   /**
    * Handles MPV core events such as file loaded and playback restart.
    *
@@ -2204,6 +2221,7 @@ class PlayerActivity :
       MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED -> {
         onStreamLoadedAfterRecovery()
         handleFileLoaded()
+        ensureDialogueFilter()
         isReady = true
       }
 

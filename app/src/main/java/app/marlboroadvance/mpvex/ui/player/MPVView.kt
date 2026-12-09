@@ -10,6 +10,8 @@ import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import app.marlboroadvance.mpvex.preferences.AdvancedPreferences
 import app.marlboroadvance.mpvex.preferences.AudioPreferences
+import app.marlboroadvance.mpvex.preferences.AudioChannels
+import app.marlboroadvance.mpvex.preferences.AudioFilterLabels
 import app.marlboroadvance.mpvex.preferences.DecoderPreferences
 import app.marlboroadvance.mpvex.preferences.PlayerPreferences
 import app.marlboroadvance.mpvex.preferences.SubtitlesPreferences
@@ -247,9 +249,17 @@ class MPVView(
     MPVLib.setOptionString("audio-pitch-correction", audioPreferences.audioPitchCorrection.get().toString())
     MPVLib.setOptionString("volume-max", (audioPreferences.volumeBoostCap.get() + 100).toString())
     
-    // Volume normalization using dynamic audio normalization filter
+    // App-managed audio filters share one labeled chain, so "volume normalization" and "reversed stereo"
+    // no longer replace each other. (The dialogue chain is added later with `af add`, see DialogueEnhancer.)
+    val audioFilters = mutableListOf<String>()
     if (audioPreferences.volumeNormalization.get()) {
-      MPVLib.setOptionString("af", "dynaudnorm")
+      audioFilters += "@${AudioFilterLabels.NORMALIZE}:dynaudnorm"
+    }
+    if (audioPreferences.audioChannels.get() == AudioChannels.ReverseStereo) {
+      audioFilters += "@${AudioFilterLabels.REVERSE}:${AudioChannels.ReverseStereo.value}"
+    }
+    if (audioFilters.isNotEmpty()) {
+      MPVLib.setOptionString("af", audioFilters.joinToString(","))
     }
   }
 

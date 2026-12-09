@@ -738,6 +738,7 @@ Uruchom aplikację ponownie, aby wszystkie zmiany zaczęły działać.</string>
     <string name="btn_label_background_playback">Odtwarzanie w tle</string>
     <string name="btn_label_ambient_mode">Tryb Ambient</string>
     <string name="btn_label_frame_interpolation">Interpolacja klatek</string>
+    <string name="btn_label_dialogue_enhance">Wyraźne dialogi</string>
     <string name="btn_label_none">Brak</string>
     <string name="btn_preview_chapter">1:06 • Rozdział 1</string>
     <string name="cb_export_success">Przyciski zostały wyeksportowane</string>
@@ -1105,6 +1106,13 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="ctrl_background">W tle</string>
     <string name="ctrl_ambient">Ambient</string>
     <string name="ctrl_interpolation">Interpolacja</string>
+    <string name="ctrl_dialogue">Dialogi</string>
+    <string name="ctrl_dialogue_level">Dialogi %1$d</string>
+    <string name="dialogue_level_1">Wyraźne dialogi: poziom 1 (łagodny)</string>
+    <string name="dialogue_level_2">Wyraźne dialogi: poziom 2 (wyraźny)</string>
+    <string name="dialogue_level_3">Wyraźne dialogi: poziom 3 (maksymalny)</string>
+    <string name="dialogue_off">Wyraźne dialogi: wyłączone</string>
+    <string name="dialogue_error">Nie udało się włączyć wyraźnych dialogów</string>
     <string name="player_update_zoom">Powiększenie:%1$3d%%</string>
     <string name="player_update_repeat_off">Powtarzanie: wył.</string>
     <string name="player_update_repeat_file">Powtarzanie: bieżący plik</string>

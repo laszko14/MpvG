@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.HeadsetOff
 import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.outlined.BlurOn
+import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.ui.draw.rotate
@@ -74,6 +75,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.marlboroadvance.mpvex.preferences.PlayerButton
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.ui.player.Panels
@@ -1331,6 +1333,82 @@ fun RenderPlayerButton(
               tint = if (interpolationEnabled) activeContentColor else contentColor,
               modifier = Modifier.size(24.dp),
             )
+          }
+        }
+      }
+    }
+
+    PlayerButton.DIALOGUE_ENHANCE -> {
+      // One button, three levels: click cycles 1 -> 2 -> 3 -> off. The icon shows the current level number.
+      val dialogueAudioPreferences = org.koin.compose.koinInject<app.marlboroadvance.mpvex.preferences.AudioPreferences>()
+      val dialogueLevel by dialogueAudioPreferences.dialogueLevel.collectAsState()
+      val dialogueActive = dialogueLevel > 0
+      if (isMoreSheet) {
+        Surface(
+          shape = CircleShape,
+          color = if (dialogueActive) activeSurfaceColor else surfaceColor,
+          contentColor = if (dialogueActive) activeContentColor else contentColor,
+          border = if (dialogueActive) activeBorderColor else borderColor,
+          modifier = Modifier
+            .height(buttonSize)
+            .clip(CircleShape)
+            .clickable { viewModel.cycleDialogueLevel() }
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
+            modifier = Modifier.padding(horizontal = MaterialTheme.spacing.smaller)
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.RecordVoiceOver,
+              contentDescription = null,
+              modifier = Modifier.size(24.dp)
+            )
+            Text(
+              text = if (dialogueActive) {
+                stringResource(R.string.ctrl_dialogue_level, dialogueLevel)
+              } else {
+                stringResource(R.string.ctrl_dialogue)
+              },
+              style = MaterialTheme.typography.bodyMedium,
+              maxLines = 1,
+            )
+          }
+        }
+      } else {
+        Surface(
+          shape = CircleShape,
+          color = if (dialogueActive) activeSurfaceColor else surfaceColor,
+          contentColor = if (dialogueActive) activeContentColor else contentColor,
+          border = if (dialogueActive) activeBorderColor else borderColor,
+          modifier = Modifier
+            .size(buttonSize)
+            .clip(CircleShape)
+            .clickable(
+              interactionSource = remember { MutableInteractionSource() },
+              indication = ripple(bounded = true),
+              onClick = {
+                clickEvent()
+                viewModel.cycleDialogueLevel()
+              },
+            ),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = Icons.Outlined.RecordVoiceOver,
+              contentDescription = stringResource(R.string.btn_label_dialogue_enhance),
+              tint = if (dialogueActive) activeContentColor else contentColor.copy(alpha = 0.7f),
+              modifier = Modifier.size(24.dp),
+            )
+            if (dialogueActive) {
+              Text(
+                text = dialogueLevel.toString(),
+                fontSize = 11.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                color = activeContentColor,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 4.dp),
+              )
+            }
           }
         }
       }
