@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -130,7 +132,10 @@ fun HudOverlay(
   }
   val textAlpha = contrast.coerceIn(40, 100) / 100f
 
-  Box(modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+  // Only the vertical insets (status/navigation bar, top/bottom cutout) are respected. Side insets
+  // (camera cutout, navigation bar in landscape) are ignored so the left and right margins are
+  // symmetric and depend only on the corner adjustment in the settings.
+  Box(modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))) {
     HudCorner.all.forEach { corner ->
       val itemsHere = shown.filter { corners.getValue(it) == corner && enabledStates.getValue(it) }
       if (itemsHere.isEmpty()) return@forEach
