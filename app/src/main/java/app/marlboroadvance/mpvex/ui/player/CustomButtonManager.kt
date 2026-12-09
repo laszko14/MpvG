@@ -37,6 +37,7 @@ class CustomButtonManager(
         val id: String,
         val label: String,
         val isLeft: Boolean,
+        val alwaysOnTop: Boolean = false,
     )
 
     private val _customButtons = MutableStateFlow<List<CustomButtonState>>(emptyList())
@@ -74,7 +75,7 @@ class CustomButtonManager(
                                 if (btn != null && btn.enabled) {
                                     val safeId = btn.id.replace("-", "_")
                                     val isLeft = index < 4
-                                    processButton(btn.id, safeId, btn.title, btn.content, btn.longPressContent, btn.onStartup, isLeft, uiButtons)
+                                    processButton(btn.id, safeId, btn.title, btn.content, btn.longPressContent, btn.onStartup, isLeft, uiButtons, btn.alwaysOnTop)
                                 }
                             }
                         } catch (e: Exception) {
@@ -84,7 +85,7 @@ class CustomButtonManager(
                                 customButtonsList.forEachIndexed { index, btn ->
                                     val safeId = btn.id.replace("-", "_")
                                     val isLeft = index < 4
-                                    processButton(btn.id, safeId, btn.title, btn.content, btn.longPressContent, btn.onStartup, isLeft, uiButtons)
+                                    processButton(btn.id, safeId, btn.title, btn.content, btn.longPressContent, btn.onStartup, isLeft, uiButtons, btn.alwaysOnTop)
                                 }
                             } catch (e2: Exception) {
                                 Log.e(TAG, "Failed to parse custom buttons JSON", e2)
@@ -181,10 +182,11 @@ class CustomButtonManager(
         longPressCommand: String,
         onStartup: String,
         isLeft: Boolean,
-        uiList: MutableList<CustomButtonState>
+        uiList: MutableList<CustomButtonState>,
+        alwaysOnTop: Boolean = false,
     ) {
         if (label.isNotBlank()) {
-            uiList.add(CustomButtonState(originalId, label, isLeft))
+            uiList.add(CustomButtonState(originalId, label, isLeft, alwaysOnTop))
 
             if (onStartup.isNotBlank()) {
                 append(onStartup)

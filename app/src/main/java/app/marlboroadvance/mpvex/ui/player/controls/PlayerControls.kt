@@ -384,6 +384,12 @@ fun PlayerControls(
 
         val areSlidersShown = isBrightnessSliderShown || isVolumeSliderShown
         val areButtonsVisible = controlsShown && !areControlsLocked && !areSlidersShown
+        // Buttons marked "always on top" stay visible after the other controls hide
+        val shownCustomButtons = when {
+          areButtonsVisible -> customButtons
+          !areControlsLocked && !areSlidersShown -> customButtons.filter { it.alwaysOnTop }
+          else -> emptyList()
+        }
 
         val osdTopMargin by animateDpAsState(
           targetValue = if (areButtonsVisible) {
@@ -641,7 +647,7 @@ fun PlayerControls(
       }
 
         AnimatedVisibility(
-            visible = areButtonsVisible && !isPortrait,
+            visible = shownCustomButtons.isNotEmpty() && !isPortrait,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.constrainAs(customLeftButtonsRef) {
@@ -669,7 +675,7 @@ fun PlayerControls(
                     .padding(vertical = 6.dp)
                     .horizontalScroll(leftScrollState)
             ) {
-                customButtons.filter { it.isLeft }.forEach { button ->
+                shownCustomButtons.filter { it.isLeft }.forEach { button ->
                     val buttonInteractionSource = remember { MutableInteractionSource() }
                     Surface(
                         shape = CircleShape,
@@ -707,7 +713,7 @@ fun PlayerControls(
         }
 
         AnimatedVisibility(
-            visible = areButtonsVisible && !isPortrait,
+            visible = shownCustomButtons.isNotEmpty() && !isPortrait,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.constrainAs(customRightButtonsRef) {
@@ -735,7 +741,7 @@ fun PlayerControls(
                     .padding(vertical = 6.dp)
                     .horizontalScroll(rightScrollState, reverseScrolling = true)
             ) {
-                customButtons.filter { !it.isLeft }.forEach { button ->
+                shownCustomButtons.filter { !it.isLeft }.forEach { button ->
                     val buttonInteractionSource = remember { MutableInteractionSource() }
                     Surface(
                         shape = CircleShape,
@@ -773,7 +779,7 @@ fun PlayerControls(
         }
         
         AnimatedVisibility(
-            visible = areButtonsVisible && isPortrait,
+            visible = shownCustomButtons.isNotEmpty() && isPortrait,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.constrainAs(customButtonsPortraitRef) {
@@ -800,7 +806,7 @@ fun PlayerControls(
                     .padding(vertical = 6.dp)
                     .horizontalScroll(portraitScrollState)
             ) {
-                customButtons.forEach { button ->
+                shownCustomButtons.forEach { button ->
                     val buttonInteractionSource = remember { MutableInteractionSource() }
                     Surface(
                         shape = CircleShape,

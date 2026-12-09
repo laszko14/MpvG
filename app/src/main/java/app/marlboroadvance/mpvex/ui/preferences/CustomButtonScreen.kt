@@ -119,6 +119,7 @@ data class CustomButton(
     val longPressContent: String = "",
     val onStartup: String = "",
     val enabled: Boolean = true,
+    val alwaysOnTop: Boolean = false,
 )
 
 @Serializable
@@ -434,6 +435,7 @@ fun ButtonSlotCard(
     var draftLongPress by remember(button?.id) { mutableStateOf(button?.longPressContent ?: "") }
     var draftStartup   by remember(button?.id) { mutableStateOf(button?.onStartup ?: "") }
     var draftEnabled   by remember(button?.id) { mutableStateOf(button?.enabled ?: true) }
+    var draftAlwaysOnTop by remember(button?.id) { mutableStateOf(button?.alwaysOnTop ?: false) }
 
     var activeLuaField by remember { mutableStateOf<String?>(null) }
 
@@ -565,6 +567,8 @@ fun ButtonSlotCard(
                     draftLongPress = draftLongPress,
                     draftStartup   = draftStartup,
                     draftEnabled   = draftEnabled,
+                    draftAlwaysOnTop = draftAlwaysOnTop,
+                    onAlwaysOnTopChange = { draftAlwaysOnTop = it },
                     onTitleChange   = { draftTitle   = it },
                     onEnabledChange = { draftEnabled = it },
                     onSave = {
@@ -577,6 +581,7 @@ fun ButtonSlotCard(
                                 longPressContent = draftLongPress,
                                 onStartup        = draftStartup,
                                 enabled          = draftEnabled,
+                                alwaysOnTop      = draftAlwaysOnTop,
                             )
                         )
                         expanded = false
@@ -614,6 +619,7 @@ fun ButtonSlotCard(
                         longPressContent = draftLongPress,
                         onStartup        = draftStartup,
                         enabled          = draftEnabled,
+                                alwaysOnTop      = draftAlwaysOnTop,
                     )
                 )
             }
@@ -705,6 +711,8 @@ fun ButtonExpandedContent(
     draftLongPress: String,
     draftStartup: String,
     draftEnabled: Boolean,
+    draftAlwaysOnTop: Boolean,
+    onAlwaysOnTopChange: (Boolean) -> Unit,
     onTitleChange: (String) -> Unit,
     onEnabledChange: (Boolean) -> Unit,
     onSave: () -> Unit,
@@ -777,6 +785,31 @@ fun ButtonExpandedContent(
             Switch(
                 checked         = draftEnabled,
                 onCheckedChange = onEnabledChange,
+            )
+        }
+
+        // Always on top row
+        Row(
+            modifier              = Modifier.fillMaxWidth(),
+            verticalAlignment     = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text  = stringResource(R.string.cb_always_on_top),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text  = stringResource(R.string.cb_always_on_top_summary),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked         = draftAlwaysOnTop,
+                onCheckedChange = onAlwaysOnTopChange,
             )
         }
 
@@ -1110,6 +1143,7 @@ private fun buildXmlExport(slots: List<CustomButton?>): String {
             sb.appendLine("    <id>${escapeXml(button.id)}</id>")
             sb.appendLine("    <title>${escapeXml(button.title)}</title>")
             sb.appendLine("    <enabled>${button.enabled}</enabled>")
+            sb.appendLine("    <alwaysOnTop>${button.alwaysOnTop}</alwaysOnTop>")
             sb.appendLine("    <content><![CDATA[${button.content}]]></content>")
             sb.appendLine("    <longPressContent><![CDATA[${button.longPressContent}]]></longPressContent>")
             sb.appendLine("    <onStartup><![CDATA[${button.onStartup}]]></onStartup>")
@@ -1129,6 +1163,7 @@ private fun parseXmlImport(xmlContent: String): List<CustomButton?> {
     val idPattern = """<id>(.*?)</id>""".toRegex(RegexOption.DOT_MATCHES_ALL)
     val titlePattern = """<title>(.*?)</title>""".toRegex(RegexOption.DOT_MATCHES_ALL)
     val enabledPattern = """<enabled>(.*?)</enabled>""".toRegex(RegexOption.DOT_MATCHES_ALL)
+    val alwaysOnTopPattern = """<alwaysOnTop>(.*?)</alwaysOnTop>""".toRegex(RegexOption.DOT_MATCHES_ALL)
     val contentPattern = """<content><!\[CDATA\[(.*?)\]\]></content>""".toRegex(RegexOption.DOT_MATCHES_ALL)
     val longPressPattern = """<longPressContent><!\[CDATA\[(.*?)\]\]></longPressContent>""".toRegex(RegexOption.DOT_MATCHES_ALL)
     val startupPattern = """<onStartup><!\[CDATA\[(.*?)\]\]></onStartup>""".toRegex(RegexOption.DOT_MATCHES_ALL)
@@ -1142,6 +1177,7 @@ private fun parseXmlImport(xmlContent: String): List<CustomButton?> {
         val id = idPattern.find(buttonXml)?.groupValues?.get(1)?.let { unescapeXml(it) } ?: UUID.randomUUID().toString()
         val title = titlePattern.find(buttonXml)?.groupValues?.get(1)?.let { unescapeXml(it) } ?: ""
         val enabled = enabledPattern.find(buttonXml)?.groupValues?.get(1)?.toBoolean() ?: true
+        val alwaysOnTop = alwaysOnTopPattern.find(buttonXml)?.groupValues?.get(1)?.toBoolean() ?: false
         val content = contentPattern.find(buttonXml)?.groupValues?.get(1) ?: ""
         val longPress = longPressPattern.find(buttonXml)?.groupValues?.get(1) ?: ""
         val startup = startupPattern.find(buttonXml)?.groupValues?.get(1) ?: ""
@@ -1152,7 +1188,8 @@ private fun parseXmlImport(xmlContent: String): List<CustomButton?> {
             content = content,
             longPressContent = longPress,
             onStartup = startup,
-            enabled = enabled
+            enabled = enabled,
+            alwaysOnTop = alwaysOnTop
         )
     }
     

@@ -1234,4 +1234,6 @@ To access private space, long press on the app name at the top of the main scree
     <string name="mini_bar_bottom_margin">Bottom margin</string>
     <string name="mini_bar_progress_color">Progress color</string>
     <string name="mini_bar_buffer_color">Buffer color</string>
+    <string name="cb_always_on_top">Always on top</string>
+    <string name="cb_always_on_top_summary">The button stays visible even when the other controls hide</string>
 </resources>
