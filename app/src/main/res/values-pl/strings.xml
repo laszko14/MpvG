@@ -1108,11 +1108,12 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="ctrl_interpolation">Interpolacja</string>
     <string name="ctrl_dialogue">Dialogi</string>
     <string name="ctrl_dialogue_level">Dialogi %1$d</string>
-    <string name="dialogue_level_1">Wyraźne dialogi: poziom 1 (łagodny)</string>
-    <string name="dialogue_level_2">Wyraźne dialogi: poziom 2 (wyraźny)</string>
-    <string name="dialogue_level_3">Wyraźne dialogi: poziom 3 (maksymalny)</string>
+    <string name="dialogue_level_1">Wyraźne dialogi: poziom 1 (łagodne wzmocnienie, lekkie odszumianie)</string>
+    <string name="dialogue_level_2">Wyraźne dialogi: poziom 2 (wyraźny, średnie odszumianie)</string>
+    <string name="dialogue_level_3">Wyraźne dialogi: poziom 3 (maksymalny, mocne odszumianie)</string>
     <string name="dialogue_off">Wyraźne dialogi: wyłączone</string>
     <string name="dialogue_error">Nie udało się włączyć wyraźnych dialogów</string>
+    <string name="dialogue_fallback_note">(słabsze odszumianie: brak modelu)</string>
     <string name="player_update_zoom">Powiększenie:%1$3d%%</string>
     <string name="player_update_repeat_off">Powtarzanie: wył.</string>
     <string name="player_update_repeat_file">Powtarzanie: bieżący plik</string>

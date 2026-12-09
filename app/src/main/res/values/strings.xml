@@ -1103,11 +1103,12 @@ To access private space, long press on the app name at the top of the main scree
     <string name="ctrl_interpolation">Interpolation</string>
     <string name="ctrl_dialogue">Dialogue</string>
     <string name="ctrl_dialogue_level">Dialogue %1$d</string>
-    <string name="dialogue_level_1">Clear dialogue: level 1 (gentle)</string>
-    <string name="dialogue_level_2">Clear dialogue: level 2 (clear)</string>
-    <string name="dialogue_level_3">Clear dialogue: level 3 (maximum)</string>
+    <string name="dialogue_level_1">Clear dialogue: level 1 (gentle boost, light denoising)</string>
+    <string name="dialogue_level_2">Clear dialogue: level 2 (clear, medium denoising)</string>
+    <string name="dialogue_level_3">Clear dialogue: level 3 (maximum, strong denoising)</string>
     <string name="dialogue_off">Clear dialogue: off</string>
     <string name="dialogue_error">Could not enable clear dialogue</string>
+    <string name="dialogue_fallback_note">(weaker denoising: model unavailable)</string>
     <string name="player_update_zoom">Zoom:%1$3d%%</string>
     <string name="player_update_repeat_off">Repeat: Off</string>
     <string name="player_update_repeat_file">Repeat: Current file</string>

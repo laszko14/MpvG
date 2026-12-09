@@ -1,0 +1,3 @@
+mp.rnnn: RNNoise model "marathon-prescription-2018-08-29" (general speech, general noise) from
+https://github.com/GregorR/rnnoise-models . Used by the FFmpeg "arnndn" filter in the "Clear dialogue" button.
+The repository states that the models are not creative works and are not subject to copyright (no formal licence file).

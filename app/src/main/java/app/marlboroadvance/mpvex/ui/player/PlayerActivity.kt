@@ -580,7 +580,7 @@ class PlayerActivity :
     }
 
     // Dialogue clarity chain (0 = off); added on top of the other audio filters
-    DialogueEnhancer.apply(audioPreferences.dialogueLevel.get())
+    DialogueEnhancer.apply(this, audioPreferences.dialogueLevel.get())
 
     if (!serviceBound) {
       audioFocusRequest =
@@ -2206,7 +2206,7 @@ class PlayerActivity :
     val level = audioPreferences.dialogueLevel.get()
     if (level <= 0) return
     val active = runCatching { MPVLib.getPropertyString("af") }.getOrNull()?.contains(AudioFilterLabels.DIALOGUE) == true
-    if (!active) DialogueEnhancer.apply(level)
+    if (!active) DialogueEnhancer.apply(this, level)
   }
 
   /**

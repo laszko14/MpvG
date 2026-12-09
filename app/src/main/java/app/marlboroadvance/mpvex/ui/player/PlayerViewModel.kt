@@ -1913,19 +1913,22 @@ class PlayerViewModel(
   /** Cycles the dialogue clarity level: 1 -> 2 -> 3 -> off (4th click), remembered across launches. */
   fun cycleDialogueLevel() {
     val next = DialogueEnhancer.nextLevel(audioPreferences.dialogueLevel.get())
-    val applied = DialogueEnhancer.apply(next)
-    if (!applied) {
+    val result = DialogueEnhancer.apply(appContext, next)
+    if (result == DialogueEnhancer.Result.FAILED) {
       playerUpdate.value = PlayerUpdates.ShowText(appContext.getString(R.string.dialogue_error))
       return
     }
     audioPreferences.dialogueLevel.set(next)
-    val text =
+    var text =
       when (next) {
         1 -> appContext.getString(R.string.dialogue_level_1)
         2 -> appContext.getString(R.string.dialogue_level_2)
         3 -> appContext.getString(R.string.dialogue_level_3)
         else -> appContext.getString(R.string.dialogue_off)
       }
+    if (result == DialogueEnhancer.Result.FALLBACK) {
+      text += " " + appContext.getString(R.string.dialogue_fallback_note)
+    }
     playerUpdate.value = PlayerUpdates.ShowText(text)
   }
 
