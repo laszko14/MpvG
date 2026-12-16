@@ -1323,7 +1323,7 @@ To access private space, long press on the app name at the top of the main scree
     <string name="cb_no_free_slot">No free slot on that side</string>
     <string name="cb_copy_title">%1$s copy</string>
     <string name="cb_style_hint">Add the button first to edit its look and position</string>
-    <string name="cb_hit_area">Tap area</string>
-    <string name="cb_hit_area_off">Same as button</string>
-    <string name="cb_hit_area_note">Extra touch area around the button. Shown as a dashed outline only in this preview, invisible in the player</string>
+    <string name="cb_hit_cols">Tap area: width (cells)</string>
+    <string name="cb_hit_rows">Tap area: height (cells)</string>
+    <string name="cb_hit_area_note">Tap area is counted in grid cells, from the button\'s cell towards the screen center and down. Shown as a dashed rectangle only in this preview, invisible in the player. When areas overlap, a touch goes to the nearest button.</string>
 </resources>

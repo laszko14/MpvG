@@ -7,6 +7,17 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.indication
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.combinedClickable
@@ -127,7 +138,7 @@ fun CustomButtonChip(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
-    showHitArea: Boolean = false,
+    interactionSource: androidx.compose.foundation.interaction.MutableInteractionSource? = null,
 ) {
     val s = button.sizePercent.coerceIn(50, 200) / 100f
     val a = button.opacityPercent.coerceIn(0, 100) / 100f
@@ -143,9 +154,8 @@ fun CustomButtonChip(
     val showText = icon == null || !button.iconOnly
     val minSide = (fontSp * 2.5f).dp
 
-    val hit = button.hitPaddingDp.coerceIn(0, 60).dp
-    val hitSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    var m = Modifier
+    val src = interactionSource ?: remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    var m = modifier
         .clip(shape)
         .background(
             Brush.verticalGradient(listOf(base.copy(alpha = a), base.copy(alpha = a * 0.72f))),
@@ -162,30 +172,16 @@ fun CustomButtonChip(
             shape,
         )
     }
-    if (onClick != null) m = m.indication(hitSource, ripple())
-    var outer = modifier
-    if (showHitArea && hit > 0.dp) {
-        val dashColor = Color.White.copy(alpha = 0.8f)
-        outer = outer.drawBehind {
-            drawRoundRect(
-                color = dashColor,
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(
-                    width = 1.dp.toPx(),
-                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f)),
-                ),
-            )
-        }
-    }
     if (onClick != null) {
-        outer = outer.combinedClickable(
-            interactionSource = hitSource,
-            indication = null,
+        m = m.combinedClickable(
+            interactionSource = src,
+            indication = ripple(),
             onClick = onClick,
             onLongClick = onLongClick,
         )
+    } else if (interactionSource != null) {
+        m = m.indication(src, ripple())
     }
-    Box(outer.padding(hit)) {
     Box(
         modifier = m.defaultMinSize(
             minWidth = if (button.shape == CB_SHAPE_CIRCLE || !showText) minSide else 0.dp,
@@ -216,7 +212,6 @@ fun CustomButtonChip(
                 )
             }
         }
-    }
     }
 }
 
@@ -263,7 +258,70 @@ fun resolveButtonCells(
     }
 }
 
-/** Przyciski na siatce (poziomo). Auto-pozycja: rząd na ok. 65% wysokości, kolejne kolumny. */
+/** Prostokąt komórki siatki w pikselach (kolumna liczona od krawędzi swojej strony, rząd od góry). */
+fun customButtonCellRect(isLeft: Boolean, col: Int, row: Int, grid: CustomButtonGrid, widthPx: Float, density: Float): Rect {
+    val cw = grid.cellWidthDp * density
+    val ch = grid.cellHeightDp * density
+    val mx = grid.marginSideDp * density
+    val my = grid.marginTopDp * density
+    val x0 = if (isLeft) mx + col * cw else widthPx - mx - (col + 1) * cw
+    val y0 = my + row * ch
+    return Rect(x0, y0, x0 + cw, y0 + ch)
+}
+
+/**
+ * Obszar kliknięcia każdego przycisku jako lista komórek siatki: od komórki przycisku w stronę środka
+ * ekranu (hitCols) i w dół (hitRows). Gdy obszary się nakładają, komórka należy do najbliższego przycisku.
+ */
+fun resolveHitCells(
+    items: List<Pair<CustomButton, Boolean>>,
+    cells: List<Pair<Int, Int>>,
+    grid: CustomButtonGrid,
+    widthPx: Float,
+    heightPx: Float,
+    density: Float,
+): List<List<Rect>> {
+    val own = items.mapIndexed { i, (_, isLeft) ->
+        customButtonCellRect(isLeft, cells[i].first, cells[i].second, grid, widthPx, density)
+    }
+    val all = items.mapIndexed { i, (b, isLeft) ->
+        val list = ArrayList<Rect>()
+        for (dc in 0 until b.hitCols.coerceIn(1, 6)) {
+            for (dr in 0 until b.hitRows.coerceIn(1, 6)) {
+                val r = customButtonCellRect(isLeft, cells[i].first + dc, cells[i].second + dr, grid, widthPx, density)
+                val c = r.center
+                if (c.x in 0f..widthPx && c.y in 0f..heightPx) list.add(r)
+            }
+        }
+        if (list.isEmpty()) list.add(own[i])
+        list as List<Rect>
+    }
+    fun dist(a: Offset, b: Offset) = (a - b).getDistance()
+    return items.indices.map { i ->
+        all[i].filter { cell ->
+            val q = cell.center
+            var best = i
+            var bestD = dist(q, own[i].center)
+            for (j in items.indices) {
+                if (j == i || all[j].none { it.contains(q) }) continue
+                val d = dist(q, own[j].center)
+                if (d < bestD - 0.5f || (kotlin.math.abs(d - bestD) <= 0.5f && j < best)) {
+                    best = j
+                    bestD = d
+                }
+            }
+            best == i
+        }.ifEmpty { listOf(own[i]) }
+    }
+}
+
+private class CellsShape(private val rects: List<Rect>) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        Outline.Generic(Path().apply { rects.forEach { addRect(it) } })
+}
+
+/** Przyciski na siatce (poziomo). Dotyk w obszar kliknięcia (komórki siatki) uruchamia przycisk. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CustomButtonsGridOverlay(
     buttons: List<CustomButtonState>,
@@ -275,17 +333,19 @@ fun CustomButtonsGridOverlay(
     onLongClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val density = LocalDensity.current.density
+    val density = LocalDensity.current
+    val d = density.density
     BoxWithConstraints(modifier = modifier) {
         val wPx = constraints.maxWidth.toFloat()
         val hPx = constraints.maxHeight.toFloat()
-        val ch = grid.cellHeightDp * density
-        val cells = resolveButtonCells(buttons.map { it.button to it.isLeft }, grid, hPx, density)
+        val items = buttons.map { it.button to it.isLeft }
+        val cells = resolveButtonCells(items, grid, hPx, d)
+        val hits = resolveHitCells(items, cells, grid, wPx, hPx, d)
         buttons.forEachIndexed { i, st ->
             val b = st.button
-            val c = cells[i].first
-            val r = cells[i].second
-            val (cx, cy) = customButtonCellCenter(st.isLeft, c, r, grid, wPx, density)
+            val own = customButtonCellRect(st.isLeft, cells[i].first, cells[i].second, grid, wPx, d)
+            val area = hits[i]
+            val bounds = Rect(area.minOf { it.left }, area.minOf { it.top }, area.maxOf { it.right }, area.maxOf { it.bottom })
             key(b.id) {
                 var expired by remember { mutableStateOf(false) }
                 LaunchedEffect(controlsVisible, activityStamp) {
@@ -300,20 +360,43 @@ fun CustomButtonsGridOverlay(
                     !allowAlwaysOnTop || !b.alwaysOnTop -> false
                     else -> !expired
                 }
+                val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val local = area.map { it.translate(-bounds.left, -bounds.top) }
                 Box(
                     modifier = Modifier
-                        .offset { androidx.compose.ui.unit.IntOffset((cx - grid.cellWidthDp * density / 2).roundToInt(), (cy - ch / 2).roundToInt()) }
-                        .size(grid.cellWidthDp.dp, grid.cellHeightDp.dp),
-                    contentAlignment = Alignment.Center,
+                        .offset { IntOffset(bounds.left.roundToInt(), bounds.top.roundToInt()) }
+                        .size(with(density) { bounds.width.toDp() }, with(density) { bounds.height.toDp() }),
                 ) {
-                    AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
-                        CustomButtonChip(
-                            button = b,
-                            grid = grid,
-                            modifier = Modifier.wrapContentSize(unbounded = true),
-                            onClick = { onClick(b.id) },
-                            onLongClick = { onLongClick(b.id) },
-                        )
+                    AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize()) {
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        clip = true
+                                        shape = CellsShape(local)
+                                    }
+                                    .combinedClickable(
+                                        interactionSource = src,
+                                        indication = null,
+                                        onClick = { onClick(b.id) },
+                                        onLongClick = { onLongClick(b.id) },
+                                    ),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .offset { IntOffset((own.left - bounds.left).roundToInt(), (own.top - bounds.top).roundToInt()) }
+                                    .size(grid.cellWidthDp.dp, grid.cellHeightDp.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CustomButtonChip(
+                                    button = b,
+                                    grid = grid,
+                                    modifier = Modifier.wrapContentSize(unbounded = true),
+                                    interactionSource = src,
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -1328,7 +1328,7 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="cb_no_free_slot">Brak wolnego miejsca po tej stronie</string>
     <string name="cb_copy_title">%1$s kopia</string>
     <string name="cb_style_hint">Najpierw dodaj przycisk, aby edytować jego wygląd i pozycję</string>
-    <string name="cb_hit_area">Obszar kliknięcia</string>
-    <string name="cb_hit_area_off">Jak przycisk</string>
-    <string name="cb_hit_area_note">Dodatkowy obszar dotyku wokół przycisku. Widoczny jako przerywany obrys tylko w podglądzie, w odtwarzaczu niewidoczny</string>
+    <string name="cb_hit_cols">Obszar kliknięcia: szerokość (komórki)</string>
+    <string name="cb_hit_rows">Obszar kliknięcia: wysokość (komórki)</string>
+    <string name="cb_hit_area_note">Obszar kliknięcia liczy się w komórkach siatki: od komórki przycisku w stronę środka ekranu i w dół. Widoczny jako przerywany prostokąt tylko w podglądzie, w odtwarzaczu niewidoczny. Gdy obszary się nakładają, dotyk trafia w najbliższy przycisk.</string>
 </resources>
