@@ -20,16 +20,18 @@ enum class HudItem(
   val labelRes: Int,
   val defaultCorner: Int,
   val defaultColor: Long,
+  val defaultEnabled: Boolean = true,
 ) {
   CLOCK("clock", R.string.hud_item_clock, HudCorner.TOP_LEFT, 0xFFFFFFFF),
   BATTERY("battery", R.string.hud_item_battery, HudCorner.TOP_LEFT, 0xFF4ADE80),
   SPEED("speed", R.string.hud_item_speed, HudCorner.TOP_RIGHT, 0xFF5CE1E6),
   DOWNLOAD("download", R.string.hud_item_download, HudCorner.BOTTOM_LEFT, 0xFFFFA94D),
   REMAINING("remaining", R.string.hud_item_remaining, HudCorner.BOTTOM_RIGHT, 0xFF6EE7B7),
+  ELAPSED("elapsed", R.string.hud_item_elapsed, HudCorner.TOP_RIGHT, 0xFFC4B5FD, defaultEnabled = false),
 }
 
 class HudItemPrefs(store: PreferenceStore, item: HudItem) {
-  val enabled: Preference<Boolean> = store.getBoolean("hud_${item.key}_enabled", true)
+  val enabled: Preference<Boolean> = store.getBoolean("hud_${item.key}_enabled", item.defaultEnabled)
   val corner: Preference<Int> = store.getInt("hud_${item.key}_corner", item.defaultCorner)
   val scalePercent: Preference<Int> = store.getInt("hud_${item.key}_scale", 100)
   val color: Preference<Int> = store.getInt("hud_${item.key}_color", item.defaultColor.toInt())

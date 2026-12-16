@@ -50,7 +50,7 @@ import java.util.Locale
 
 /**
  * Corner HUD: semi-transparent capsules with the clock, battery, playback speed, download speed
- * of the stream and the time remaining. Always visible (does not hide with the controls) and
+ * of the stream, the time remaining and the elapsed time. Always visible (does not hide with the controls) and
  * not touchable, so it never blocks gestures. Items sharing a corner share one capsule.
  */
 @Composable
@@ -109,6 +109,7 @@ fun HudOverlay(
       HudItem.BATTERY -> batteryPercent >= 0
       HudItem.DOWNLOAD -> downloadMbps != null
       HudItem.REMAINING -> duration > 0f
+      HudItem.ELAPSED -> true
       HudItem.SPEED -> true
     }
   }
@@ -177,6 +178,7 @@ fun HudOverlay(
               String.format(Locale.US, "%.1f Mb/s", downloadMbps ?: 0.0),
               color, size, bold, family, outlineWidth, outlineColor,
             )
+            HudItem.ELAPSED -> HudText(formatElapsed(position), color, size, bold, family, outlineWidth, outlineColor)
             HudItem.REMAINING -> {
               val remaining = (duration - position).coerceAtLeast(0f)
               HudText("\u2212" + formatClock(remaining), white, size, bold, family, outlineWidth, outlineColor)
@@ -254,4 +256,10 @@ private fun formatClock(seconds: Float): String {
   val m = (total % 3600) / 60
   val s = total % 60
   return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%02d:%02d", m, s)
+}
+
+/** Elapsed playback time without seconds: H:MM (e.g. 0:21, 1:05). */
+private fun formatElapsed(seconds: Float): String {
+  val total = seconds.toInt().coerceAtLeast(0)
+  return String.format(Locale.US, "%d:%02d", total / 3600, (total % 3600) / 60)
 }
