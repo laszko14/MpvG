@@ -669,7 +669,7 @@ fun ButtonLayoutPreview(
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(Modifier.wrapContentSize(unbounded = true)) {
-                        CustomButtonChip(button = b, grid = grid)
+                        CustomButtonChip(button = b, grid = grid, showHitArea = true)
                     }
                 }
             }
@@ -1076,7 +1076,7 @@ fun ButtonExpandedContent(
             HorizontalDividerWithLabel(stringResource(R.string.cb_section_look))
 
             Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
-                CustomButtonChip(button = button.copy(title = draftTitle.ifBlank { button.title }), grid = grid)
+                CustomButtonChip(button = button.copy(title = draftTitle.ifBlank { button.title }), grid = grid, showHitArea = true)
             }
 
             CbSliderRow(stringResource(R.string.cb_size), "${button.sizePercent}%", button.sizePercent, 50..200) {
@@ -1109,6 +1109,17 @@ fun ButtonExpandedContent(
                 summary = null,
                 checked = button.bold,
                 onChange = { onStyleChange(button.copy(bold = it)) },
+            )
+            CbSliderRow(
+                stringResource(R.string.cb_hit_area),
+                if (button.hitPaddingDp == 0) stringResource(R.string.cb_hit_area_off) else "+${button.hitPaddingDp} dp",
+                button.hitPaddingDp,
+                0..40,
+            ) { onStyleChange(button.copy(hitPaddingDp = it)) }
+            Text(
+                stringResource(R.string.cb_hit_area_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             CbColorRow(stringResource(R.string.cb_bg_color), button.bgColor) { onStyleChange(button.copy(bgColor = it)) }
             CbColorRow(stringResource(R.string.cb_text_color), button.textColor) { onStyleChange(button.copy(textColor = it)) }
@@ -1548,6 +1559,7 @@ private fun buildXmlExport(slots: List<CustomButton?>, grid: CustomButtonGrid): 
             sb.appendLine("    <textColor>${button.textColor}</textColor>")
             sb.appendLine("    <icon>${escapeXml(button.icon)}</icon>")
             sb.appendLine("    <iconOnly>${button.iconOnly}</iconOnly>")
+            sb.appendLine("    <hitPaddingDp>${button.hitPaddingDp}</hitPaddingDp>")
             sb.appendLine("    <autoHideSec>${button.autoHideSec}</autoHideSec>")
             sb.appendLine("    <content><![CDATA[${button.content}]]></content>")
             sb.appendLine("    <longPressContent><![CDATA[${button.longPressContent}]]></longPressContent>")
@@ -1603,6 +1615,7 @@ private fun parseXmlImport(xmlContent: String): Pair<List<CustomButton?>, Custom
             textColor = tag(x, "textColor")?.toIntOrNull() ?: 0,
             icon = tag(x, "icon")?.let { unescapeXml(it) } ?: "",
             iconOnly = tag(x, "iconOnly")?.toBoolean() ?: false,
+            hitPaddingDp = (tag(x, "hitPaddingDp")?.toIntOrNull() ?: 0).coerceIn(0, 60),
             autoHideSec = (tag(x, "autoHideSec")?.toIntOrNull() ?: 0).coerceIn(0, 60),
         )
     }

@@ -7,6 +7,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
+import androidx.compose.foundation.indication
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -125,6 +127,7 @@ fun CustomButtonChip(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
+    showHitArea: Boolean = false,
 ) {
     val s = button.sizePercent.coerceIn(50, 200) / 100f
     val a = button.opacityPercent.coerceIn(0, 100) / 100f
@@ -140,7 +143,9 @@ fun CustomButtonChip(
     val showText = icon == null || !button.iconOnly
     val minSide = (fontSp * 2.5f).dp
 
-    var m = modifier
+    val hit = button.hitPaddingDp.coerceIn(0, 60).dp
+    val hitSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    var m = Modifier
         .clip(shape)
         .background(
             Brush.verticalGradient(listOf(base.copy(alpha = a), base.copy(alpha = a * 0.72f))),
@@ -157,14 +162,30 @@ fun CustomButtonChip(
             shape,
         )
     }
+    if (onClick != null) m = m.indication(hitSource, ripple())
+    var outer = modifier
+    if (showHitArea && hit > 0.dp) {
+        val dashColor = Color.White.copy(alpha = 0.8f)
+        outer = outer.drawBehind {
+            drawRoundRect(
+                color = dashColor,
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = 1.dp.toPx(),
+                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f)),
+                ),
+            )
+        }
+    }
     if (onClick != null) {
-        m = m.combinedClickable(
-            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-            indication = ripple(),
+        outer = outer.combinedClickable(
+            interactionSource = hitSource,
+            indication = null,
             onClick = onClick,
             onLongClick = onLongClick,
         )
     }
+    Box(outer.padding(hit)) {
     Box(
         modifier = m.defaultMinSize(
             minWidth = if (button.shape == CB_SHAPE_CIRCLE || !showText) minSide else 0.dp,
@@ -195,6 +216,7 @@ fun CustomButtonChip(
                 )
             }
         }
+    }
     }
 }
 

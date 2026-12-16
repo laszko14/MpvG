@@ -37,6 +37,7 @@ data class CustomButton(
     val textColor: Int = 0,          // 0 = domyślny
     val icon: String = "",           // klucz ikony, pusty = brak
     val iconOnly: Boolean = false,
+    val hitPaddingDp: Int = 0,       // dodatkowy obszar kliknięcia wokół przycisku (dp), niewidoczny w odtwarzaczu
     val autoHideSec: Int = 0,        // 0 = wyłączone; działa z "Zawsze na wierzchu"
 )
 
