@@ -1257,6 +1257,7 @@ To access private space, long press on the app name at the top of the main scree
     <string name="hud_item_download">Download speed</string>
     <string name="hud_item_remaining">Time left (normal and at current speed)</string>
     <string name="hud_item_elapsed">Elapsed time (H:MM, no seconds)</string>
+    <string name="hud_elapsed_seconds">Show seconds (H:MM:SS)</string>
     <string name="hud_corner">Corner</string>
     <string name="hud_scale">Size</string>
     <string name="hud_color">Color</string>

@@ -1262,6 +1262,7 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="hud_item_download">Prędkość pobierania</string>
     <string name="hud_item_remaining">Czas do końca (zwykły i przy aktualnej prędkości)</string>
     <string name="hud_item_elapsed">Czas od początku filmu (G:MM, bez sekund)</string>
+    <string name="hud_elapsed_seconds">Pokaż sekundy (G:MM:SS)</string>
     <string name="hud_corner">Róg</string>
     <string name="hud_scale">Rozmiar</string>
     <string name="hud_color">Kolor</string>
