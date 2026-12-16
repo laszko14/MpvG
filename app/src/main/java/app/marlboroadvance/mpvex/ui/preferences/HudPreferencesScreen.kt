@@ -97,10 +97,6 @@ object HudPreferencesScreen : Screen {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
               HudSwitch(stringResource(item.labelRes), itemEnabled) { p.enabled.set(it) }
               if (itemEnabled) {
-                if (item == HudItem.ELAPSED) {
-                  val showSeconds by hud.elapsedSeconds.collectAsState()
-                  HudSwitch(stringResource(R.string.hud_elapsed_seconds), showSeconds) { hud.elapsedSeconds.set(it) }
-                }
                 Text(stringResource(R.string.hud_corner), style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                   HudCorner.all.forEach { c ->

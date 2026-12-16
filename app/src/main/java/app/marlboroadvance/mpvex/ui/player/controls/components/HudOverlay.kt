@@ -71,7 +71,6 @@ fun HudOverlay(
   val bgColor by hud.bgColor.collectAsState()
   val bgOpacity by hud.bgOpacityPercent.collectAsState()
   val spacing by hud.spacingDp.collectAsState()
-  val elapsedSeconds by hud.elapsedSeconds.collectAsState()
   val bold by hud.bold.collectAsState()
   val contrast by hud.contrastPercent.collectAsState()
   val outlineWidth by hud.outlineWidthDp.collectAsState()
@@ -179,7 +178,7 @@ fun HudOverlay(
               String.format(Locale.US, "%.1f Mb/s", downloadMbps ?: 0.0),
               color, size, bold, family, outlineWidth, outlineColor,
             )
-            HudItem.ELAPSED -> HudText(formatElapsed(position, elapsedSeconds), color, size, bold, family, outlineWidth, outlineColor)
+            HudItem.ELAPSED -> HudText(formatElapsed(position), color, size, bold, family, outlineWidth, outlineColor)
             HudItem.REMAINING -> {
               val remaining = (duration - position).coerceAtLeast(0f)
               HudText("\u2212" + formatClock(remaining), white, size, bold, family, outlineWidth, outlineColor)
@@ -259,9 +258,8 @@ private fun formatClock(seconds: Float): String {
   return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%02d:%02d", m, s)
 }
 
-/** Elapsed playback time without seconds: H:MM (e.g. 0:21, 1:05), or H:MM:SS when seconds are enabled. */
-private fun formatElapsed(seconds: Float, withSeconds: Boolean): String {
+/** Elapsed playback time: H:MM:SS (e.g. 0:00:00, 0:21:07). */
+private fun formatElapsed(seconds: Float): String {
   val total = seconds.toInt().coerceAtLeast(0)
-  if (withSeconds) return String.format(Locale.US, "%d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
-  return String.format(Locale.US, "%d:%02d", total / 3600, (total % 3600) / 60)
+  return String.format(Locale.US, "%d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
 }

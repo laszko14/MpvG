@@ -50,7 +50,6 @@ class HudPreferences(store: PreferenceStore) {
   val bgColor = store.getInt("hud_bg_color", 0xFF0B1220.toInt())
   val bgOpacityPercent = store.getInt("hud_bg_opacity", 70)
   val spacingDp = store.getInt("hud_spacing_dp", 8)
-  val elapsedSeconds = store.getBoolean("hud_elapsed_seconds", false)
   val bold = store.getBoolean("hud_bold", true)
   val contrastPercent = store.getInt("hud_contrast", 100)
   val outlineWidthDp = store.getInt("hud_outline_width", 0)
@@ -61,7 +60,7 @@ class HudPreferences(store: PreferenceStore) {
   val cornerOffsetY: List<Preference<Int>> = HudCorner.all.map { store.getInt("hud_corner_dy_$it", 0) }
 
   fun resetAll() {
-    enabled.delete(); elapsedSeconds.delete(); bgColor.delete(); bgOpacityPercent.delete(); spacingDp.delete(); bold.delete()
+    enabled.delete(); bgColor.delete(); bgOpacityPercent.delete(); spacingDp.delete(); bold.delete()
     contrastPercent.delete(); outlineWidthDp.delete(); outlineColor.delete(); font.delete()
     cornerOffsetX.forEach { it.delete() }; cornerOffsetY.forEach { it.delete() }
     items.values.forEach { it.enabled.delete(); it.corner.delete(); it.scalePercent.delete(); it.color.delete() }
