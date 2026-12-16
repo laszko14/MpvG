@@ -206,6 +206,7 @@ fun PlayerControls(
   val haptic = LocalHapticFeedback.current
 
   val customButtons by viewModel.customButtons.collectAsState()
+  val customButtonsGrid by viewModel.customButtonsGrid.collectAsState()
     
   val abLoopA by viewModel.abLoopA.collectAsState()
   val abLoopB by viewModel.abLoopB.collectAsState()
@@ -648,138 +649,33 @@ fun PlayerControls(
         }
       }
 
-        AnimatedVisibility(
-            visible = shownCustomButtons.isNotEmpty() && !isPortrait,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.constrainAs(customLeftButtonsRef) {
-                start.linkTo(parent.start, spacing.large)
-                top.linkTo(parent.top)
-                bottom.linkTo(parent.bottom)
-                verticalBias = 0.65f
-                width = Dimension.preferredWrapContent
-                height = Dimension.wrapContent
-            }
-        ) {
-            val leftScrollState = rememberScrollState()
-            LaunchedEffect(leftScrollState.isScrollInProgress) {
-                if (leftScrollState.isScrollInProgress) {
-                    while (leftScrollState.isScrollInProgress) {
-                        resetControlsTimestamp = System.currentTimeMillis()
-                        delay(1000)
-                    }
-                }
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .padding(vertical = 6.dp)
-                    .horizontalScroll(leftScrollState)
-            ) {
-                shownCustomButtons.filter { it.isLeft }.forEach { button ->
-                    val buttonInteractionSource = remember { MutableInteractionSource() }
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f)),
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .combinedClickable(
-                                interactionSource = buttonInteractionSource,
-                                indication = ripple(),
-                                onClick = {
-                                    resetControlsTimestamp = System.currentTimeMillis()
-                                    viewModel.callCustomButton(button.id)
-                                },
-                                onLongClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    resetControlsTimestamp = System.currentTimeMillis()
-                                    viewModel.callCustomButtonLongPress(button.id)
-                                }
-                            )
-                    ) {
-                        Text(
-                            text = button.label,
-                            modifier = Modifier
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                                .basicMarquee(),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-            }
+        if (!isPortrait && customButtons.isNotEmpty()) {
+            CustomButtonsGridOverlay(
+                buttons = customButtons,
+                grid = customButtonsGrid,
+                controlsVisible = areButtonsVisible,
+                allowAlwaysOnTop = !areControlsLocked && !areSlidersShown,
+                activityStamp = resetControlsTimestamp,
+                onClick = { id ->
+                    resetControlsTimestamp = System.currentTimeMillis()
+                    viewModel.callCustomButton(id)
+                },
+                onLongClick = { id ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    resetControlsTimestamp = System.currentTimeMillis()
+                    viewModel.callCustomButtonLongPress(id)
+                },
+                modifier = Modifier.constrainAs(customLeftButtonsRef) {
+                    top.linkTo(parent.top)
+                    bottom.linkTo(parent.bottom)
+                    start.linkTo(parent.start)
+                    end.linkTo(parent.end)
+                    width = Dimension.fillToConstraints
+                    height = Dimension.fillToConstraints
+                },
+            )
         }
 
-        AnimatedVisibility(
-            visible = shownCustomButtons.isNotEmpty() && !isPortrait,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.constrainAs(customRightButtonsRef) {
-                end.linkTo(parent.end, spacing.large)
-                top.linkTo(parent.top)
-                bottom.linkTo(parent.bottom)
-                verticalBias = 0.65f
-                width = Dimension.preferredWrapContent
-                height = Dimension.wrapContent
-            }
-        ) {
-            val rightScrollState = rememberScrollState()
-            LaunchedEffect(rightScrollState.isScrollInProgress) {
-                if (rightScrollState.isScrollInProgress) {
-                    while (rightScrollState.isScrollInProgress) {
-                        resetControlsTimestamp = System.currentTimeMillis()
-                        delay(1000)
-                    }
-                }
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .padding(vertical = 6.dp)
-                    .horizontalScroll(rightScrollState, reverseScrolling = true)
-            ) {
-                shownCustomButtons.filter { !it.isLeft }.forEach { button ->
-                    val buttonInteractionSource = remember { MutableInteractionSource() }
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f)),
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .combinedClickable(
-                                interactionSource = buttonInteractionSource,
-                                indication = ripple(),
-                                onClick = {
-                                    resetControlsTimestamp = System.currentTimeMillis()
-                                    viewModel.callCustomButton(button.id)
-                                },
-                                onLongClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    resetControlsTimestamp = System.currentTimeMillis()
-                                    viewModel.callCustomButtonLongPress(button.id)
-                                }
-                            )
-                    ) {
-                        Text(
-                            text = button.label,
-                            modifier = Modifier
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                                .basicMarquee(),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-            }
-        }
-        
         AnimatedVisibility(
             visible = shownCustomButtons.isNotEmpty() && isPortrait,
             enter = fadeIn(),
@@ -792,57 +688,19 @@ fun PlayerControls(
                 height = Dimension.wrapContent
             }
         ) {
-            val portraitScrollState = rememberScrollState()
-            LaunchedEffect(portraitScrollState.isScrollInProgress) {
-                if (portraitScrollState.isScrollInProgress) {
-                    while (portraitScrollState.isScrollInProgress) {
-                        resetControlsTimestamp = System.currentTimeMillis()
-                        delay(1000)
-                    }
-                }
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .padding(vertical = 6.dp)
-                    .horizontalScroll(portraitScrollState)
-            ) {
-                shownCustomButtons.forEach { button ->
-                    val buttonInteractionSource = remember { MutableInteractionSource() }
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f)),
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .combinedClickable(
-                                interactionSource = buttonInteractionSource,
-                                indication = ripple(),
-                                onClick = {
-                                    resetControlsTimestamp = System.currentTimeMillis()
-                                    viewModel.callCustomButton(button.id)
-                                },
-                                onLongClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    resetControlsTimestamp = System.currentTimeMillis()
-                                    viewModel.callCustomButtonLongPress(button.id)
-                                }
-                            )
-                    ) {
-                        Text(
-                            text = button.label,
-                            modifier = Modifier
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                                .basicMarquee(),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-            }
+            CustomButtonsPortraitRow(
+                buttons = shownCustomButtons,
+                grid = customButtonsGrid,
+                onClick = { id ->
+                    resetControlsTimestamp = System.currentTimeMillis()
+                    viewModel.callCustomButton(id)
+                },
+                onLongClick = { id ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    resetControlsTimestamp = System.currentTimeMillis()
+                    viewModel.callCustomButtonLongPress(id)
+                },
+            )
         }
 
         AnimatedVisibility(

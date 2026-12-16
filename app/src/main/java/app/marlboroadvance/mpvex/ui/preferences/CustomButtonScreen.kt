@@ -106,30 +106,47 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 import java.util.UUID
 import androidx.compose.ui.res.stringResource
 import app.marlboroadvance.mpvex.R
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Data models
-// ─────────────────────────────────────────────────────────────────────────────
-
-@Serializable
-data class CustomButton(
-    val id: String = UUID.randomUUID().toString(),
-    val title: String,
-    val content: String,
-    val longPressContent: String = "",
-    val onStartup: String = "",
-    val enabled: Boolean = true,
-    val alwaysOnTop: Boolean = false,
-)
-
-@Serializable
-data class CustomButtonSlots(
-    val slots: List<CustomButton?> = List(8) { null }
-)
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import app.marlboroadvance.mpvex.ui.player.controls.CustomButtonChip
+import app.marlboroadvance.mpvex.ui.player.controls.customButtonCellCenter
+import app.marlboroadvance.mpvex.ui.player.controls.customButtonIcons
+import app.marlboroadvance.mpvex.ui.player.controls.resolveButtonCells
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Main Screen
 // ─────────────────────────────────────────────────────────────────────────────
+
+private fun loadProfiles(preferences: PlayerPreferences, current: String): CustomButtonProfiles {
+    var p = parseProfiles(preferences.customButtonProfiles.get())
+    if (p.profiles.isEmpty()) {
+        p = CustomButtonProfiles(CustomButtonProfiles.DEFAULT_PROFILE, mapOf(CustomButtonProfiles.DEFAULT_PROFILE to current))
+    } else if (p.active !in p.profiles) {
+        p = p.copy(profiles = p.profiles + (p.active to current))
+    }
+    return p
+}
 
 @Serializable
 object CustomButtonScreen : Screen {
@@ -140,21 +157,31 @@ object CustomButtonScreen : Screen {
         val backstack = LocalBackStack.current
         val preferences = koinInject<PlayerPreferences>()
 
-        // 8 slots — order = left 0-3, right 4-7
-        val buttonSlots = remember { mutableStateListOf<CustomButton?>(*Array(8) { null }) }
+        val initial = remember { parseCustomButtons(preferences.customButtons.get()) }
+        // 24 miejsc: 0-11 lewa strona, 12-23 prawa strona
+        val buttonSlots = remember { mutableStateListOf<CustomButton?>().apply { addAll(initial.slots) } }
+        var grid by remember { mutableStateOf(initial.grid) }
+        var profiles by remember {
+            mutableStateOf(loadProfiles(preferences, preferences.customButtons.get().ifBlank { encodeCustomButtons(initial) }))
+        }
 
         // Import dialog state
         var showImportDialog by remember { mutableStateOf(false) }
         var importedSlots by remember { mutableStateOf<List<CustomButton?>>(emptyList()) }
+        var importedGrid by remember { mutableStateOf<CustomButtonGrid?>(null) }
         var selectedImportSlots by remember { mutableStateOf<Set<Int>>(emptySet()) }
 
-        // Export launcher
+        // Profile dialogs
+        var showNewProfile by remember { mutableStateOf(false) }
+        var showDeleteProfile by remember { mutableStateOf(false) }
+        var gridExpanded by remember { mutableStateOf(false) }
+
         val exportLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument("text/xml")
         ) { uri ->
             uri?.let {
                 runCatching {
-                    val xmlContent = buildXmlExport(buttonSlots.toList())
+                    val xmlContent = buildXmlExport(buttonSlots.toList(), grid)
                     context.contentResolver.openOutputStream(it)?.use { output ->
                         output.write(xmlContent.toByteArray())
                     }
@@ -165,7 +192,6 @@ object CustomButtonScreen : Screen {
             }
         }
 
-        // Import launcher
         val importLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.OpenDocument()
         ) { uri ->
@@ -174,13 +200,10 @@ object CustomButtonScreen : Screen {
                     val xmlContent = context.contentResolver.openInputStream(it)?.use { input ->
                         input.bufferedReader().readText()
                     } ?: ""
-                    
-                    val parsed = parseXmlImport(xmlContent)
+                    val (parsed, parsedGrid) = parseXmlImport(xmlContent)
                     importedSlots = parsed
-                    
-                    // Pre-select all non-null slots
+                    importedGrid = parsedGrid
                     selectedImportSlots = parsed.indices.filter { index -> parsed[index] != null }.toSet()
-                    
                     showImportDialog = true
                 }.onFailure { e ->
                     Toast.makeText(context, context.getString(R.string.cb_read_failed, e.message.orEmpty()), Toast.LENGTH_LONG).show()
@@ -188,41 +211,26 @@ object CustomButtonScreen : Screen {
             }
         }
 
-        // Load saved data
-        LaunchedEffect(Unit) {
-            val jsonString = preferences.customButtons.get()
-            if (jsonString.isNotBlank()) {
-                runCatching {
-                    val loaded = Json.decodeFromString<CustomButtonSlots>(jsonString)
-                    val slots = loaded.slots.take(8).toMutableList()
-                    while (slots.size < 8) slots.add(null)
-                    buttonSlots.clear()
-                    buttonSlots.addAll(slots)
-                }.onFailure {
-                    runCatching {
-                        val old: List<CustomButton> = Json.decodeFromString(jsonString)
-                        val slots = MutableList<CustomButton?>(8) { null }
-                        old.forEachIndexed { i, b -> if (i < 8) slots[i] = b }
-                        buttonSlots.clear()
-                        buttonSlots.addAll(slots)
-                    }
-                }
-            }
+        // Zapis przy każdej zmianie (aktywny profil + ustawienia odtwarzacza)
+        LaunchedEffect(buttonSlots.toList(), grid) {
+            val json = encodeCustomButtons(CustomButtonSlots(buttonSlots.toList(), grid = grid))
+            preferences.customButtons.set(json)
+            profiles = profiles.copy(profiles = profiles.profiles + (profiles.active to json))
+            preferences.customButtonProfiles.set(encodeProfiles(profiles))
         }
 
-        // Persist on every change
-        LaunchedEffect(buttonSlots.toList()) {
-            preferences.customButtons.set(Json.encodeToString(CustomButtonSlots(buttonSlots.toList())))
+        fun switchProfile(name: String) {
+            val json = profiles.profiles[name] ?: return
+            val data = parseCustomButtons(json)
+            profiles = profiles.copy(active = name)
+            buttonSlots.clear()
+            buttonSlots.addAll(data.slots)
+            grid = data.grid
         }
 
-        // Reorderable list state 
-        val lazyListState = rememberLazyListState()
-        val NON_SLOT_ITEMS_BEFORE = 1  // the Spacer item()
-        val reorderState = rememberReorderableLazyListState(lazyListState) { from, to ->
-            val fromIdx = (from.index - NON_SLOT_ITEMS_BEFORE).coerceIn(0, buttonSlots.lastIndex)
-            val toIdx   = (to.index   - NON_SLOT_ITEMS_BEFORE).coerceIn(0, buttonSlots.lastIndex)
-            val moved = buttonSlots.removeAt(fromIdx)
-            buttonSlots.add(toIdx.coerceIn(0, buttonSlots.size), moved)
+        fun firstEmpty(left: Boolean): Int? {
+            val range = if (left) 0 until CB_PER_SIDE else CB_PER_SIDE until CB_TOTAL
+            return range.firstOrNull { buttonSlots[it] == null }
         }
 
         Scaffold(
@@ -259,60 +267,164 @@ object CustomButtonScreen : Screen {
             },
         ) { padding ->
             LazyColumn(
-                state = lazyListState,
                 contentPadding = padding,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // Section divider items
                 item { Spacer(Modifier.height(8.dp)) }
 
-                // itemsIndexed gives us the real slot position so empty-slot keys are unique
-                itemsIndexed(
-                    items = buttonSlots.toList(),
-                    key = { index, item -> item?.id ?: "slot_$index" },
-                ) { index, button ->
-                    val side = if (index < 4) "L${index + 1}" else "R${index - 3}"
+                // ── Profile ──────────────────────────────────────────────
+                item(key = "profiles") {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(stringResource(R.string.cb_profiles), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                stringResource(R.string.cb_profiles_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                profiles.profiles.keys.forEach { name ->
+                                    FilterChip(
+                                        selected = name == profiles.active,
+                                        onClick = { if (name != profiles.active) switchProfile(name) },
+                                        label = { Text(name) },
+                                    )
+                                }
+                                AssistChip(onClick = { showNewProfile = true }, label = { Text("+ " + stringResource(R.string.cb_profile_new)) })
+                                if (profiles.profiles.size > 1) {
+                                    AssistChip(onClick = { showDeleteProfile = true }, label = { Text(stringResource(R.string.cb_profile_delete)) })
+                                }
+                            }
+                        }
+                    }
+                }
 
-                    ReorderableItem(reorderState, key = button?.id ?: "slot_$index") { isDragging ->
-                        val elevation by animateFloatAsState(
-                            targetValue = if (isDragging) 8f else 0f,
-                            animationSpec = spring(stiffness = Spring.StiffnessMedium),
-                            label = "elevation"
-                        )
+                // ── Podgląd układu ───────────────────────────────────────
+                item(key = "preview") {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(stringResource(R.string.cb_preview_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                stringResource(R.string.cb_preview_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            ButtonLayoutPreview(
+                                slots = buttonSlots.toList(),
+                                grid = grid,
+                                onMove = { slotIndex, col, row ->
+                                    buttonSlots[slotIndex]?.let { buttonSlots[slotIndex] = it.copy(col = col, row = row) }
+                                },
+                            )
+                        }
+                    }
+                }
 
-                        ButtonSlotCard(
-                            slotLabel = side,
-                            button = button,
-                            isDragging = isDragging,
-                            elevation = elevation,
-                            dragHandle = { interceptModifier ->
-                                Icon(
-                                    Icons.Default.DragHandle,
-                                    contentDescription = stringResource(R.string.cb_drag_reorder),
-                                    modifier = interceptModifier
-                                        .draggableHandle()
-                                        .padding(horizontal = 8.dp, vertical = 12.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                // ── Siatka i wygląd ──────────────────────────────────────
+                item(key = "grid") {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        onClick = { gridExpanded = !gridExpanded },
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    stringResource(R.string.cb_grid_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f),
                                 )
+                                Icon(
+                                    Icons.Default.ExpandMore,
+                                    contentDescription = null,
+                                    modifier = Modifier.rotate(if (gridExpanded) 180f else 0f),
+                                )
+                            }
+                            AnimatedVisibility(visible = gridExpanded) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    CbSliderRow(stringResource(R.string.cb_cell_width), "${grid.cellWidthDp} dp", grid.cellWidthDp, 36..120) { grid = grid.copy(cellWidthDp = it) }
+                                    CbSliderRow(stringResource(R.string.cb_cell_height), "${grid.cellHeightDp} dp", grid.cellHeightDp, 28..90) { grid = grid.copy(cellHeightDp = it) }
+                                    CbSliderRow(stringResource(R.string.cb_margin_side), "${grid.marginSideDp} dp", grid.marginSideDp, 0..64) { grid = grid.copy(marginSideDp = it) }
+                                    CbSliderRow(stringResource(R.string.cb_margin_top), "${grid.marginTopDp} dp", grid.marginTopDp, 0..120) { grid = grid.copy(marginTopDp = it) }
+                                    CbSliderRow(stringResource(R.string.cb_border), "${grid.borderDp} dp", grid.borderDp, 0..3) { grid = grid.copy(borderDp = it) }
+                                    CbSliderRow(stringResource(R.string.cb_corner), "${grid.squareCornerDp} dp", grid.squareCornerDp, 4..24) { grid = grid.copy(squareCornerDp = it) }
+                                    TextButton(onClick = { grid = CustomButtonGrid() }) { Text(stringResource(R.string.generic_reset)) }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ── Lewa i prawa strona ──────────────────────────────────
+                for (left in listOf(true, false)) {
+                    val range = if (left) 0 until CB_PER_SIDE else CB_PER_SIDE until CB_TOTAL
+                    val filled = range.filter { buttonSlots[it] != null }
+                    val shown = filled + listOfNotNull(firstEmpty(left))
+                    item(key = if (left) "header_left" else "header_right") {
+                        Text(
+                            text = stringResource(if (left) R.string.cb_left_side else R.string.cb_right_side, filled.size),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (left) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.padding(top = 8.dp, start = 4.dp),
+                        )
+                    }
+                    items(items = shown, key = { buttonSlots[it]?.id ?: if (left) "empty_left" else "empty_right" }) { index ->
+                        ButtonSlotCard(
+                            slotLabel = sideLabel(index),
+                            isLeft = left,
+                            button = buttonSlots[index],
+                            grid = grid,
+                            onSave = { updated -> buttonSlots[index] = updated },
+                            onDelete = { buttonSlots[index] = null },
+                            onDuplicate = {
+                                val b = buttonSlots[index]
+                                val target = firstEmpty(left)
+                                if (b != null && target != null) {
+                                    buttonSlots[target] = b.copy(
+                                        id = UUID.randomUUID().toString(),
+                                        title = context.getString(R.string.cb_copy_title, b.title),
+                                        col = -1,
+                                        row = -1,
+                                    )
+                                } else {
+                                    Toast.makeText(context, context.getString(R.string.cb_no_free_slot), Toast.LENGTH_SHORT).show()
+                                }
                             },
-                            onSave = { updated ->
-                                buttonSlots[index] = updated
-                            },
-                            onDelete = {
-                                buttonSlots[index] = null
+                            onMoveSide = {
+                                val b = buttonSlots[index]
+                                val target = firstEmpty(!left)
+                                if (b != null && target != null) {
+                                    buttonSlots[target] = b.copy(col = -1, row = -1)
+                                    buttonSlots[index] = null
+                                } else {
+                                    Toast.makeText(context, context.getString(R.string.cb_no_free_slot), Toast.LENGTH_SHORT).show()
+                                }
                             },
                         )
                     }
                 }
 
-                // Import/Export section
-                item { 
-                    Spacer(Modifier.height(8.dp))
-                }
-                
+                // ── Import / eksport ─────────────────────────────────────
+                item { Spacer(Modifier.height(8.dp)) }
+
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -333,13 +445,11 @@ object CustomButtonScreen : Screen {
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
-                            
                             Text(
                                 text = stringResource(R.string.cb_import_export_desc),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -349,25 +459,16 @@ object CustomButtonScreen : Screen {
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(12.dp),
                                 ) {
-                                    Icon(
-                                        Icons.Default.FileDownload,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                    Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
                                     Text(stringResource(R.string.action_import))
                                 }
-                                
                                 Button(
                                     onClick = { exportLauncher.launch("custom_buttons_${System.currentTimeMillis()}.xml") },
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(12.dp),
                                 ) {
-                                    Icon(
-                                        Icons.Default.FileUpload,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                    Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
                                     Text(stringResource(R.string.action_export))
                                 }
@@ -379,7 +480,70 @@ object CustomButtonScreen : Screen {
                 item { Spacer(Modifier.height(16.dp)) }
             }
         }
-        
+
+        // Nowy profil
+        if (showNewProfile) {
+            var name by remember { mutableStateOf("") }
+            val clean = name.trim()
+            val taken = clean in profiles.profiles
+            AlertDialog(
+                onDismissRequest = { showNewProfile = false },
+                title = { Text(stringResource(R.string.cb_profile_new)) },
+                text = {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it.take(30) },
+                        label = { Text(stringResource(R.string.cb_profile_name)) },
+                        singleLine = true,
+                        isError = taken,
+                    )
+                },
+                confirmButton = {
+                    Row {
+                        TextButton(
+                            enabled = clean.isNotEmpty() && !taken,
+                            onClick = {
+                                val emptyJson = encodeCustomButtons(CustomButtonSlots(grid = grid))
+                                profiles = profiles.copy(profiles = profiles.profiles + (clean to emptyJson))
+                                showNewProfile = false
+                                switchProfile(clean)
+                            },
+                        ) { Text(stringResource(R.string.cb_profile_empty)) }
+                        TextButton(
+                            enabled = clean.isNotEmpty() && !taken,
+                            onClick = {
+                                val curJson = encodeCustomButtons(CustomButtonSlots(buttonSlots.toList(), grid = grid))
+                                profiles = profiles.copy(profiles = profiles.profiles + (clean to curJson))
+                                showNewProfile = false
+                                switchProfile(clean)
+                            },
+                        ) { Text(stringResource(R.string.cb_profile_copy)) }
+                    }
+                },
+                dismissButton = { TextButton(onClick = { showNewProfile = false }) { Text(stringResource(R.string.generic_cancel)) } },
+            )
+        }
+
+        // Usuwanie profilu
+        if (showDeleteProfile) {
+            AlertDialog(
+                onDismissRequest = { showDeleteProfile = false },
+                title = { Text(stringResource(R.string.cb_profile_delete)) },
+                text = { Text(stringResource(R.string.cb_profile_delete_confirm, profiles.active)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val removed = profiles.active
+                        val rest = profiles.profiles - removed
+                        val next = rest.keys.first()
+                        profiles = profiles.copy(profiles = rest, active = next)
+                        showDeleteProfile = false
+                        switchProfile(next)
+                    }) { Text(stringResource(R.string.delete)) }
+                },
+                dismissButton = { TextButton(onClick = { showDeleteProfile = false }) { Text(stringResource(R.string.generic_cancel)) } },
+            )
+        }
+
         // Import selection dialog
         if (showImportDialog) {
             ImportSelectionScreen(
@@ -399,6 +563,7 @@ object CustomButtonScreen : Screen {
                             buttonSlots[slotIndex] = importedSlots[slotIndex]
                         }
                     }
+                    importedGrid?.let { grid = it }
                     Toast.makeText(context, context.resources.getQuantityString(R.plurals.cb_imported_buttons, selectedImportSlots.size, selectedImportSlots.size), Toast.LENGTH_SHORT).show()
                     showImportDialog = false
                     selectedImportSlots = emptySet()
@@ -412,6 +577,158 @@ object CustomButtonScreen : Screen {
     }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Podgląd układu: mini-ekran z siatką, przyciski można przeciągać
+// ─────────────────────────────────────────────────────────────────────────────
+
+@Composable
+fun ButtonLayoutPreview(
+    slots: List<CustomButton?>,
+    grid: CustomButtonGrid,
+    onMove: (slotIndex: Int, col: Int, row: Int) -> Unit,
+) {
+    val density = LocalDensity.current.density
+    val vw = 800f
+    val vh = 360f
+    val items = slots.mapIndexedNotNull { i, b -> if (b != null && b.enabled && b.title.isNotBlank()) i to b else null }
+    val cells = resolveButtonCells(items.map { it.second to (it.first < CB_PER_SIDE) }, grid, vh, 1f)
+    val lineColor = Color.White.copy(alpha = 0.10f)
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(vw / vh)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF2B3A55), Color(0xFF55402F), Color(0xFF1E2A2A))))
+            .drawBehind {
+                val k = size.width / vw
+                val cw = grid.cellWidthDp.toFloat()
+                val ch = grid.cellHeightDp.toFloat()
+                val mx = grid.marginSideDp.toFloat()
+                val my = grid.marginTopDp.toFloat()
+                var c = 0
+                while (mx + c * cw <= vw / 2f + cw) {
+                    drawLine(lineColor, Offset((mx + c * cw) * k, 0f), Offset((mx + c * cw) * k, size.height))
+                    drawLine(lineColor, Offset((vw - mx - c * cw) * k, 0f), Offset((vw - mx - c * cw) * k, size.height))
+                    c++
+                }
+                var r = 0
+                while (my + r * ch <= vh) {
+                    drawLine(lineColor, Offset(0f, (my + r * ch) * k), Offset(size.width, (my + r * ch) * k))
+                    r++
+                }
+            },
+    ) {
+        val kPx = constraints.maxWidth / vw
+        val scale = kPx / density
+        val cwPx = grid.cellWidthDp * density
+        val chPx = grid.cellHeightDp * density
+
+        items.forEachIndexed { n, (slotIndex, b) ->
+            key(b.id) {
+                val isLeft = slotIndex < CB_PER_SIDE
+                val (col, row) = cells[n]
+                val (cx, cy) = customButtonCellCenter(isLeft, col, row, grid, vw, 1f)
+                var drag by remember { mutableStateOf(Offset.Zero) }
+                val latest by rememberUpdatedState(Triple(cx, cy, grid))
+
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                (cx * kPx - cwPx / 2f + drag.x * scale).roundToInt(),
+                                (cy * kPx - chPx / 2f + drag.y * scale).roundToInt(),
+                            )
+                        }
+                        .size(grid.cellWidthDp.dp, grid.cellHeightDp.dp)
+                        .graphicsLayer(scaleX = scale, scaleY = scale)
+                        .pointerInput(b.id) {
+                            detectDragGestures(
+                                onDragEnd = {
+                                    val (x0, y0, g) = latest
+                                    val nx = x0 + drag.x / density
+                                    val ny = y0 + drag.y / density
+                                    val cw = g.cellWidthDp.toFloat()
+                                    val ch = g.cellHeightDp.toFloat()
+                                    val mx = g.marginSideDp.toFloat()
+                                    val my = g.marginTopDp.toFloat()
+                                    val maxCol = (floor((vw - 2 * mx) / cw).toInt() - 1).coerceAtLeast(0)
+                                    val maxRow = (floor((vh - my) / ch).toInt() - 1).coerceAtLeast(0)
+                                    val newCol = (if (isLeft) (nx - mx) / cw - 0.5f else (vw - mx - nx) / cw - 0.5f)
+                                        .roundToInt().coerceIn(0, maxCol)
+                                    val newRow = ((ny - my) / ch - 0.5f).roundToInt().coerceIn(0, maxRow)
+                                    drag = Offset.Zero
+                                    onMove(slotIndex, newCol, newRow)
+                                },
+                                onDragCancel = { drag = Offset.Zero },
+                            ) { change, amount ->
+                                change.consume()
+                                drag += amount
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.wrapContentSize(unbounded = true)) {
+                        CustomButtonChip(button = b, grid = grid)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CbSliderRow(label: String, valueText: String, value: Int, range: IntRange, onChange: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(valueText, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        }
+        Slider(
+            value = value.toFloat(),
+            onValueChange = { onChange(it.roundToInt().coerceIn(range.first, range.last)) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+        )
+    }
+}
+
+private val CB_COLOR_CHOICES = listOf(
+    0xFF1E1E28.toInt(), 0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0xFF2962FF.toInt(), 0xFF00C853.toInt(),
+    0xFFFF1744.toInt(), 0xFFFFAB00.toInt(), 0xFFAA00FF.toInt(), 0xFF00B8D4.toInt(),
+)
+
+@Composable
+fun CbColorRow(label: String, value: Int, onChange: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val selBorder = BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+            val idleBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .border(if (value == 0) selBorder else idleBorder, CircleShape)
+                    .clickable { onChange(0) },
+                contentAlignment = Alignment.Center,
+            ) { Text(stringResource(R.string.cb_color_auto), style = MaterialTheme.typography.labelSmall) }
+            CB_COLOR_CHOICES.forEach { c ->
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Color(c))
+                        .border(if (value == c) selBorder else idleBorder, CircleShape)
+                        .clickable { onChange(c) },
+                )
+            }
+        }
+    }
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Slot card — always expandable; top bar is clean, all editing happens inline
@@ -421,12 +738,13 @@ object CustomButtonScreen : Screen {
 @Composable
 fun ButtonSlotCard(
     slotLabel: String,
+    isLeft: Boolean,
     button: CustomButton?,
-    isDragging: Boolean,
-    elevation: Float,
-    dragHandle: @Composable (Modifier) -> Unit,
+    grid: CustomButtonGrid,
     onSave: (CustomButton) -> Unit,
     onDelete: () -> Unit,
+    onDuplicate: () -> Unit,
+    onMoveSide: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val buttonId  = button?.id ?: remember { java.util.UUID.randomUUID().toString() }
@@ -439,13 +757,22 @@ fun ButtonSlotCard(
 
     var activeLuaField by remember { mutableStateOf<String?>(null) }
 
+    // Zachowuje pola wyglądu i pozycji z zapisanego przycisku; nadpisuje tylko pola tekstowe/Lua.
+    fun buildButton(): CustomButton =
+        (button ?: CustomButton(id = buttonId, title = "", content = "")).copy(
+            title = draftTitle,
+            content = draftContent,
+            longPressContent = draftLongPress,
+            onStartup = draftStartup,
+            enabled = draftEnabled,
+            alwaysOnTop = draftAlwaysOnTop,
+        )
+
     val isPopulated = button != null
-    val sideColor   = if (slotLabel.startsWith("L")) MaterialTheme.colorScheme.primary
-                      else MaterialTheme.colorScheme.tertiary
+    val sideColor   = if (isLeft) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary
 
     val cardColor by animateColorAsState(
         targetValue = when {
-            isDragging  -> MaterialTheme.colorScheme.primaryContainer
             expanded    -> MaterialTheme.colorScheme.surfaceContainerHigh
             isPopulated -> MaterialTheme.colorScheme.surfaceContainer
             else        -> MaterialTheme.colorScheme.surfaceContainerLowest
@@ -454,9 +781,7 @@ fun ButtonSlotCard(
     )
 
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .shadow(elevation = elevation.dp, shape = RoundedCornerShape(16.dp)),
+        modifier = Modifier.fillMaxWidth(),
         shape  = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = cardColor),
         onClick = { expanded = !expanded },
@@ -470,7 +795,6 @@ fun ButtonSlotCard(
                     .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Slot badge
                 Box(
                     modifier = Modifier
                         .size(32.dp)
@@ -488,7 +812,6 @@ fun ButtonSlotCard(
 
                 Spacer(Modifier.width(12.dp))
 
-                // Title or empty hint
                 Column(Modifier.weight(1f)) {
                     val titleAlpha = if (isPopulated && !draftEnabled) 0.4f else 1f
                     Text(
@@ -500,7 +823,6 @@ fun ButtonSlotCard(
                         else
                             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                     )
-                    // Code preview — first line of tap action
                     val preview = draftContent.ifBlank { button?.content ?: "" }
                     if (preview.isNotBlank()) {
                         Text(
@@ -514,7 +836,6 @@ fun ButtonSlotCard(
                     }
                 }
 
-                // Delete (only if a saved button exists)
                 if (isPopulated) {
                     FilledTonalIconButton(
                         onClick = onDelete,
@@ -528,28 +849,6 @@ fun ButtonSlotCard(
                     }
                     Spacer(Modifier.width(4.dp))
                 }
-
-                // Drag handle button - always show but disable when empty
-                if (isPopulated) {
-                    dragHandle(
-                        Modifier.pointerInput(Unit) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    awaitFirstDown(requireUnconsumed = false)
-                                    expanded = false
-                                }
-                            }
-                        }
-                    )
-                } else {
-                    // Disabled drag handle for empty slots
-                    Icon(
-                        Icons.Default.DragHandle,
-                        contentDescription = stringResource(R.string.cb_drag_disabled),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f),
-                    )
-                }
             }
 
             // ── Expandable body ───────────────────────────────────────────────
@@ -559,9 +858,10 @@ fun ButtonSlotCard(
                 exit    = shrinkVertically(spring(stiffness = Spring.StiffnessMedium)) + fadeOut(),
             ) {
                 ButtonExpandedContent(
-                    slotLabel      = slotLabel,
-                    buttonId       = buttonId,
                     isPopulated    = isPopulated,
+                    isLeft         = isLeft,
+                    button         = button,
+                    grid           = grid,
                     draftTitle     = draftTitle,
                     draftContent   = draftContent,
                     draftLongPress = draftLongPress,
@@ -572,27 +872,19 @@ fun ButtonSlotCard(
                     onTitleChange   = { draftTitle   = it },
                     onEnabledChange = { draftEnabled = it },
                     onSave = {
-                        // Build and save the button
-                        onSave(
-                            CustomButton(
-                                id               = buttonId,
-                                title            = draftTitle,
-                                content          = draftContent,
-                                longPressContent = draftLongPress,
-                                onStartup        = draftStartup,
-                                enabled          = draftEnabled,
-                                alwaysOnTop      = draftAlwaysOnTop,
-                            )
-                        )
+                        onSave(buildButton())
                         expanded = false
                     },
                     onCollapse      = { expanded = false },
                     onOpenLuaEditor = { field -> activeLuaField = field },
+                    onStyleChange   = { onSave(it) },
+                    onDuplicate     = onDuplicate,
+                    onMoveSide      = onMoveSide,
                 )
             }
         }
     }
-    
+
     if (activeLuaField != null) {
         val fieldKey = activeLuaField!!
         val fieldLabel = when (fieldKey) {
@@ -611,17 +903,7 @@ fun ButtonSlotCard(
         fun dismissAndSave() {
             // Save all drafts (including the field that was just edited) back to preferences
             if (draftTitle.isNotBlank()) {
-                onSave(
-                    CustomButton(
-                        id               = buttonId,
-                        title            = draftTitle,
-                        content          = draftContent,
-                        longPressContent = draftLongPress,
-                        onStartup        = draftStartup,
-                        enabled          = draftEnabled,
-                                alwaysOnTop      = draftAlwaysOnTop,
-                    )
-                )
+                onSave(buildButton())
             }
             activeLuaField = null
         }
@@ -697,15 +979,17 @@ fun ButtonSlotCard(
     }
 }
 
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Accordion body — works for empty AND populated slots
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
 fun ButtonExpandedContent(
-    slotLabel: String,
-    buttonId: String,
     isPopulated: Boolean,
+    isLeft: Boolean,
+    button: CustomButton?,
+    grid: CustomButtonGrid,
     draftTitle: String,
     draftContent: String,
     draftLongPress: String,
@@ -718,6 +1002,9 @@ fun ButtonExpandedContent(
     onSave: () -> Unit,
     onCollapse: () -> Unit,
     onOpenLuaEditor: (String) -> Unit,
+    onStyleChange: (CustomButton) -> Unit,
+    onDuplicate: () -> Unit,
+    onMoveSide: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -727,7 +1014,6 @@ fun ButtonExpandedContent(
     ) {
         HorizontalDividerWithLabel(stringResource(R.string.cb_section_button))
 
-        // Title
         OutlinedTextField(
             value         = draftTitle,
             onValueChange = onTitleChange,
@@ -739,22 +1025,17 @@ fun ButtonExpandedContent(
 
         HorizontalDividerWithLabel(stringResource(R.string.cb_section_lua))
 
-        // Tap action — required
         LuaEditorEntryCard(
             label      = stringResource(R.string.cb_tap_action),
             code       = draftContent,
             isRequired = true,
             onClick    = { onOpenLuaEditor("content") },
         )
-
-        // Long press
         LuaEditorEntryCard(
             label   = stringResource(R.string.cb_long_press_action),
             code    = draftLongPress,
             onClick = { onOpenLuaEditor("longPress") },
         )
-
-        // On startup
         LuaEditorEntryCard(
             label   = stringResource(R.string.cb_on_startup),
             code    = draftStartup,
@@ -763,57 +1044,19 @@ fun ButtonExpandedContent(
 
         HorizontalDividerWithLabel(stringResource(R.string.settings))
 
-        // Enable / Disable row
-        Row(
-            modifier              = Modifier.fillMaxWidth(),
-            verticalAlignment     = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text  = stringResource(R.string.cb_enabled),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text  = if (draftEnabled) stringResource(R.string.cb_enabled_summary_on) else stringResource(R.string.cb_enabled_summary_off),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(
-                checked         = draftEnabled,
-                onCheckedChange = onEnabledChange,
-            )
-        }
+        CbSwitchRow(
+            title = stringResource(R.string.cb_enabled),
+            summary = if (draftEnabled) stringResource(R.string.cb_enabled_summary_on) else stringResource(R.string.cb_enabled_summary_off),
+            checked = draftEnabled,
+            onChange = onEnabledChange,
+        )
+        CbSwitchRow(
+            title = stringResource(R.string.cb_always_on_top),
+            summary = stringResource(R.string.cb_always_on_top_summary),
+            checked = draftAlwaysOnTop,
+            onChange = onAlwaysOnTopChange,
+        )
 
-        // Always on top row
-        Row(
-            modifier              = Modifier.fillMaxWidth(),
-            verticalAlignment     = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text  = stringResource(R.string.cb_always_on_top),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text  = stringResource(R.string.cb_always_on_top_summary),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(
-                checked         = draftAlwaysOnTop,
-                onCheckedChange = onAlwaysOnTopChange,
-            )
-        }
-
-        // Action row
         Row(
             horizontalArrangement = Arrangement.End,
             modifier              = Modifier.fillMaxWidth(),
@@ -827,6 +1070,152 @@ fun ButtonExpandedContent(
                 Text(if (isPopulated) stringResource(R.string.save) else stringResource(R.string.cb_add_button))
             }
         }
+
+        if (button != null) {
+            // Zmiany wyglądu i pozycji zapisują się od razu — podgląd na górze ekranu odświeża się na żywo.
+            HorizontalDividerWithLabel(stringResource(R.string.cb_section_look))
+
+            Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                CustomButtonChip(button = button.copy(title = draftTitle.ifBlank { button.title }), grid = grid)
+            }
+
+            CbSliderRow(stringResource(R.string.cb_size), "${button.sizePercent}%", button.sizePercent, 50..200) {
+                onStyleChange(button.copy(sizePercent = it))
+            }
+            CbSliderRow(stringResource(R.string.cb_opacity), "${button.opacityPercent}%", button.opacityPercent, 0..100) {
+                onStyleChange(button.copy(opacityPercent = it))
+            }
+
+            Text(stringResource(R.string.cb_shape), style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    CB_SHAPE_PILL to R.string.cb_shape_pill,
+                    CB_SHAPE_SQUARE to R.string.cb_shape_square,
+                    CB_SHAPE_CIRCLE to R.string.cb_shape_circle,
+                ).forEach { (value, label) ->
+                    FilterChip(
+                        selected = button.shape == value,
+                        onClick = { onStyleChange(button.copy(shape = value)) },
+                        label = { Text(stringResource(label)) },
+                    )
+                }
+            }
+
+            CbSliderRow(stringResource(R.string.cb_font_size), "${button.fontSp} sp", button.fontSp, 9..28) {
+                onStyleChange(button.copy(fontSp = it))
+            }
+            CbSwitchRow(
+                title = stringResource(R.string.cb_bold),
+                summary = null,
+                checked = button.bold,
+                onChange = { onStyleChange(button.copy(bold = it)) },
+            )
+            CbColorRow(stringResource(R.string.cb_bg_color), button.bgColor) { onStyleChange(button.copy(bgColor = it)) }
+            CbColorRow(stringResource(R.string.cb_text_color), button.textColor) { onStyleChange(button.copy(textColor = it)) }
+
+            Text(stringResource(R.string.cb_icon), style = MaterialTheme.typography.bodyMedium)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(
+                    selected = button.icon.isEmpty(),
+                    onClick = { onStyleChange(button.copy(icon = "")) },
+                    label = { Text(stringResource(R.string.cb_icon_none)) },
+                )
+                customButtonIcons.forEach { (key, vector) ->
+                    val selected = button.icon == key
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainerHighest
+                            )
+                            .clickable { onStyleChange(button.copy(icon = key)) },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(vector, contentDescription = key, modifier = Modifier.size(22.dp)) }
+                }
+            }
+            if (button.icon.isNotEmpty()) {
+                CbSwitchRow(
+                    title = stringResource(R.string.cb_icon_only),
+                    summary = null,
+                    checked = button.iconOnly,
+                    onChange = { onStyleChange(button.copy(iconOnly = it)) },
+                )
+            }
+
+            if (draftAlwaysOnTop) {
+                CbSliderRow(
+                    stringResource(R.string.cb_auto_hide),
+                    if (button.autoHideSec == 0) stringResource(R.string.cb_auto_hide_off) else stringResource(R.string.cb_auto_hide_sec, button.autoHideSec),
+                    button.autoHideSec,
+                    0..30,
+                ) { onStyleChange(button.copy(autoHideSec = it)) }
+                Text(
+                    stringResource(R.string.cb_auto_hide_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            HorizontalDividerWithLabel(stringResource(R.string.cb_position))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (button.col >= 0 && button.row >= 0)
+                        stringResource(R.string.cb_position_cell, button.col + 1, button.row + 1)
+                    else stringResource(R.string.cb_position_auto),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                if (button.col >= 0 && button.row >= 0) {
+                    TextButton(onClick = { onStyleChange(button.copy(col = -1, row = -1)) }) {
+                        Text(stringResource(R.string.cb_position_reset))
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onDuplicate, shape = RoundedCornerShape(12.dp)) { Text(stringResource(R.string.cb_duplicate)) }
+                OutlinedButton(onClick = onMoveSide, shape = RoundedCornerShape(12.dp)) {
+                    Text(stringResource(if (isLeft) R.string.cb_move_right else R.string.cb_move_left))
+                }
+            }
+        } else {
+            Text(
+                stringResource(R.string.cb_style_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+fun CbSwitchRow(title: String, summary: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier              = Modifier.fillMaxWidth(),
+        verticalAlignment     = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text  = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (summary != null) {
+                Text(
+                    text  = summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 
@@ -1026,10 +1415,10 @@ fun ImportSelectionScreen(
                 },
                 key = { (index, _) -> "import_button_$index" }
             ) { (index, button) ->
-                val side = if (index < 4) "L${index + 1}" else "R${index - 3}"
+                val side = sideLabel(index)
                 val isSelected = selectedSlots.contains(index)
                 val willOverwrite = currentSlots.getOrNull(index) != null
-                val sideColor = if (index < 4) 
+                val sideColor = if (index < CB_PER_SIDE) 
                     MaterialTheme.colorScheme.primary 
                 else 
                     MaterialTheme.colorScheme.tertiary
@@ -1132,11 +1521,15 @@ fun ImportSelectionScreen(
 // XML Import/Export helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-private fun buildXmlExport(slots: List<CustomButton?>): String {
+private fun buildXmlExport(slots: List<CustomButton?>, grid: CustomButtonGrid): String {
     val sb = StringBuilder()
     sb.appendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
-    sb.appendLine("<customButtons>")
-    
+    sb.appendLine("<customButtons version=\"$CB_SLOTS_VERSION\">")
+    sb.appendLine(
+        "  <grid cellWidth=\"${grid.cellWidthDp}\" cellHeight=\"${grid.cellHeightDp}\" marginSide=\"${grid.marginSideDp}\" " +
+            "marginTop=\"${grid.marginTopDp}\" border=\"${grid.borderDp}\" corner=\"${grid.squareCornerDp}\"/>"
+    )
+
     slots.forEachIndexed { index, button ->
         if (button != null) {
             sb.appendLine("  <button slot=\"$index\">")
@@ -1144,56 +1537,89 @@ private fun buildXmlExport(slots: List<CustomButton?>): String {
             sb.appendLine("    <title>${escapeXml(button.title)}</title>")
             sb.appendLine("    <enabled>${button.enabled}</enabled>")
             sb.appendLine("    <alwaysOnTop>${button.alwaysOnTop}</alwaysOnTop>")
+            sb.appendLine("    <col>${button.col}</col>")
+            sb.appendLine("    <row>${button.row}</row>")
+            sb.appendLine("    <sizePercent>${button.sizePercent}</sizePercent>")
+            sb.appendLine("    <opacityPercent>${button.opacityPercent}</opacityPercent>")
+            sb.appendLine("    <shape>${button.shape}</shape>")
+            sb.appendLine("    <fontSp>${button.fontSp}</fontSp>")
+            sb.appendLine("    <bold>${button.bold}</bold>")
+            sb.appendLine("    <bgColor>${button.bgColor}</bgColor>")
+            sb.appendLine("    <textColor>${button.textColor}</textColor>")
+            sb.appendLine("    <icon>${escapeXml(button.icon)}</icon>")
+            sb.appendLine("    <iconOnly>${button.iconOnly}</iconOnly>")
+            sb.appendLine("    <autoHideSec>${button.autoHideSec}</autoHideSec>")
             sb.appendLine("    <content><![CDATA[${button.content}]]></content>")
             sb.appendLine("    <longPressContent><![CDATA[${button.longPressContent}]]></longPressContent>")
             sb.appendLine("    <onStartup><![CDATA[${button.onStartup}]]></onStartup>")
             sb.appendLine("  </button>")
         }
     }
-    
+
     sb.appendLine("</customButtons>")
     return sb.toString()
 }
 
-private fun parseXmlImport(xmlContent: String): List<CustomButton?> {
-    val slots = MutableList<CustomButton?>(8) { null }
-    
-    // Simple XML parsing using regex (for basic structure)
+/** Zwraca przyciski (24 miejsca) i ustawienia siatki, jeśli były w pliku. Stary plik (bez version) ma 8 miejsc. */
+private fun parseXmlImport(xmlContent: String): Pair<List<CustomButton?>, CustomButtonGrid?> {
+    val slots = MutableList<CustomButton?>(CB_TOTAL) { null }
+    val isOld = !Regex("""<customButtons[^>]*\sversion="(\d+)"""").containsMatchIn(xmlContent)
+
     val buttonPattern = """<button\s+slot="(\d+)">(.*?)</button>""".toRegex(RegexOption.DOT_MATCHES_ALL)
-    val idPattern = """<id>(.*?)</id>""".toRegex(RegexOption.DOT_MATCHES_ALL)
-    val titlePattern = """<title>(.*?)</title>""".toRegex(RegexOption.DOT_MATCHES_ALL)
-    val enabledPattern = """<enabled>(.*?)</enabled>""".toRegex(RegexOption.DOT_MATCHES_ALL)
-    val alwaysOnTopPattern = """<alwaysOnTop>(.*?)</alwaysOnTop>""".toRegex(RegexOption.DOT_MATCHES_ALL)
-    val contentPattern = """<content><!\[CDATA\[(.*?)\]\]></content>""".toRegex(RegexOption.DOT_MATCHES_ALL)
-    val longPressPattern = """<longPressContent><!\[CDATA\[(.*?)\]\]></longPressContent>""".toRegex(RegexOption.DOT_MATCHES_ALL)
-    val startupPattern = """<onStartup><!\[CDATA\[(.*?)\]\]></onStartup>""".toRegex(RegexOption.DOT_MATCHES_ALL)
-    
+    fun tag(xml: String, name: String): String? =
+        """<$name>(.*?)</$name>""".toRegex(RegexOption.DOT_MATCHES_ALL).find(xml)?.groupValues?.get(1)
+    fun cdata(xml: String, name: String): String =
+        """<$name><!\[CDATA\[(.*?)\]\]></$name>""".toRegex(RegexOption.DOT_MATCHES_ALL).find(xml)?.groupValues?.get(1) ?: ""
+
     buttonPattern.findAll(xmlContent).forEach { buttonMatch ->
-        val slotIndex = buttonMatch.groupValues[1].toIntOrNull() ?: return@forEach
-        if (slotIndex !in 0..7) return@forEach
-        
-        val buttonXml = buttonMatch.groupValues[2]
-        
-        val id = idPattern.find(buttonXml)?.groupValues?.get(1)?.let { unescapeXml(it) } ?: UUID.randomUUID().toString()
-        val title = titlePattern.find(buttonXml)?.groupValues?.get(1)?.let { unescapeXml(it) } ?: ""
-        val enabled = enabledPattern.find(buttonXml)?.groupValues?.get(1)?.toBoolean() ?: true
-        val alwaysOnTop = alwaysOnTopPattern.find(buttonXml)?.groupValues?.get(1)?.toBoolean() ?: false
-        val content = contentPattern.find(buttonXml)?.groupValues?.get(1) ?: ""
-        val longPress = longPressPattern.find(buttonXml)?.groupValues?.get(1) ?: ""
-        val startup = startupPattern.find(buttonXml)?.groupValues?.get(1) ?: ""
-        
+        val fileSlot = buttonMatch.groupValues[1].toIntOrNull() ?: return@forEach
+        val slotIndex = if (isOld) {
+            when (fileSlot) {
+                in 0..3 -> fileSlot
+                in 4..7 -> CB_PER_SIDE + (fileSlot - 4)
+                else -> return@forEach
+            }
+        } else fileSlot
+        if (slotIndex !in 0 until CB_TOTAL) return@forEach
+
+        val x = buttonMatch.groupValues[2]
+        val d = CustomButton(title = "", content = "")
         slots[slotIndex] = CustomButton(
-            id = id,
-            title = title,
-            content = content,
-            longPressContent = longPress,
-            onStartup = startup,
-            enabled = enabled,
-            alwaysOnTop = alwaysOnTop
+            id = tag(x, "id")?.let { unescapeXml(it) } ?: UUID.randomUUID().toString(),
+            title = tag(x, "title")?.let { unescapeXml(it) } ?: "",
+            content = cdata(x, "content"),
+            longPressContent = cdata(x, "longPressContent"),
+            onStartup = cdata(x, "onStartup"),
+            enabled = tag(x, "enabled")?.toBoolean() ?: true,
+            alwaysOnTop = tag(x, "alwaysOnTop")?.toBoolean() ?: false,
+            col = tag(x, "col")?.toIntOrNull() ?: d.col,
+            row = tag(x, "row")?.toIntOrNull() ?: d.row,
+            sizePercent = (tag(x, "sizePercent")?.toIntOrNull() ?: d.sizePercent).coerceIn(50, 200),
+            opacityPercent = (tag(x, "opacityPercent")?.toIntOrNull() ?: d.opacityPercent).coerceIn(0, 100),
+            shape = (tag(x, "shape")?.toIntOrNull() ?: d.shape).coerceIn(0, 2),
+            fontSp = (tag(x, "fontSp")?.toIntOrNull() ?: d.fontSp).coerceIn(8, 32),
+            bold = tag(x, "bold")?.toBoolean() ?: d.bold,
+            bgColor = tag(x, "bgColor")?.toIntOrNull() ?: 0,
+            textColor = tag(x, "textColor")?.toIntOrNull() ?: 0,
+            icon = tag(x, "icon")?.let { unescapeXml(it) } ?: "",
+            iconOnly = tag(x, "iconOnly")?.toBoolean() ?: false,
+            autoHideSec = (tag(x, "autoHideSec")?.toIntOrNull() ?: 0).coerceIn(0, 60),
         )
     }
-    
-    return slots
+
+    val grid = Regex("""<grid\s+([^>]*?)/>""").find(xmlContent)?.groupValues?.get(1)?.let { attrs ->
+        fun attr(n: String) = Regex("""$n="(-?\d+)"""").find(attrs)?.groupValues?.get(1)?.toIntOrNull()
+        val g = CustomButtonGrid()
+        CustomButtonGrid(
+            cellWidthDp = (attr("cellWidth") ?: g.cellWidthDp).coerceIn(36, 120),
+            cellHeightDp = (attr("cellHeight") ?: g.cellHeightDp).coerceIn(28, 90),
+            marginSideDp = (attr("marginSide") ?: g.marginSideDp).coerceIn(0, 64),
+            marginTopDp = (attr("marginTop") ?: g.marginTopDp).coerceIn(0, 120),
+            borderDp = (attr("border") ?: g.borderDp).coerceIn(0, 3),
+            squareCornerDp = (attr("corner") ?: g.squareCornerDp).coerceIn(4, 24),
+        )
+    }
+    return slots to grid
 }
 
 private fun escapeXml(text: String): String {

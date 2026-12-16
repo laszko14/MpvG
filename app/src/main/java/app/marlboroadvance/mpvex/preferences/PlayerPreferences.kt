@@ -98,6 +98,8 @@ class PlayerPreferences(
 
   // Custom Buttons - JSON List
   val customButtons = preferenceStore.getString("custom_buttons_json", "[]")
+  // Profile (zestawy) własnych przycisków: aktywny + zapisane JSON-y
+  val customButtonProfiles = preferenceStore.getString("custom_buttons_profiles_json", "")
 
   // Ambience Mode
   val isAmbientEnabled = preferenceStore.getBoolean("ambient_enabled", false)

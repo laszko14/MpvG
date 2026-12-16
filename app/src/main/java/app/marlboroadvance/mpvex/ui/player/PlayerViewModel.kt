@@ -466,6 +466,7 @@ class PlayerViewModel(
   // ==================== Custom Buttons ====================
 
     val customButtons = _customButtonManager.customButtons
+    val customButtonsGrid = _customButtonManager.grid
 
     fun callCustomButton(id: String) = _customButtonManager.callButton(id)
 
