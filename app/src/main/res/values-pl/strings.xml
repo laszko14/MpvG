@@ -1331,4 +1331,6 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="cb_hit_cols">Obszar kliknięcia: szerokość (komórki)</string>
     <string name="cb_hit_rows">Obszar kliknięcia: wysokość (komórki)</string>
     <string name="cb_hit_area_note">Obszar kliknięcia liczy się w komórkach siatki: od komórki przycisku w stronę środka ekranu i w dół. Widoczny jako przerywany prostokąt tylko w podglądzie, w odtwarzaczu niewidoczny. Gdy obszary się nakładają, dotyk trafia w najbliższy przycisk.</string>
+    <string name="cb_global_opacity">Krycie wszystkich własnych przycisków</string>
+    <string name="cb_global_opacity_note">Mnoży krycie tła każdego przycisku i zachowuje różnice między nimi. 100% = bez zmian.</string>
 </resources>

@@ -52,6 +52,8 @@ data class CustomButtonGrid(
     val marginTopDp: Int = 16,
     val borderDp: Int = 1,
     val squareCornerDp: Int = 12,
+    // Mnożnik krycia tła wszystkich przycisków (100 = bez zmiany)
+    val globalOpacityPercent: Int = 100,
 )
 
 @Serializable

@@ -1326,4 +1326,6 @@ To access private space, long press on the app name at the top of the main scree
     <string name="cb_hit_cols">Tap area: width (cells)</string>
     <string name="cb_hit_rows">Tap area: height (cells)</string>
     <string name="cb_hit_area_note">Tap area is counted in grid cells, from the button\'s cell towards the screen center and down. Shown as a dashed rectangle only in this preview, invisible in the player. When areas overlap, a touch goes to the nearest button.</string>
+    <string name="cb_global_opacity">All custom buttons opacity</string>
+    <string name="cb_global_opacity_note">Multiplies the background opacity of every button, keeping the differences between them. 100% = no change.</string>
 </resources>

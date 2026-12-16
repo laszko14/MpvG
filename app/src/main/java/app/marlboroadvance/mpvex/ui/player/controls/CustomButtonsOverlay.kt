@@ -141,7 +141,7 @@ fun CustomButtonChip(
     interactionSource: androidx.compose.foundation.interaction.MutableInteractionSource? = null,
 ) {
     val s = button.sizePercent.coerceIn(50, 200) / 100f
-    val a = button.opacityPercent.coerceIn(0, 100) / 100f
+    val a = button.opacityPercent.coerceIn(0, 100) / 100f * (grid.globalOpacityPercent.coerceIn(0, 100) / 100f)
     val fontSp = button.fontSp.coerceIn(8, 32) * s
     val shape = when (button.shape) {
         CB_SHAPE_SQUARE -> RoundedCornerShape((grid.squareCornerDp.coerceIn(2, 30) * s).dp)

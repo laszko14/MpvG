@@ -363,6 +363,12 @@ object CustomButtonScreen : Screen {
                                     CbSliderRow(stringResource(R.string.cb_cell_height), "${grid.cellHeightDp} dp", grid.cellHeightDp, 28..90) { grid = grid.copy(cellHeightDp = it) }
                                     CbSliderRow(stringResource(R.string.cb_margin_side), "${grid.marginSideDp} dp", grid.marginSideDp, 0..64) { grid = grid.copy(marginSideDp = it) }
                                     CbSliderRow(stringResource(R.string.cb_margin_top), "${grid.marginTopDp} dp", grid.marginTopDp, 0..120) { grid = grid.copy(marginTopDp = it) }
+                                    CbSliderRow(stringResource(R.string.cb_global_opacity), "${grid.globalOpacityPercent}%", grid.globalOpacityPercent, 0..100) { grid = grid.copy(globalOpacityPercent = it) }
+                                    Text(
+                                        stringResource(R.string.cb_global_opacity_note),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                     CbSliderRow(stringResource(R.string.cb_border), "${grid.borderDp} dp", grid.borderDp, 0..3) { grid = grid.copy(borderDp = it) }
                                     CbSliderRow(stringResource(R.string.cb_corner), "${grid.squareCornerDp} dp", grid.squareCornerDp, 4..24) { grid = grid.copy(squareCornerDp = it) }
                                     TextButton(onClick = { grid = CustomButtonGrid() }) { Text(stringResource(R.string.generic_reset)) }
@@ -1559,7 +1565,7 @@ private fun buildXmlExport(slots: List<CustomButton?>, grid: CustomButtonGrid): 
     sb.appendLine("<customButtons version=\"$CB_SLOTS_VERSION\">")
     sb.appendLine(
         "  <grid cellWidth=\"${grid.cellWidthDp}\" cellHeight=\"${grid.cellHeightDp}\" marginSide=\"${grid.marginSideDp}\" " +
-            "marginTop=\"${grid.marginTopDp}\" border=\"${grid.borderDp}\" corner=\"${grid.squareCornerDp}\"/>"
+            "marginTop=\"${grid.marginTopDp}\" border=\"${grid.borderDp}\" corner=\"${grid.squareCornerDp}\" opacity=\"${grid.globalOpacityPercent}\"/>"
     )
 
     slots.forEachIndexed { index, button ->
@@ -1653,6 +1659,7 @@ private fun parseXmlImport(xmlContent: String): Pair<List<CustomButton?>, Custom
             marginTopDp = (attr("marginTop") ?: g.marginTopDp).coerceIn(0, 120),
             borderDp = (attr("border") ?: g.borderDp).coerceIn(0, 3),
             squareCornerDp = (attr("corner") ?: g.squareCornerDp).coerceIn(4, 24),
+            globalOpacityPercent = (attr("opacity") ?: g.globalOpacityPercent).coerceIn(0, 100),
         )
     }
     return slots to grid
