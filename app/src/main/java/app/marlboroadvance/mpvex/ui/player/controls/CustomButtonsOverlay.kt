@@ -175,7 +175,7 @@ fun CustomButtonChip(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy((4 * s).dp),
-            modifier = Modifier.padding(horizontal = (if (showText) 12 else 6) * s.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = ((if (showText) 12 else 6) * s).dp, vertical = 4.dp),
         ) {
             if (icon != null) {
                 Icon(icon, contentDescription = button.title, tint = textColor, modifier = Modifier.size((fontSp * 1.4f).dp))
