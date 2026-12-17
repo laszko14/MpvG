@@ -1328,4 +1328,12 @@ To access private space, long press on the app name at the top of the main scree
     <string name="cb_hit_area_note">Tap area is counted in grid cells, from the button\'s cell towards the screen center and down. Shown as a dashed rectangle only in this preview, invisible in the player. When areas overlap, a touch goes to the nearest button.</string>
     <string name="cb_global_opacity">All custom buttons opacity</string>
     <string name="cb_global_opacity_note">Multiplies the background opacity of every button, keeping the differences between them. 100% = no change.</string>
+    <string name="pref_swipe_seek_slow">Slow swipe: seconds per cm</string>
+    <string name="pref_swipe_seek_slow_value">Fine seek: %1$.1f s per 1 cm of finger movement</string>
+    <string name="pref_swipe_seek_fast">Fast swipe: range per full screen (min)</string>
+    <string name="pref_swipe_seek_fast_value">A fast swipe across the screen seeks up to %1$.1f min</string>
+    <string name="pref_swipe_seek_threshold">Acceleration threshold (cm/s)</string>
+    <string name="pref_swipe_seek_threshold_value">Acceleration starts above %1$.1f cm/s, full at 3x that</string>
+    <string name="pref_swipe_seek_power">Acceleration curve</string>
+    <string name="pref_swipe_seek_power_value">Power %1$.1f (1 = linear, higher = more abrupt)</string>
 </resources>
