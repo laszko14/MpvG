@@ -2025,6 +2025,15 @@ class PlayerActivity :
    * Returns [url] unchanged for local files, DASH, other protocols, when the number of connections
    * is 1, or when the proxy cannot start. [currentStreamUrl] always keeps the original address.
    */
+  /** Proxy diagnostics go to the mpv log (print-text), one at a time, off the proxy threads. */
+  private val proxyLogExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+    Thread(r, "proxy-log").apply { isDaemon = true }
+  }
+  private val proxyLogger: (String) -> Unit = { msg ->
+    val safe = msg.replace('$', '_').replace('{', '(').replace('}', ')')
+    proxyLogExecutor.execute { runCatching { MPVLib.command("print-text", "[proxy] $safe") } }
+  }
+
   private fun proxiedUrl(url: String): String {
     val connections = networkPreferences.connections.get()
     if (connections <= 1) return url
@@ -2032,6 +2041,7 @@ class PlayerActivity :
     if (scheme != "http" && scheme != "https") return url
     if (url.lowercase().substringBefore('?').endsWith(".mpd")) return url
     val ua = intentUserAgent ?: runCatching { MPVLib.getPropertyString("user-agent") }.getOrNull()
+    app.marlboroadvance.mpvex.ui.player.proxy.StreamProxy.logger = proxyLogger
     return app.marlboroadvance.mpvex.ui.player.proxy.StreamProxy.urlFor(url, currentStreamHeaders, ua, connections) ?: url
   }
 
