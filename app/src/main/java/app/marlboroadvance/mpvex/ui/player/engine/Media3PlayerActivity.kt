@@ -35,6 +35,7 @@ import androidx.media3.ui.PlayerView
 import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.preferences.PlayerPreferences
 import app.marlboroadvance.mpvex.ui.player.PlayerActivity
+import app.marlboroadvance.mpvex.utils.media.BrowserGStreamInfo
 import app.marlboroadvance.mpvex.utils.media.HttpUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -265,6 +266,17 @@ class Media3PlayerActivity : AppCompatActivity() {
 
     playerView.player = exo
     player = exo
+
+    // BrowserG sent a master playlist / MPD plus the quality the user picked: pin adaptive selection to that height
+    // (without a matching track ExoPlayer ignores the limit and chooses by itself).
+    BrowserGStreamInfo.parse(extras?.getString("browserg_stream_info"))
+      ?.takeIf { it.wantsQualitySelection && it.height != null }
+      ?.let { info ->
+        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+          .setMinVideoSize(1, info.height!!)
+          .setMaxVideoSize(Int.MAX_VALUE, info.height)
+          .build()
+      }
 
     // Same unit as the mpv player: "position" is in milliseconds.
     val startMs = resumeMs ?: extras?.getInt("position", -1)?.takeIf { it > 0 }?.toLong()

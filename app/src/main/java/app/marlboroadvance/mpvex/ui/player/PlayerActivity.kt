@@ -1,6 +1,7 @@
 ﻿package app.marlboroadvance.mpvex.ui.player
 
 import app.marlboroadvance.mpvex.ui.player.proxy.StreamProxy
+import app.marlboroadvance.mpvex.utils.media.BrowserGStreamInfo
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -193,6 +194,9 @@ class PlayerActivity :
    * Current video file name being played.
    */
   private var fileName = ""
+
+  /** Metadata from BrowserG ("browserg_stream_info") for the current intent, or null. */
+  private var browserGInfo: BrowserGStreamInfo? = null
 
   /**
    * Unique identifier for the current media, used for saving/loading playback state.
@@ -1781,6 +1785,7 @@ class PlayerActivity :
   }
 
   private fun setHttpHeadersFromExtras(extras: Bundle?) {
+    browserGInfo = BrowserGStreamInfo.parse(extras?.getString("browserg_stream_info"))
     val uri = extractUriFromIntent(intent)
     val isNetwork = uri != null && HttpUtils.isNetworkStream(uri)
     applyStreamOptions(isNetwork, uri?.toString())
@@ -2470,8 +2475,46 @@ class PlayerActivity :
    * Initializes playback state, loads saved playback data, restores custom settings,
    * applies user preferences, and sets up metadata and media session.
    */
+  /**
+   * BrowserG sends the master playlist / MPD together with the quality the user picked. mpv opens the best
+   * variant by default, so switch to the video track closest to the requested bitrate (HLS) or height.
+   */
+  private fun applyBrowserGQuality() {
+    val info = browserGInfo?.takeIf { it.wantsQualitySelection } ?: return
+    try {
+      val count = MPVLib.getPropertyInt("track-list/count") ?: return
+      var bestId: Int? = null
+      var bestScore = Double.MAX_VALUE
+      for (i in 0 until count) {
+        if (MPVLib.getPropertyString("track-list/$i/type") != "video") continue
+        val id = MPVLib.getPropertyInt("track-list/$i/id") ?: continue
+        val bitrate = MPVLib.getPropertyInt("track-list/$i/hls-bitrate")?.takeIf { it > 0 }
+        val trackHeight = MPVLib.getPropertyInt("track-list/$i/demux-h")?.takeIf { it > 0 }
+        val score = when {
+          info.bandwidth != null && bitrate != null ->
+            kotlin.math.abs(bitrate - info.bandwidth).toDouble() / info.bandwidth
+          info.height != null && trackHeight != null ->
+            kotlin.math.abs(trackHeight - info.height).toDouble() / info.height
+          else -> continue
+        }
+        if (score < bestScore) {
+          bestScore = score
+          bestId = id
+        }
+      }
+      val current = MPVLib.getPropertyInt("current-tracks/video/id")
+      if (bestId != null && bestId != current) {
+        Log.d(TAG, "BrowserG quality: switching video track $current -> $bestId")
+        MPVLib.setPropertyInt("vid", bestId)
+      }
+    } catch (e: Exception) {
+      Log.w(TAG, "BrowserG quality selection failed: ${e.message}")
+    }
+  }
+
   private fun handleFileLoaded() {
     isOrientationRestored = false
+    applyBrowserGQuality()
     if (decoderPreferences.frameInterpolation.get()) {
       requestHighestRefreshRate(setOverride = true)
       logInterpolationState()
@@ -2675,7 +2718,7 @@ class PlayerActivity :
 
         // Skip fetching if title was provided in intent extras (e.g. from Jellyfin or other external launchers)
         // This prevents overwriting the correct title with a generic filename from the URL (like "stream")
-        if (intent.hasExtra("title") || intent.hasExtra("filename")) {
+        if (intent.hasExtra("title") || intent.hasExtra("filename") || browserGInfo != null) {
           Log.d(TAG, "Skipping title fetch because title was explicitly provided in intent: $fileName")
           return@launch
         }
