@@ -20,6 +20,9 @@ object FeatureFlags {
   /** yt-dlp / ytdl hook in libmpv (ui/player/MPVView.kt). */
   const val YTDL = false
 
+  /** "Network streams" settings screen (ui/preferences/PreferencesScreen.kt). Off: fixed defaults plus automatic rules in PlayerActivity.applyStreamOptions. */
+  const val NETWORK_SETTINGS = false
+
   /** Jellyfin integration. No feature code was found in the repo (only a comment in PlayerActivity.kt), so nothing is gated yet. */
   const val JELLYFIN = false
 

@@ -1004,12 +1004,22 @@ class PlayerActivity :
       return
     }
     val url = currentStreamUrl ?: return
-    if (!PlaybackEngineSelector.canFallback(playerPreferences.playbackEngine.get(), intent, url.toUri())) return
+    val canFallback = PlaybackEngineSelector.canFallback(playerPreferences.playbackEngine.get(), intent, url.toUri())
     if (fallbackJob?.isActive == true) return
     val headers = currentStreamHeaders
     fallbackJob = lifecycleScope.launch {
       val status = withContext(Dispatchers.IO) { probeHttpStatus(url, headers) }
       if (isFinishing) return@launch
+      if ((status == 429 || status == 503) && openRetries < MAX_OPEN_RETRIES) {
+        // The server is busy or rate-limiting: wait and open again instead of failing
+        openRetries++
+        viewModel.showToast(getString(R.string.stream_reconnecting, openRetries, MAX_OPEN_RETRIES))
+        delay(3000L shl (openRetries - 1))
+        if (isFinishing) return@launch
+        withContext(Dispatchers.Default) { MPVLib.command("loadfile", proxiedUrl(url), "replace") }
+        return@launch
+      }
+      if (!canFallback) return@launch
       if (status in EXPIRED_LINK_STATUSES) {
         viewModel.showToast(getString(R.string.stream_link_expired, status))
         return@launch
@@ -1029,6 +1039,7 @@ class PlayerActivity :
   private var currentStreamUrl: String? = null
   private var currentStreamHeaders: Map<String, String> = emptyMap()
   private var streamRecoveryAttempts = 0
+  private var openRetries = 0
   private var streamRecoveryJob: kotlinx.coroutines.Job? = null
   private var attemptsResetJob: kotlinx.coroutines.Job? = null
   private var streamRecoveryReload = false
@@ -1073,6 +1084,7 @@ class PlayerActivity :
     streamRecoveryJob?.cancel()
     attemptsResetJob?.cancel()
     streamRecoveryAttempts = 0
+    openRetries = 0
     clearRecoveryStart()
   }
 
@@ -1669,7 +1681,7 @@ class PlayerActivity :
    */
   private var savedLocalCacheOpts: Map<String, String?>? = null
 
-  private fun applyStreamOptions(isNetwork: Boolean) {
+  private fun applyStreamOptions(isNetwork: Boolean, url: String? = null) {
     val net = linkedMapOf(
       "cache" to "yes",
       "cache-secs" to "120",
@@ -1682,18 +1694,18 @@ class PlayerActivity :
       // Keep retrying a failed segment (about 0.4 s apart) instead of dropping it after a few tries.
       "demuxer-lavf-o" to "seg_max_retry=600",
     )
-    // User-configurable network options (Settings > Network streams). Risky ones are off by default.
-    val np = networkPreferences
-    net["network-timeout"] = np.timeoutSeconds.get().toString()
-    net["cache-pause-initial"] = if (np.bufferBeforeStart.get()) "yes" else "no"
-    net["hls-bitrate"] = np.hlsQuality.get().mpvValue
-    net["force-seekable"] = if (np.forceSeekable.get()) "yes" else "no"
-    net["stream-buffer-size"] = if (np.largeStreamBuffer.get()) "4MiB" else "128KiB"
-    net["cache-on-disk"] = if (np.cacheOnDisk.get()) "yes" else "no"
-    if (np.fastProbe.get()) {
-      net["demuxer-lavf-analyzeduration"] = "3"
-      net["demuxer-lavf-probesize"] = "2MiB"
-    }
+    // No settings screen: fixed values plus automatic rules. A value in mpv.conf always wins.
+    net["network-timeout"] = "15"
+    net["cache-pause-initial"] = "yes"
+    net["hls-bitrate"] = "max"
+    net["force-seekable"] = "no"
+    // Plain files (mp4/mkv) over HTTP read with many small seeks: bigger stream buffer. Playlists keep the default.
+    val lower = url?.lowercase()?.substringBefore('?').orEmpty()
+    val isPlaylist = lower.endsWith(".m3u8") || lower.endsWith(".m3u") || lower.endsWith(".mpd")
+    net["stream-buffer-size"] = if (url != null && !isPlaylist) "4MiB" else "128KiB"
+    // Keep the stream cache on disk only when there is plenty of free space
+    val freeBytes = runCatching { android.os.StatFs(cacheDir.path).availableBytes }.getOrDefault(0L)
+    net["cache-on-disk"] = if (freeBytes > 2L * 1024 * 1024 * 1024) "yes" else "no"
     if (isNetwork) {
       // Options the user set explicitly in mpv.conf always win over these defaults
       val userKeys = userMpvConfKeys()
@@ -1767,7 +1779,7 @@ class PlayerActivity :
   private fun setHttpHeadersFromExtras(extras: Bundle?) {
     val uri = extractUriFromIntent(intent)
     val isNetwork = uri != null && HttpUtils.isNetworkStream(uri)
-    applyStreamOptions(isNetwork)
+    applyStreamOptions(isNetwork, uri?.toString())
     // Build header map starting with auto-detected referer
     // Header names are case-insensitive: "referer" from the intent replaces the auto "Referer"
     val headerMap = java.util.TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER)
@@ -1810,7 +1822,7 @@ class PlayerActivity :
    */
   private fun setHttpHeadersForUri(uri: Uri) {
     val isNetwork = HttpUtils.isNetworkStream(uri)
-    applyStreamOptions(isNetwork)
+    applyStreamOptions(isNetwork, uri.toString())
 
     val headerMap = java.util.TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER)
     var userAgent: String? = null
@@ -2036,7 +2048,7 @@ class PlayerActivity :
   }
 
   private fun proxiedUrl(url: String): String {
-    val connections = networkPreferences.connections.get()
+    val connections = 1 // parallel proxy is off (no settings); code kept in ui/player/proxy
     if (connections <= 1) return url
     val scheme = url.substringBefore(':', "").lowercase()
     if (scheme != "http" && scheme != "https") return url
@@ -4122,6 +4134,7 @@ class PlayerActivity :
     private const val MAX_STREAM_RECOVERY_ATTEMPTS = 3
     private const val NETWORK_WAIT_SECONDS = 120
     private const val STALL_RECOVERY_SECONDS = 24
+    private const val MAX_OPEN_RETRIES = 3
     private val EXPIRED_LINK_STATUSES = setOf(401, 403, 404, 410)
 
     /**

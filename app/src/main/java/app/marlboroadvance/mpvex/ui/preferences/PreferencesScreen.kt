@@ -211,6 +211,7 @@ object PreferencesScreen : Screen {
               
               PreferenceDivider()
 
+              if (app.marlboroadvance.mpvex.config.FeatureFlags.NETWORK_SETTINGS) {
               Preference(
                 title = { Text(text = stringResource(id = R.string.pref_network)) },
                 summary = {
@@ -230,6 +231,7 @@ object PreferencesScreen : Screen {
               )
 
               PreferenceDivider()
+              }
               
               Preference(
 
