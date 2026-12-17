@@ -44,7 +44,7 @@ class NetworkPreferences(
    * Parallel connections of the local download proxy (many parts at once, like a download manager).
    * 1 = off, the player connects to the server directly.
    */
-  val connections = preferenceStore.getInt("net_connections", 16)
+  val connections = preferenceStore.getInt("net_connections2", 1) // off by default (new key: earlier stored values are ignored)
 
   /** Careful: few connections, slow ramp. Balanced: start plain, then parallel. Aggressive: all connections at once. */
   val downloadMode = preferenceStore.getEnum("net_download_mode", DownloadMode.Balanced)
