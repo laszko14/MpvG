@@ -38,10 +38,11 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 object StreamProxy {
   private const val TAG = "StreamProxy"
-  private const val CHUNK = 1L shl 20 // 1 MiB parts (the first ones are smaller, see chunkSize)
+  private const val CHUNK = 4L shl 20 // 4 MiB parts: fewer requests (some servers are slow to start each one)
+  private const val HEAD_BYTES = 3L shl 20 // start of every request: one plain connection, like a direct play
   private const val FIRST_DATA_TIMEOUT_MS = 4000L // no first bytes by then: fall back to one connection
   private const val STALL_TIMEOUT_MS = 8000L // a part that late: fall back to one connection
-  private const val MAX_WINDOW = 64 // parts in flight or waiting for mpv
+  private const val MAX_WINDOW = 16 // parts in flight or waiting for mpv
   private const val SEGMENT_BUDGET = 160L shl 20 // prefetched HLS data kept in memory
 
   private val client: OkHttpClient by lazy {
@@ -66,18 +67,30 @@ object StreamProxy {
     runCatching { logger?.invoke(msg) }
   }
 
-  private fun chunkSize(index: Int): Long = when (index) {
-    0 -> 256L shl 10
-    1 -> 512L shl 10
-    else -> CHUNK
-  }
+
+  /** How hard the proxy pushes the server. */
+  enum class Mode { Careful, Balanced, Aggressive }
+
+  /**
+   * Download settings for one link.
+   * [learnedLimit]: connections that worked for this host last time (null = unknown).
+   */
+  class Config(
+    val mode: Mode = Mode.Balanced,
+    val chunkBytes: Long = CHUNK,
+    val replaceSlow: Boolean = false,
+    val learnedLimit: Int? = null,
+  )
+
+  /** Called with (host, connections) when the server pushed back (429/5xx) so the limit can be remembered. */
+  @Volatile var limitSink: ((String, Int) -> Unit)? = null
 
   private val entries = ConcurrentHashMap<String, Entry>()
   @Volatile private var server: ProxyServer? = null
 
   /** Returns the local address that plays [url] through the proxy, or null when it cannot start. */
   @Synchronized
-  fun urlFor(url: String, headers: Map<String, String>, userAgent: String?, connections: Int): String? {
+  fun urlFor(url: String, headers: Map<String, String>, userAgent: String?, connections: Int, config: Config = Config()): String? {
     val parsed = url.toHttpUrlOrNull() ?: return null
     val srv = server ?: runCatching {
       ProxyServer().also { it.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false) }
@@ -85,7 +98,11 @@ object StreamProxy {
     val id = java.lang.Long.toHexString(java.util.concurrent.ThreadLocalRandom.current().nextLong()) +
       java.lang.Long.toHexString(java.util.concurrent.ThreadLocalRandom.current().nextLong())
     if (entries.size > 20) entries.clear() // old links are never used again
-    entries[id] = Entry(id, parsed, headers, userAgent?.takeIf { it.isNotBlank() } ?: "libmpv", connections.coerceIn(2, 128))
+    var conns = connections.coerceIn(2, 128)
+    if (config.mode == Mode.Careful) conns = minOf(conns, 8)
+    // Remembered limit of this host (not for aggressive mode, which always tries the full number)
+    if (config.mode != Mode.Aggressive && config.learnedLimit != null) conns = conns.coerceAtMost(maxOf(2, config.learnedLimit))
+    entries[id] = Entry(id, parsed, headers, userAgent?.takeIf { it.isNotBlank() } ?: "libmpv", conns, config)
     val name = parsed.encodedPathSegments.lastOrNull()?.takeIf { it.isNotBlank() } ?: "stream"
     return "http://127.0.0.1:${srv.listeningPort}/s/$id/$name"
   }
@@ -104,11 +121,11 @@ object StreamProxy {
   }
 
   /** Adaptive limit: halves on 429/5xx, grows back after a run of successes. */
-  private class Gate(val max: Int) {
+  private class Gate(val max: Int, startAllowed: Int, private val growEvery: Int, private val onLimit: (Int) -> Unit) {
     private val lock = java.util.concurrent.locks.ReentrantLock()
     private val freed = lock.newCondition()
     // slow start: some servers drop a burst of connections, so open a few first and add more as they succeed
-    private var allowed = minOf(max, 4)
+    private var allowed = minOf(max, maxOf(1, startAllowed))
     private var inUse = 0
     private var streak = 0
 
@@ -137,7 +154,7 @@ object StreamProxy {
     fun onSuccess() {
       lock.lock()
       try {
-        if (++streak >= 2 && allowed < max) {
+        if (++streak >= growEvery && allowed < max) {
           allowed++
           streak = 0
           freed.signalAll()
@@ -148,13 +165,16 @@ object StreamProxy {
     }
 
     fun onThrottle() {
+      var now = 0
       lock.lock()
       try {
         allowed = maxOf(1, allowed / 2)
         streak = 0
+        now = allowed
       } finally {
         lock.unlock()
       }
+      onLimit(now)
     }
   }
 
@@ -172,13 +192,27 @@ object StreamProxy {
     val headers: Map<String, String>,
     val userAgent: String,
     val connections: Int,
+    val config: Config,
   ) {
-    val gate = Gate(connections)
+    val gate = Gate(
+      connections,
+      startAllowed = when (config.mode) {
+        Mode.Careful -> 1
+        Mode.Balanced -> 4
+        Mode.Aggressive -> connections
+      },
+      growEvery = if (config.mode == Mode.Careful) 3 else 2,
+      onLimit = { n -> limitSink?.invoke(url.host, n) },
+    )
+    /** Moving average of one part's download speed (bytes/s), used to spot slow connections. */
+    @Volatile var speedEma = 0.0
+    val replaceSlow get() = config.replaceSlow || config.mode == Mode.Aggressive
     @Volatile var probe: Probe? = null
     @Volatile var hls: Boolean? = null
     @Volatile var noRange = false
     /** Set when parallel parts did not deliver data in time: all requests then use one connection. */
     @Volatile var noParallel = false
+    val logBudget = AtomicInteger(40)
     private val strikeCount = AtomicInteger(0)
     @Volatile var activeStream: InputStream? = null
 
@@ -291,15 +325,46 @@ object StreamProxy {
     }
   }
 
-  private fun fetchRange(entry: Entry, owner: Cancelable, start: Long, end: Long, useGate: Boolean): ByteArray =
-    withRetry(entry, owner, useGate, 6, {
+  private fun fetchRange(entry: Entry, owner: Cancelable, start: Long, end: Long, useGate: Boolean): ByteArray {
+    val t0 = System.currentTimeMillis()
+    var headersMs = 0L
+    var slowAborts = 0
+    val expected = (end - start + 1).toInt()
+    val bytes = withRetry(entry, owner, useGate, 8, {
       baseRequest(entry, entry.url).header("Range", "bytes=$start-$end").build()
     }) { resp ->
+      headersMs = System.currentTimeMillis() - t0
       if (resp.code != 206) throw IOException("server ignored the Range header")
-      val bytes = resp.body.bytes()
-      if (bytes.size.toLong() != end - start + 1) throw IOException("short part ${bytes.size}")
-      bytes
+      val src = resp.body.source()
+      val buf = ByteArray(expected)
+      var got = 0
+      val r0 = System.currentTimeMillis()
+      while (got < expected) {
+        val n = src.read(buf, got, minOf(65536, expected - got))
+        if (n < 0) break
+        got += n
+        if (entry.replaceSlow && slowAborts < 2) {
+          val el = System.currentTimeMillis() - r0
+          val ema = entry.speedEma
+          // a connection far slower than the usual one: drop it and open a new one (servers often throttle at random)
+          if (el >= 3000 && ema > 0 && got * 1000.0 / el < ema * 0.3 && got < expected) {
+            slowAborts++
+            log("slow connection (${got * 1000L / el / 1024} KiB/s vs usual ${(ema / 1024).toLong()}), replacing it")
+            throw IOException("slow connection")
+          }
+        }
+      }
+      if (got != expected) throw IOException("short part $got")
+      val el = maxOf(1L, System.currentTimeMillis() - r0)
+      val sp = got * 1000.0 / el
+      entry.speedEma = if (entry.speedEma == 0.0) sp else entry.speedEma * 0.7 + sp * 0.3
+      buf
     }
+    if (entry.logBudget.getAndDecrement() > 0) {
+      log("part ${start shr 20}-${end shr 20} MiB: first byte after $headersMs ms, done after ${System.currentTimeMillis() - t0} ms")
+    }
+    return bytes
+  }
 
   // ---------------------------------------------------------------- parallel ranges
 
@@ -341,21 +406,48 @@ object StreamProxy {
     private val window = minOf(entry.connections * 2, MAX_WINDOW)
     private val pending = ArrayDeque<Part>()
     private var nextOffset = start
-    private var partIndex = 0
     private var buf: ByteArray = ByteArray(0)
     private var pos = 0
     private var delivered = 0L
     private var single: InputStream? = null
+    private var headStream: InputStream? = null
+    private var headLeft = 0L
     private val t0 = System.currentTimeMillis()
 
     init {
-      fill()
+      if (end - start + 1 <= HEAD_BYTES * 2) {
+        single = openSingle(entry, start, end)
+      } else if (entry.config.mode == Mode.Aggressive) {
+        log("start: ${entry.connections} parallel connections at once (aggressive mode)")
+        fill()
+      } else {
+        // Like a direct play: one plain open-ended request for the start. Parallel parts follow after it.
+        headStream = openSingle(entry, start, end)
+        headLeft = HEAD_BYTES
+        log("start: one plain connection for the first ${HEAD_BYTES shr 20} MiB, then up to ${entry.connections} parallel")
+      }
+    }
+
+    private fun readHead(hs: InputStream, b: ByteArray, off: Int, len: Int): Int {
+      val n = hs.read(b, off, minOf(len.toLong(), headLeft).toInt())
+      if (n < 0) throw IOException("stream ended early")
+      headLeft -= n
+      delivered += n
+      if (headLeft <= 0L) {
+        runCatching { hs.close() }
+        headStream = null
+        val ms = System.currentTimeMillis() - t0
+        log("start part done: ${HEAD_BYTES shr 20} MiB in $ms ms (${HEAD_BYTES * 8 / 1000 / maxOf(ms, 1)} Mb/s)")
+        nextOffset = start + HEAD_BYTES
+        fill()
+      }
+      return n
     }
 
     private fun fill() {
       while (pending.size < window && nextOffset <= end) {
         val s = nextOffset
-        val e = minOf(s + chunkSize(partIndex++) - 1, end)
+        val e = minOf(s + entry.config.chunkBytes - 1, end)
         nextOffset = e + 1
         pending.addLast(Part(s, e, pool.submit(Callable { fetchRange(entry, owner, s, e, true) })))
       }
@@ -375,7 +467,11 @@ object StreamProxy {
     private fun next(): Boolean {
       single?.let { return false }
       val part = pending.removeFirstOrNull() ?: return false
-      val timeout = if (delivered == 0L) FIRST_DATA_TIMEOUT_MS else STALL_TIMEOUT_MS
+      val timeout = if (delivered == 0L) {
+        if (entry.config.mode == Mode.Aggressive) 3000L else FIRST_DATA_TIMEOUT_MS
+      } else {
+        STALL_TIMEOUT_MS
+      }
       try {
         buf = part.future.get(timeout, TimeUnit.MILLISECONDS)
       } catch (e: java.util.concurrent.TimeoutException) {
@@ -409,6 +505,7 @@ object StreamProxy {
 
     override fun read(b: ByteArray, off: Int, len: Int): Int {
       if (len == 0) return 0
+      headStream?.let { return readHead(it, b, off, len) }
       if (owner.closed.get() && single == null) throw IOException("closed")
       if (pos >= buf.size) {
         if (single == null) {
@@ -428,7 +525,10 @@ object StreamProxy {
       owner.cancel()
       pool.shutdownNow()
       pending.clear()
+      runCatching { headStream?.close() }
       runCatching { single?.close() }
+      val ms = System.currentTimeMillis() - t0
+      log("stream closed: ${delivered shr 10} KiB in $ms ms (${delivered * 8 / 1000 / maxOf(ms, 1)} Mb/s)")
     }
   }
 

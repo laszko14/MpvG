@@ -17,6 +17,15 @@ enum class HlsQuality(
   Min(R.string.pref_net_hls_min, "min"),
 }
 
+/** How hard the parallel download pushes the server. */
+enum class DownloadMode(
+  @StringRes val titleRes: Int,
+) {
+  Careful(R.string.pref_net_mode_careful),
+  Balanced(R.string.pref_net_mode_balanced),
+  Aggressive(R.string.pref_net_mode_aggressive),
+}
+
 /**
  * Network stream options (http/https links from 1DM, BrowserG).
  * Applied by PlayerActivity.applyStreamOptions; values set in mpv.conf still win.
@@ -36,6 +45,18 @@ class NetworkPreferences(
    * 1 = off, the player connects to the server directly.
    */
   val connections = preferenceStore.getInt("net_connections", 16)
+
+  /** Careful: few connections, slow ramp. Balanced: start plain, then parallel. Aggressive: all connections at once. */
+  val downloadMode = preferenceStore.getEnum("net_download_mode", DownloadMode.Balanced)
+
+  /** Size of one downloaded part, MiB. Larger = fewer requests (better for servers that start slowly). */
+  val chunkMiB = preferenceStore.getInt("net_chunk_mib", 4)
+
+  /** Close connections much slower than the usual one and open new ones. */
+  val replaceSlow = preferenceStore.getBoolean("net_replace_slow", false)
+
+  /** Connections that worked per host, remembered between runs: "host=8;host2=4". Written by the player. */
+  val hostLimits = preferenceStore.getString("net_host_limits", "")
 
   val hlsQuality = preferenceStore.getEnum("net_hls_quality", HlsQuality.Max)
 

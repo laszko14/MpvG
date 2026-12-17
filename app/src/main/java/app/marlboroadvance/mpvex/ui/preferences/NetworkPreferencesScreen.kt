@@ -21,6 +21,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.preferences.HlsQuality
+import app.marlboroadvance.mpvex.preferences.DownloadMode
 import app.marlboroadvance.mpvex.preferences.NetworkPreferences
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.presentation.Screen
@@ -35,6 +36,7 @@ import org.koin.compose.koinInject
 object NetworkPreferencesScreen : Screen {
   private val timeoutValues = listOf(10, 15, 30, 60)
   private val connectionValues = listOf(1, 2, 4, 8, 16, 32, 64)
+  private val chunkValues = listOf(1, 2, 4, 8, 16, 32)
 
   @OptIn(ExperimentalMaterial3Api::class)
   @Composable
@@ -102,6 +104,49 @@ object NetworkPreferencesScreen : Screen {
                 summary = {
                   Text(
                     text = stringResource(R.string.pref_net_connections_summary, connections),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
+              PreferenceDivider()
+              val mode by preferences.downloadMode.collectAsState()
+              ListPreference(
+                value = mode,
+                onValueChange = preferences.downloadMode::set,
+                values = DownloadMode.entries,
+                valueToText = { AnnotatedString(context.getString(it.titleRes)) },
+                title = { Text(stringResource(R.string.pref_net_mode)) },
+                summary = {
+                  Text(
+                    text = stringResource(R.string.pref_net_mode_summary, stringResource(mode.titleRes)),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
+              PreferenceDivider()
+              val chunk by preferences.chunkMiB.collectAsState()
+              ListPreference(
+                value = chunk,
+                onValueChange = preferences.chunkMiB::set,
+                values = chunkValues,
+                valueToText = { AnnotatedString(context.getString(R.string.pref_net_mib, it)) },
+                title = { Text(stringResource(R.string.pref_net_chunk)) },
+                summary = {
+                  Text(
+                    text = stringResource(R.string.pref_net_chunk_summary, chunk),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
+              PreferenceDivider()
+              val slow by preferences.replaceSlow.collectAsState()
+              SwitchPreference(
+                value = slow,
+                onValueChange = preferences.replaceSlow::set,
+                title = { Text(stringResource(R.string.pref_net_replace_slow)) },
+                summary = {
+                  Text(
+                    text = stringResource(R.string.pref_net_replace_slow_summary),
                     color = MaterialTheme.colorScheme.outline,
                   )
                 },

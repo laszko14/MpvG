@@ -1,5 +1,6 @@
 ﻿package app.marlboroadvance.mpvex.ui.player
 
+import app.marlboroadvance.mpvex.ui.player.proxy.StreamProxy
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -2041,8 +2042,45 @@ class PlayerActivity :
     if (scheme != "http" && scheme != "https") return url
     if (url.lowercase().substringBefore('?').endsWith(".mpd")) return url
     val ua = intentUserAgent ?: runCatching { MPVLib.getPropertyString("user-agent") }.getOrNull()
-    app.marlboroadvance.mpvex.ui.player.proxy.StreamProxy.logger = proxyLogger
-    return app.marlboroadvance.mpvex.ui.player.proxy.StreamProxy.urlFor(url, currentStreamHeaders, ua, connections) ?: url
+    val proxy = StreamProxy
+    proxy.logger = proxyLogger
+    proxy.limitSink = { h, n -> rememberHostLimit(h, n) }
+    val host = url.toUri().host
+    val learned = host?.let { h ->
+      networkPreferences.hostLimits.get().split(';')
+        .firstOrNull { it.substringBefore('=') == h }?.substringAfter('=', "")?.toIntOrNull()
+    }
+    val mode = when (networkPreferences.downloadMode.get()) {
+      app.marlboroadvance.mpvex.preferences.DownloadMode.Careful -> StreamProxy.Mode.Careful
+      app.marlboroadvance.mpvex.preferences.DownloadMode.Balanced -> StreamProxy.Mode.Balanced
+      app.marlboroadvance.mpvex.preferences.DownloadMode.Aggressive -> StreamProxy.Mode.Aggressive
+    }
+    val config = StreamProxy.Config(
+      mode = mode,
+      chunkBytes = networkPreferences.chunkMiB.get().coerceIn(1, 64) * 1024L * 1024L,
+      replaceSlow = networkPreferences.replaceSlow.get(),
+      learnedLimit = learned,
+    )
+    return proxy.urlFor(url, currentStreamHeaders, ua, connections, config) ?: url
+  }
+
+  /** Remembers how many parallel connections a host tolerated (only ever lowers the stored value). */
+  private fun rememberHostLimit(host: String, connections: Int) {
+    runCatching {
+      val map = linkedMapOf<String, Int>()
+      networkPreferences.hostLimits.get().split(';').forEach {
+        val k = it.substringBefore('=')
+        val v = it.substringAfter('=', "").toIntOrNull()
+        if (k.isNotBlank() && v != null) map[k] = v
+      }
+      val old = map[host]
+      if (old == null || connections < old) {
+        map.remove(host)
+        map[host] = maxOf(2, connections)
+        while (map.size > 40) map.remove(map.keys.first())
+        networkPreferences.hostLimits.set(map.entries.joinToString(";") { "${it.key}=${it.value}" })
+      }
+    }
   }
 
   /**

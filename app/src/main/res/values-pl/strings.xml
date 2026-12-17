@@ -1209,6 +1209,16 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="pref_net_connections">Równoległe połączenia</string>
     <string name="pref_net_connections_off">Wyłączone (jedno połączenie)</string>
     <string name="pref_net_connections_summary">%1$d. Strumień jest pobierany w wielu częściach naraz, po kolei od aktualnej pozycji, więc łączna prędkość jest większa przy wolnych serwerach. Dotyczy wszystkich strumieni http(s) od następnego uruchomienia. 1 = wyłączone. Zbyt wiele połączeń może wywołać błędy serwera (429); aplikacja sama wtedy zwalnia.</string>
+    <string name="pref_net_mode">Tryb pobierania</string>
+    <string name="pref_net_mode_summary">%1$s. Ostrożny: mało połączeń, dokładanych powoli (dla serwerów, które blokują). Zrównoważony: start jednym zwykłym połączeniem, potem równoległe, zwalnia przy błędach. Agresywny: wszystkie połączenia naraz i wymiana wolnych; najszybszy na tolerancyjnych serwerach, na innych może powodować blokady (429/403).</string>
+    <string name="pref_net_mode_careful">Ostrożny</string>
+    <string name="pref_net_mode_balanced">Zrównoważony</string>
+    <string name="pref_net_mode_aggressive">Agresywny</string>
+    <string name="pref_net_mib">%1$d MiB</string>
+    <string name="pref_net_chunk">Rozmiar części</string>
+    <string name="pref_net_chunk_summary">%1$d MiB. Większe części to mniej zapytań, co pomaga serwerom wolno startującym każde zapytanie. Mniejsze szybciej reagują na przewinięcie.</string>
+    <string name="pref_net_replace_slow">Wymieniaj wolne połączenia</string>
+    <string name="pref_net_replace_slow_summary">Połączenie dużo wolniejsze niż zwykle jest zamykane i otwierane jest nowe (serwery często dławią pojedyncze połączenia losowo). W trybie agresywnym zawsze włączone.</string>
     <string name="pref_net_buffer_before_start">Buforuj przed startem</string>
     <string name="pref_net_buffer_before_start_summary">Odtwarzanie rusza po napełnieniu bufora, więc na początku jest mniej przycięć. Start następuje o kilka sekund później.</string>
     <string name="pref_net_hls_quality">Jakość HLS</string>

@@ -1204,6 +1204,16 @@ To access private space, long press on the app name at the top of the main scree
     <string name="pref_net_connections">Parallel connections</string>
     <string name="pref_net_connections_off">Off (single connection)</string>
     <string name="pref_net_connections_summary">%1$d. The stream is downloaded in many parts at once, in order from the current position, so the total speed is higher on slow servers. Applies to all http(s) streams from the next start. 1 = off. Too many connections can make some servers answer with errors (429); the app then slows down automatically.</string>
+    <string name="pref_net_mode">Download mode</string>
+    <string name="pref_net_mode_summary">%1$s. Careful: few connections, added slowly (for servers that block). Balanced: starts with one plain connection, then adds parallel ones and slows down on errors. Aggressive: all connections at once and replaces slow ones; fastest on tolerant servers, may cause blocks (429/403) on others.</string>
+    <string name="pref_net_mode_careful">Careful</string>
+    <string name="pref_net_mode_balanced">Balanced</string>
+    <string name="pref_net_mode_aggressive">Aggressive</string>
+    <string name="pref_net_mib">%1$d MiB</string>
+    <string name="pref_net_chunk">Part size</string>
+    <string name="pref_net_chunk_summary">%1$d MiB. Larger parts mean fewer requests, which helps servers that start every request slowly. Smaller parts react faster to a seek.</string>
+    <string name="pref_net_replace_slow">Replace slow connections</string>
+    <string name="pref_net_replace_slow_summary">A connection much slower than the usual one is closed and a new one is opened (servers often throttle single connections at random). Always on in Aggressive mode.</string>
     <string name="pref_net_buffer_before_start">Buffer before start</string>
     <string name="pref_net_buffer_before_start_summary">Playback starts after the buffer fills, with fewer stutters at the beginning. Start is a few seconds later.</string>
     <string name="pref_net_hls_quality">HLS quality</string>
