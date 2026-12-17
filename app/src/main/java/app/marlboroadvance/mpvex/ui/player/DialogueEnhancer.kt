@@ -153,7 +153,8 @@ object DialogueEnhancer {
     context: Context,
     level: Int,
   ): Result {
-    runCatching { MPVLib.command("af", "remove", "@${AudioFilterLabels.DIALOGUE}") }
+    val hasFilter = runCatching { MPVLib.getPropertyString("af") }.getOrNull()?.contains(AudioFilterLabels.DIALOGUE) == true
+    if (hasFilter) runCatching { MPVLib.command("af", "remove", "@${AudioFilterLabels.DIALOGUE}") }
     if (chainFor(level, null) == null) return Result.OK // level 0 = off
 
     val model = modelPath(context)
