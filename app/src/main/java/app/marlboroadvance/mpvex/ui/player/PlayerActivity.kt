@@ -1158,8 +1158,10 @@ class PlayerActivity :
       while (!isFinishing) {
         delay(2000)
         if (player.isExiting) break
-        val starved = MPVLib.getPropertyBoolean("paused-for-cache") == true
-        val speed = MPVLib.getPropertyInt("cache-speed") ?: 0
+        // Off the main thread: a busy mpv core must never block the UI
+        val (starved, speed) = withContext(Dispatchers.Default) {
+          (MPVLib.getPropertyBoolean("paused-for-cache") == true) to (MPVLib.getPropertyInt("cache-speed") ?: 0)
+        }
         if (starved && speed < 1024) stalledSec += 2 else stalledSec = 0
         if (stalledSec >= STALL_RECOVERY_SECONDS) {
           stalledSec = 0
@@ -1692,16 +1694,18 @@ class PlayerActivity :
       "stream-lavf-o" to "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=20",
       // HLS: servers that rate-limit (HTTP 429) must not make ffmpeg skip segments (permanent holes).
       // Keep retrying a failed segment (about 0.4 s apart) instead of dropping it after a few tries.
-      "demuxer-lavf-o" to "seg_max_retry=600",
+      "demuxer-lavf-o" to "seg_max_retry=150",
     )
     // No settings screen: fixed values plus automatic rules. A value in mpv.conf always wins.
     net["network-timeout"] = "15"
     net["cache-pause-initial"] = "yes"
     net["hls-bitrate"] = "max"
-    net["force-seekable"] = "no"
-    // Plain files (mp4/mkv) over HTTP read with many small seeks: bigger stream buffer. Playlists keep the default.
     val lower = url?.lowercase()?.substringBefore('?').orEmpty()
     val isPlaylist = lower.endsWith(".m3u8") || lower.endsWith(".m3u") || lower.endsWith(".mpd")
+    // Plain files (mp4 with the index at the end, mkv): mpv must be able to jump to the end of the file and back,
+    // otherwise it reads the whole file first. Playlists do not need it.
+    net["force-seekable"] = if (url != null && !isPlaylist) "yes" else "no"
+    // Plain files over HTTP read with many small seeks: bigger stream buffer. Playlists keep the default.
     net["stream-buffer-size"] = if (url != null && !isPlaylist) "4MiB" else "128KiB"
     // Keep the stream cache on disk only when there is plenty of free space
     val freeBytes = runCatching { android.os.StatFs(cacheDir.path).availableBytes }.getOrDefault(0L)
