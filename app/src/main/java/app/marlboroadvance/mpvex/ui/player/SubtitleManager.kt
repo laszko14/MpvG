@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import app.marlboroadvance.mpvex.R
 
 /**
  * Manages subtitle state and operations, including local scanning and online search.
@@ -91,7 +92,7 @@ class SubtitleManager(
 
         val fileName = uri.lastPathSegment ?: "subtitle"
         if (!isValidSubtitleFile(fileName)) {
-            if (!silent) onShowToast("Invalid subtitle file")
+            if (!silent) onShowToast(context.getString(R.string.sub_invalid_file))
             return
         }
 
@@ -123,14 +124,14 @@ class SubtitleManager(
 
                 if (!silent) {
                     withContext(Dispatchers.Main) {
-                        onShowToast("Subtitle added: ${fileName.take(30)}")
+                        onShowToast(context.getString(R.string.subtitle_added, fileName.take(30)))
                     }
                 }
             }.onFailure { e ->
                 Log.e(TAG, "Failed to add subtitle", e)
                 if (!silent) {
                     withContext(Dispatchers.Main) {
-                        onShowToast("Failed to load subtitle")
+                        onShowToast(context.getString(R.string.failed_load_subtitle))
                     }
                 }
             }
@@ -154,7 +155,7 @@ class SubtitleManager(
                         _externalSubtitles.remove(originalUriString)
                         mpvPathToUriMap.remove(mpvPath)
                         withContext(Dispatchers.Main) {
-                            onShowToast("Subtitle deleted")
+                            onShowToast(context.getString(R.string.sub_deleted))
                         }
                     }
                 }
@@ -213,7 +214,7 @@ class SubtitleManager(
                 }
                 .onFailure {
                     Log.e(TAG, "Failed to fetch TV details", it)
-                    onShowToast("Failed to load series details")
+                    onShowToast(context.getString(R.string.sub_series_failed))
                 }
             _isFetchingTvDetails.value = false
         }
@@ -232,7 +233,7 @@ class SubtitleManager(
                 }
                 .onFailure {
                     Log.e(TAG, "Failed to fetch episodes", it)
-                    onShowToast("Failed to load episodes")
+                    onShowToast(context.getString(R.string.sub_episodes_failed))
                 }
             _isFetchingEpisodes.value = false
         }
@@ -253,7 +254,7 @@ class SubtitleManager(
                 }
                 .onFailure {
                     Log.e(TAG, "Subtitle search failed", it)
-                    onShowToast("Search failed")
+                    onShowToast(context.getString(R.string.sub_search_failed))
                 }
             _isSearchingSub.value = false
         }
@@ -268,7 +269,7 @@ class SubtitleManager(
                 }
                 .onFailure {
                     Log.e(TAG, "Subtitle download failed", it)
-                    onShowToast("Download failed")
+                    onShowToast(context.getString(R.string.sub_download_failed))
                 }
             _isDownloadingSub.value = false
         }

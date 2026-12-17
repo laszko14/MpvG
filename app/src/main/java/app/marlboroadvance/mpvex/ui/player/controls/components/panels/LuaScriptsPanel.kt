@@ -45,6 +45,8 @@ import app.marlboroadvance.mpvex.ui.theme.spacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+import androidx.compose.ui.res.stringResource
+import app.marlboroadvance.mpvex.R
 
 @Composable
 fun LuaScriptsPanel(
@@ -90,7 +92,7 @@ fun LuaScriptsPanel(
                 withContext(Dispatchers.Main) {
                     Toast.makeText(
                         context,
-                        "Error loading scripts: ${e.message}",
+                        context.getString(R.string.lua_scripts_load_error, e.message.orEmpty()),
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -112,7 +114,7 @@ fun LuaScriptsPanel(
     
     fun toggleScriptSelection(scriptName: String) {
         val newSelection = if (selectedScripts.contains(scriptName)) {
-            Toast.makeText(context, "$scriptName disabled. Video restart required.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, context.getString(R.string.lua_panel_disabled, scriptName), Toast.LENGTH_LONG).show()
             selectedScripts - scriptName
         } else {
             selectedScripts + scriptName
@@ -131,7 +133,7 @@ fun LuaScriptsPanel(
                     .padding(MaterialTheme.spacing.medium),
             ) {
                 Text(
-                    "Lua Scripts",
+                    stringResource(R.string.lua_scripts_title),
                     style = MaterialTheme.typography.titleLarge,
                 )
                 Spacer(Modifier.weight(1f))
@@ -168,12 +170,12 @@ fun LuaScriptsPanel(
                         tint = MaterialTheme.colorScheme.surfaceVariant
                     )
                     Text(
-                        "No Lua scripts found",
+                        stringResource(R.string.lua_panel_none),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        "Place .lua files in your mpv configuration directory.",
+                        stringResource(R.string.lua_panel_hint),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center

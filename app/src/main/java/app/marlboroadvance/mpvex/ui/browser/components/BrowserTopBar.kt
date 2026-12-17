@@ -268,7 +268,7 @@ private fun NormalTopBar(
         ) {
           Icon(
             Icons.Filled.Search,
-            contentDescription = "Search",
+            contentDescription = stringResource(R.string.generic_search),
             modifier = Modifier.size(24.dp),
             tint = MaterialTheme.colorScheme.secondary,
           )
@@ -294,7 +294,7 @@ private fun NormalTopBar(
         ) {
           Icon(
             Icons.Filled.Settings,
-            contentDescription = "Settings",
+            contentDescription = stringResource(R.string.settings),
             modifier = Modifier.size(24.dp),
             tint = MaterialTheme.colorScheme.secondary,
           )
@@ -309,7 +309,7 @@ private fun NormalTopBar(
           ) {
             Icon(
               Icons.Filled.MoreVert,
-              contentDescription = "More options",
+              contentDescription = stringResource(R.string.generic_more_options),
               modifier = Modifier.size(24.dp),
               tint = MaterialTheme.colorScheme.secondary,
             )
@@ -451,7 +451,7 @@ private fun SelectionTopBar(
         ) {
           Icon(
             Icons.Filled.PlayArrow,
-            contentDescription = "Play",
+            contentDescription = stringResource(R.string.generic_play),
             modifier = Modifier.size(28.dp),
             tint = MaterialTheme.colorScheme.primary,
           )
@@ -533,7 +533,7 @@ private fun SelectionTopBar(
           ) {
             Icon(
               Icons.Filled.MoreVert,
-              contentDescription = "More options",
+              contentDescription = stringResource(R.string.generic_more_options),
               modifier = Modifier.size(24.dp),
               tint = MaterialTheme.colorScheme.secondary,
             )

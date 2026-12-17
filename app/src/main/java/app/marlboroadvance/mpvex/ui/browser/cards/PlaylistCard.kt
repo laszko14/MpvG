@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.stringResource
+import app.marlboroadvance.mpvex.R
 
 /**
  * Card for displaying a playlist item
@@ -123,7 +125,7 @@ fun PlaylistCard(
 
   // Create a custom chip renderer for playlist type
   val customChipRenderer: @Composable () -> Unit = {
-    val chipText = if (playlist.isM3uPlaylist) "Network" else "Local"
+    val chipText = if (playlist.isM3uPlaylist) stringResource(R.string.network) else stringResource(R.string.generic_playlist_local)
     val materialTheme = androidx.compose.material3.MaterialTheme.colorScheme
     val (chipColor, chipBgColor) = if (playlist.isM3uPlaylist) {
       Pair(materialTheme.tertiary, materialTheme.tertiaryContainer)

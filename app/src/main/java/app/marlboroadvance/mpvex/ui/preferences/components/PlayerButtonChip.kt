@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.rotate
 import app.marlboroadvance.mpvex.preferences.PlayerButton
 import app.marlboroadvance.mpvex.preferences.getPlayerButtonLabel
+import androidx.compose.ui.res.stringResource
+import app.marlboroadvance.mpvex.R
 
 /**
  * A simple "Quick Settings" style chip for a player button.
@@ -77,7 +79,7 @@ fun PlayerButtonChip(
         when (button) {
           PlayerButton.VIDEO_TITLE -> {
             Text(
-              text = "Video Title", // TODO: strings
+              text = stringResource(R.string.btn_label_video_title),
               fontSize = 15.sp, // Increased font size
               textAlign = TextAlign.Center,
               lineHeight = 14.sp,
@@ -94,7 +96,7 @@ fun PlayerButtonChip(
                 modifier = Modifier.size(24.dp), 
               )
               Text(
-                text = "1:06 • Chapter 1", // TODO: strings
+                text = stringResource(R.string.btn_preview_chapter),
                 fontSize = 15.sp, 
                 textAlign = TextAlign.Center,
                 lineHeight = 14.sp,

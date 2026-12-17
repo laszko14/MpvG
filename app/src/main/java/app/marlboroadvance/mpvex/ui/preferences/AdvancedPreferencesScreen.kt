@@ -102,7 +102,7 @@ object AdvancedPreferencesScreen : Screen {
               onFailure = { error ->
                 Toast.makeText(
                   context,
-                  "Export failed: ${error.message}",
+                  context.getString(R.string.advanced_export_failed, error.message.orEmpty()),
                   Toast.LENGTH_LONG,
                 ).show()
               },
@@ -126,7 +126,7 @@ object AdvancedPreferencesScreen : Screen {
               onFailure = { error ->
                 Toast.makeText(
                   context,
-                  "Import failed: ${error.message}",
+                  context.getString(R.string.advanced_import_failed, error.message.orEmpty()),
                   Toast.LENGTH_LONG,
                 ).show()
               },
@@ -139,7 +139,7 @@ object AdvancedPreferencesScreen : Screen {
     if (showExportDialog && exportStats != null) {
       AlertDialog(
         onDismissRequest = { showExportDialog = false },
-        title = { Text("Export Complete") },
+        title = { Text(stringResource(R.string.export_complete)) },
         text = {
           Column(
             modifier = Modifier
@@ -147,13 +147,13 @@ object AdvancedPreferencesScreen : Screen {
               .verticalScroll(rememberScrollState()),
           ) {
             Text(
-              "Successfully exported ${exportStats?.totalExported} items!\n\n"
+              stringResource(R.string.advanced_export_success, exportStats?.totalExported.toString())
             )
           }
         },
         confirmButton = {
           TextButton(onClick = { showExportDialog = false }) {
-            Text("OK")
+            Text(stringResource(R.string.generic_ok))
           }
         },
       )
@@ -163,18 +163,15 @@ object AdvancedPreferencesScreen : Screen {
     if (showImportDialog && importStats != null) {
       AlertDialog(
         onDismissRequest = { showImportDialog = false },
-        title = { Text("Import Complete") },
+        title = { Text(stringResource(R.string.import_complete)) },
         text = {
           Text(
-            "Successfully imported: ${importStats?.imported}\n" +
-              "Failed: ${importStats?.failed}\n" +
-              "Version: ${importStats?.version}\n\n" +
-              "Please restart the app for all changes to take effect.",
+            stringResource(R.string.advanced_import_result, importStats?.imported.toString(), importStats?.failed.toString(), importStats?.version.toString()),
           )
         },
         confirmButton = {
           TextButton(onClick = { showImportDialog = false }) {
-            Text("OK")
+            Text(stringResource(R.string.generic_ok))
           }
         },
       )
@@ -236,7 +233,7 @@ object AdvancedPreferencesScreen : Screen {
                     tree.createFile("application/octet-stream", "mpv.conf")
                   }
                   withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "MPV directory ready ✓", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.advanced_mpv_dir_ready), Toast.LENGTH_SHORT).show()
                   }
                 }
               }.onFailure { e ->
@@ -252,16 +249,16 @@ object AdvancedPreferencesScreen : Screen {
         ) {
           // Backup & Restore Section
           item {
-            PreferenceSectionHeader(title = "Backup & Restore")
+            PreferenceSectionHeader(title = stringResource(R.string.advanced_category_backup))
           }
           
           item {
             PreferenceCard {
               Preference(
-                title = { Text(text = "Export Settings") },
+                title = { Text(text = stringResource(R.string.pref_export_settings_title)) },
                 summary = { 
                   Text(
-                    text = "Export settings to an XML file",
+                    text = stringResource(R.string.pref_export_settings_summary),
                     color = MaterialTheme.colorScheme.outline,
                   ) 
                 },
@@ -280,10 +277,10 @@ object AdvancedPreferencesScreen : Screen {
               PreferenceDivider()
               
               Preference(
-                title = { Text(text = "Import Settings") },
+                title = { Text(text = stringResource(R.string.pref_import_settings_title)) },
                 summary = { 
                   Text(
-                    text = "Import settings from an XML file",
+                    text = stringResource(R.string.pref_import_settings_summary),
                     color = MaterialTheme.colorScheme.outline,
                   ) 
                 },
@@ -303,7 +300,7 @@ object AdvancedPreferencesScreen : Screen {
           
           // MPV Configuration Section
           item {
-            PreferenceSectionHeader(title = "MPV Configuration")
+            PreferenceSectionHeader(title = stringResource(R.string.advanced_category_mpv_config))
           }
           
           item {
@@ -404,7 +401,7 @@ object AdvancedPreferencesScreen : Screen {
                     )
                   } else {
                     Text(
-                      "Tap to edit configuration",
+                      stringResource(R.string.advanced_tap_to_edit_config),
                       color = MaterialTheme.colorScheme.outline,
                     )
                   }
@@ -427,7 +424,7 @@ object AdvancedPreferencesScreen : Screen {
                     )
                   } else {
                     Text(
-                      "Tap to edit configuration",
+                      stringResource(R.string.advanced_tap_to_edit_config),
                       color = MaterialTheme.colorScheme.outline,
                     )
                   }
@@ -441,7 +438,7 @@ object AdvancedPreferencesScreen : Screen {
           
           // Scripts Section
           item {
-            PreferenceSectionHeader(title = "Scripts")
+            PreferenceSectionHeader(title = stringResource(R.string.advanced_category_scripts))
           }
           
           item {
@@ -452,10 +449,10 @@ object AdvancedPreferencesScreen : Screen {
               SwitchPreference(
                 value = enableLuaScripts,
                 onValueChange = preferences.enableLuaScripts::set,
-                title = { Text("Enable Lua Scripts") },
+                title = { Text(stringResource(R.string.pref_enable_lua_scripts_title)) },
                 summary = { 
                   Text(
-                    "Load Lua scripts from configuration directory",
+                    stringResource(R.string.pref_enable_lua_scripts_summary),
                     color = MaterialTheme.colorScheme.outline,
                   ) 
                 },
@@ -464,23 +461,23 @@ object AdvancedPreferencesScreen : Screen {
               PreferenceDivider()
               
               Preference(
-                title = { Text("Manage Lua Scripts") },
+                title = { Text(stringResource(R.string.pref_manage_lua_scripts_title)) },
                 summary = {
                   when {
                     mpvConfStorageLocation.isBlank() || !enableLuaScripts -> Text(
-                      "Set storage location and enable Lua scripts first", 
+                      stringResource(R.string.advanced_lua_setup_first), 
                       color = MaterialTheme.colorScheme.outline
                     )
                     selectedScripts.isEmpty() -> Text(
-                      "No scripts enabled", 
+                      stringResource(R.string.advanced_lua_none_enabled), 
                       color = MaterialTheme.colorScheme.outline
                     )
                     selectedScripts.size == 1 -> Text(
-                      "1 script enabled",
+                      context.resources.getQuantityString(R.plurals.advanced_lua_scripts_enabled, 1, 1),
                       color = MaterialTheme.colorScheme.outline
                     )
                     else -> Text(
-                      "${selectedScripts.size} scripts enabled",
+                      context.resources.getQuantityString(R.plurals.advanced_lua_scripts_enabled, selectedScripts.size, selectedScripts.size),
                       color = MaterialTheme.colorScheme.outline
                     )
                   }
@@ -494,10 +491,10 @@ object AdvancedPreferencesScreen : Screen {
               PreferenceDivider()
 
               Preference(
-                title = { Text("Custom Lua") },
+                title = { Text(stringResource(R.string.advanced_custom_lua_title)) },
                 summary = {
                   Text(
-                    "Create and manage custom Lua buttons",
+                    stringResource(R.string.advanced_custom_lua_summary),
                     color = MaterialTheme.colorScheme.outline
                   )
                 },
@@ -511,7 +508,7 @@ object AdvancedPreferencesScreen : Screen {
           
           // History Section
           item {
-            PreferenceSectionHeader(title = "History")
+            PreferenceSectionHeader(title = stringResource(R.string.advanced_category_history))
           }
           
           item {
@@ -564,7 +561,7 @@ object AdvancedPreferencesScreen : Screen {
                           Toast
                             .makeText(
                               context,
-                              "Failed to clear: ${error.message}",
+                              context.getString(R.string.advanced_clear_failed, error.message.orEmpty()),
                               Toast.LENGTH_LONG,
                             ).show()
                         }
@@ -579,7 +576,7 @@ object AdvancedPreferencesScreen : Screen {
           
           // Cache Section
           item {
-            PreferenceSectionHeader(title = "Cache")
+            PreferenceSectionHeader(title = stringResource(R.string.advanced_category_cache))
           }
           
           item {
@@ -589,10 +586,10 @@ object AdvancedPreferencesScreen : Screen {
               val thumbnailRepository = koinInject<ThumbnailRepository>()
               
               Preference(
-                title = { Text(text = "Clear config cache") },
+                title = { Text(text = stringResource(R.string.pref_clear_config_cache_title)) },
                 summary = { 
                   Text(
-                    text = "Clear the cached mpv.conf settings",
+                    text = stringResource(R.string.pref_clear_config_cache_summary),
                     color = MaterialTheme.colorScheme.outline,
                   ) 
                 },
@@ -607,7 +604,7 @@ object AdvancedPreferencesScreen : Screen {
                       Toast
                         .makeText(
                           context,
-                          "Config cache cleared",
+                          context.getString(R.string.advanced_config_cache_cleared),
                           Toast.LENGTH_SHORT,
                         ).show()
                     }
@@ -618,10 +615,10 @@ object AdvancedPreferencesScreen : Screen {
               PreferenceDivider()
 
               Preference(
-                title = { Text(text = "Clear thumbnail cache") },
+                title = { Text(text = stringResource(R.string.pref_clear_thumbnail_cache_title)) },
                 summary = {
                   Text(
-                    text = "Delete all cached video thumbnails (will regenerate as you browse folders)",
+                    text = stringResource(R.string.pref_clear_thumbnail_cache_summary),
                     color = MaterialTheme.colorScheme.outline,
                   )
                 },
@@ -630,8 +627,8 @@ object AdvancedPreferencesScreen : Screen {
 
               if (isClearThumbsConfirmShown) {
                 ConfirmDialog(
-                  title = "Clear thumbnail cache?",
-                  subtitle = "This will delete all cached thumbnails (local and network) from storage and memory.",
+                  title = stringResource(R.string.advanced_clear_thumbs_confirm_title),
+                  subtitle = stringResource(R.string.advanced_clear_thumbs_confirm_message),
                   onConfirm = {
                     scope.launch(Dispatchers.IO) {
                       runCatching {
@@ -639,12 +636,12 @@ object AdvancedPreferencesScreen : Screen {
                       }.onSuccess {
                         withContext(Dispatchers.Main) {
                           isClearThumbsConfirmShown = false
-                          Toast.makeText(context, "Thumbnail cache cleared", Toast.LENGTH_SHORT).show()
+                          Toast.makeText(context, context.getString(R.string.advanced_thumbs_cleared), Toast.LENGTH_SHORT).show()
                         }
                       }.onFailure { error ->
                         withContext(Dispatchers.Main) {
                           isClearThumbsConfirmShown = false
-                          Toast.makeText(context, "Failed to clear: ${error.message}", Toast.LENGTH_LONG).show()
+                          Toast.makeText(context, context.getString(R.string.advanced_clear_failed, error.message.orEmpty()), Toast.LENGTH_LONG).show()
                         }
                       }
                     }
@@ -659,7 +656,7 @@ object AdvancedPreferencesScreen : Screen {
                 title = { Text(text = stringResource(id = R.string.pref_advanced_clear_fonts_cache)) },
                 summary = { 
                   Text(
-                    text = "Remove all cached subtitle fonts",
+                    text = stringResource(R.string.advanced_clear_fonts_summary),
                     color = MaterialTheme.colorScheme.outline,
                   ) 
                 },
@@ -694,7 +691,7 @@ object AdvancedPreferencesScreen : Screen {
 
           // System Integration Section
           item {
-            PreferenceSectionHeader(title = "System Integration")
+            PreferenceSectionHeader(title = stringResource(R.string.advanced_category_system))
           }
 
           item {
@@ -707,10 +704,10 @@ object AdvancedPreferencesScreen : Screen {
                   preferences.enableMediaInfoActivity.set(it)
                   preferences.syncMediaInfoActivityStatus(context)
                 },
-                title = { Text("Enable Media Info Activity") },
+                title = { Text(stringResource(R.string.advanced_media_info_title)) },
                 summary = {
                   Text(
-                    "Show 'Media Info' as an option in system-wide 'Open with' menus",
+                    stringResource(R.string.advanced_media_info_summary),
                     color = MaterialTheme.colorScheme.outline,
                   )
                 },
@@ -720,7 +717,7 @@ object AdvancedPreferencesScreen : Screen {
           
           // Logging Section
           item {
-            PreferenceSectionHeader(title = "Logging")
+            PreferenceSectionHeader(title = stringResource(R.string.advanced_category_logging))
           }
           
           item {

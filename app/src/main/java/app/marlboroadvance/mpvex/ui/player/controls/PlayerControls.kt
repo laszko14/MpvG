@@ -114,6 +114,8 @@ import app.marlboroadvance.mpvex.ui.player.controls.components.ControlsButton
 import app.marlboroadvance.mpvex.ui.player.controls.components.LockHint
 import app.marlboroadvance.mpvex.ui.player.controls.components.MultipleSpeedPlayerUpdate
 import app.marlboroadvance.mpvex.ui.player.controls.components.SeekPlayerUpdate
+import app.marlboroadvance.mpvex.ui.player.controls.components.HudOverlay
+import app.marlboroadvance.mpvex.ui.player.controls.components.MiniProgressBar
 import app.marlboroadvance.mpvex.ui.player.controls.components.SeekbarWithTimers
 import app.marlboroadvance.mpvex.ui.player.controls.components.SlideToUnlock
 import app.marlboroadvance.mpvex.ui.player.controls.components.SpeedControlSlider
@@ -178,6 +180,7 @@ fun PlayerControls(
   val duration by MPVLib.propInt["duration"].collectAsState()
   val position by MPVLib.propInt["time-pos"].collectAsState()
   val demuxerCacheDuration by MPVLib.propFloat["demuxer-cache-duration"].collectAsState()
+  val demuxerCacheTime by MPVLib.propFloat["demuxer-cache-time"].collectAsState()
   val cacheBufferingState by MPVLib.propInt["cache-buffering-state"].collectAsState()
   val precisePosition by viewModel.precisePosition.collectAsState()
   val preciseDuration by viewModel.preciseDuration.collectAsState()
@@ -203,6 +206,7 @@ fun PlayerControls(
   val haptic = LocalHapticFeedback.current
 
   val customButtons by viewModel.customButtons.collectAsState()
+  val customButtonsGrid by viewModel.customButtonsGrid.collectAsState()
     
   val abLoopA by viewModel.abLoopA.collectAsState()
   val abLoopB by viewModel.abLoopB.collectAsState()
@@ -331,6 +335,8 @@ fun PlayerControls(
         val (bottomRightControls, bottomLeftControls) = createRefs()
         val playerPauseButton = createRef()
         val seekbar = createRef()
+        val miniBar = createRef()
+        val hudRef = createRef()
         val (playerUpdates, playerLockHint) = createRefs()
         val (customLeftButtonsRef, customRightButtonsRef) = createRefs()
         val customButtonsPortraitRef = createRef()
@@ -381,6 +387,12 @@ fun PlayerControls(
 
         val areSlidersShown = isBrightnessSliderShown || isVolumeSliderShown
         val areButtonsVisible = controlsShown && !areControlsLocked && !areSlidersShown
+        // Buttons marked "always on top" stay visible after the other controls hide
+        val shownCustomButtons = when {
+          areButtonsVisible -> customButtons
+          !areControlsLocked && !areSlidersShown -> customButtons.filter { it.alwaysOnTop }
+          else -> emptyList()
+        }
 
         val osdTopMargin by animateDpAsState(
           targetValue = if (areButtonsVisible) {
@@ -579,7 +591,7 @@ fun PlayerControls(
             is PlayerUpdates.VideoZoom -> {
               val zoomPercentage = (videoZoom * 100).toInt()
               TextPlayerUpdate(
-                text = String.format("Zoom:%3d%%", zoomPercentage), 
+                text = stringResource(R.string.player_update_zoom, zoomPercentage), 
                 modifier = Modifier, // Let content size determine width
               )
             }
@@ -595,13 +607,13 @@ fun PlayerControls(
             is PlayerUpdates.RepeatMode -> {
               val mode = (currentPlayerUpdate as PlayerUpdates.RepeatMode).mode
               val text = when (mode) {
-                app.marlboroadvance.mpvex.ui.player.RepeatMode.OFF -> "Repeat: Off"
-                app.marlboroadvance.mpvex.ui.player.RepeatMode.ONE -> "Repeat: Current file"
+                app.marlboroadvance.mpvex.ui.player.RepeatMode.OFF -> stringResource(R.string.player_update_repeat_off)
+                app.marlboroadvance.mpvex.ui.player.RepeatMode.ONE -> stringResource(R.string.player_update_repeat_file)
                 app.marlboroadvance.mpvex.ui.player.RepeatMode.ALL -> {
                   if (playlistMode && viewModel.hasPlaylistSupport()) {
-                    "Repeat: All playlist"
+                    stringResource(R.string.player_update_repeat_all)
                   } else {
-                    "Repeat: Current file"
+                    stringResource(R.string.player_update_repeat_file)
                   }
                 }
               }
@@ -612,12 +624,12 @@ fun PlayerControls(
               val enabled = (currentPlayerUpdate as PlayerUpdates.Shuffle).enabled
               val text = if (enabled) {
                 if (playlistMode && viewModel.hasPlaylistSupport()) {
-                  "Shuffle: On"
+                  stringResource(R.string.player_update_shuffle_on)
                 } else {
-                  "Shuffle: Not available"
+                  stringResource(R.string.player_update_shuffle_na)
                 }
               } else {
-                "Shuffle: Off"
+                stringResource(R.string.player_update_shuffle_off)
               }
               TextPlayerUpdate(text)
             }
@@ -625,9 +637,9 @@ fun PlayerControls(
             is PlayerUpdates.FrameInfo -> {
               val frameInfo = (currentPlayerUpdate as PlayerUpdates.FrameInfo)
               val text = if (frameInfo.totalFrames > 0) {
-                "Frame: ${frameInfo.currentFrame}/${frameInfo.totalFrames}"
+                stringResource(R.string.player_update_frame_of, frameInfo.currentFrame, frameInfo.totalFrames)
               } else {
-                "Frame: ${frameInfo.currentFrame}"
+                stringResource(R.string.player_update_frame, frameInfo.currentFrame)
               }
               TextPlayerUpdate(text)
             }
@@ -637,140 +649,35 @@ fun PlayerControls(
         }
       }
 
-        AnimatedVisibility(
-            visible = areButtonsVisible && !isPortrait,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.constrainAs(customLeftButtonsRef) {
-                start.linkTo(parent.start, spacing.large)
-                top.linkTo(parent.top)
-                bottom.linkTo(parent.bottom)
-                verticalBias = 0.65f
-                width = Dimension.preferredWrapContent
-                height = Dimension.wrapContent
-            }
-        ) {
-            val leftScrollState = rememberScrollState()
-            LaunchedEffect(leftScrollState.isScrollInProgress) {
-                if (leftScrollState.isScrollInProgress) {
-                    while (leftScrollState.isScrollInProgress) {
-                        resetControlsTimestamp = System.currentTimeMillis()
-                        delay(1000)
-                    }
-                }
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .padding(vertical = 6.dp)
-                    .horizontalScroll(leftScrollState)
-            ) {
-                customButtons.filter { it.isLeft }.forEach { button ->
-                    val buttonInteractionSource = remember { MutableInteractionSource() }
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f)),
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .combinedClickable(
-                                interactionSource = buttonInteractionSource,
-                                indication = ripple(),
-                                onClick = {
-                                    resetControlsTimestamp = System.currentTimeMillis()
-                                    viewModel.callCustomButton(button.id)
-                                },
-                                onLongClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    resetControlsTimestamp = System.currentTimeMillis()
-                                    viewModel.callCustomButtonLongPress(button.id)
-                                }
-                            )
-                    ) {
-                        Text(
-                            text = button.label,
-                            modifier = Modifier
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                                .basicMarquee(),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-            }
+        if (!isPortrait && customButtons.isNotEmpty()) {
+            CustomButtonsGridOverlay(
+                buttons = customButtons,
+                grid = customButtonsGrid,
+                controlsVisible = areButtonsVisible,
+                allowAlwaysOnTop = !areControlsLocked && !areSlidersShown,
+                activityStamp = resetControlsTimestamp,
+                onClick = { id ->
+                    resetControlsTimestamp = System.currentTimeMillis()
+                    viewModel.callCustomButton(id)
+                },
+                onLongClick = { id ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    resetControlsTimestamp = System.currentTimeMillis()
+                    viewModel.callCustomButtonLongPress(id)
+                },
+                modifier = Modifier.constrainAs(customLeftButtonsRef) {
+                    top.linkTo(parent.top)
+                    bottom.linkTo(parent.bottom)
+                    start.linkTo(parent.start)
+                    end.linkTo(parent.end)
+                    width = Dimension.fillToConstraints
+                    height = Dimension.fillToConstraints
+                },
+            )
         }
 
         AnimatedVisibility(
-            visible = areButtonsVisible && !isPortrait,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.constrainAs(customRightButtonsRef) {
-                end.linkTo(parent.end, spacing.large)
-                top.linkTo(parent.top)
-                bottom.linkTo(parent.bottom)
-                verticalBias = 0.65f
-                width = Dimension.preferredWrapContent
-                height = Dimension.wrapContent
-            }
-        ) {
-            val rightScrollState = rememberScrollState()
-            LaunchedEffect(rightScrollState.isScrollInProgress) {
-                if (rightScrollState.isScrollInProgress) {
-                    while (rightScrollState.isScrollInProgress) {
-                        resetControlsTimestamp = System.currentTimeMillis()
-                        delay(1000)
-                    }
-                }
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .padding(vertical = 6.dp)
-                    .horizontalScroll(rightScrollState, reverseScrolling = true)
-            ) {
-                customButtons.filter { !it.isLeft }.forEach { button ->
-                    val buttonInteractionSource = remember { MutableInteractionSource() }
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f)),
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .combinedClickable(
-                                interactionSource = buttonInteractionSource,
-                                indication = ripple(),
-                                onClick = {
-                                    resetControlsTimestamp = System.currentTimeMillis()
-                                    viewModel.callCustomButton(button.id)
-                                },
-                                onLongClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    resetControlsTimestamp = System.currentTimeMillis()
-                                    viewModel.callCustomButtonLongPress(button.id)
-                                }
-                            )
-                    ) {
-                        Text(
-                            text = button.label,
-                            modifier = Modifier
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                                .basicMarquee(),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-            }
-        }
-        
-        AnimatedVisibility(
-            visible = areButtonsVisible && isPortrait,
+            visible = shownCustomButtons.isNotEmpty() && isPortrait,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.constrainAs(customButtonsPortraitRef) {
@@ -781,57 +688,19 @@ fun PlayerControls(
                 height = Dimension.wrapContent
             }
         ) {
-            val portraitScrollState = rememberScrollState()
-            LaunchedEffect(portraitScrollState.isScrollInProgress) {
-                if (portraitScrollState.isScrollInProgress) {
-                    while (portraitScrollState.isScrollInProgress) {
-                        resetControlsTimestamp = System.currentTimeMillis()
-                        delay(1000)
-                    }
-                }
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .padding(vertical = 6.dp)
-                    .horizontalScroll(portraitScrollState)
-            ) {
-                customButtons.forEach { button ->
-                    val buttonInteractionSource = remember { MutableInteractionSource() }
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f)),
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .combinedClickable(
-                                interactionSource = buttonInteractionSource,
-                                indication = ripple(),
-                                onClick = {
-                                    resetControlsTimestamp = System.currentTimeMillis()
-                                    viewModel.callCustomButton(button.id)
-                                },
-                                onLongClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    resetControlsTimestamp = System.currentTimeMillis()
-                                    viewModel.callCustomButtonLongPress(button.id)
-                                }
-                            )
-                    ) {
-                        Text(
-                            text = button.label,
-                            modifier = Modifier
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                                .basicMarquee(),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-            }
+            CustomButtonsPortraitRow(
+                buttons = shownCustomButtons,
+                grid = customButtonsGrid,
+                onClick = { id ->
+                    resetControlsTimestamp = System.currentTimeMillis()
+                    viewModel.callCustomButton(id)
+                },
+                onLongClick = { id ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    resetControlsTimestamp = System.currentTimeMillis()
+                    viewModel.callCustomButtonLongPress(id)
+                },
+            )
         }
 
         AnimatedVisibility(
@@ -962,7 +831,7 @@ fun PlayerControls(
                   ) {
                     Icon(
                       imageVector = Icons.Default.SkipPrevious,
-                      contentDescription = "Previous",
+                      contentDescription = stringResource(R.string.pref_gesture_media_previous),
                       tint =
                         if (viewModel.hasPrevious()) {
                           contentColor
@@ -1035,7 +904,7 @@ fun PlayerControls(
                   ) {
                     Icon(
                       imageVector = Icons.Default.SkipNext,
-                      contentDescription = "Next",
+                      contentDescription = stringResource(R.string.pref_gesture_media_next),
                       tint =
                         if (viewModel.hasNext()) {
                           contentColor
@@ -1085,6 +954,42 @@ fun PlayerControls(
             }
           }
         }
+
+        // Corner HUD (clock, battery, speed, download, time left): always on top, not touchable
+        HudOverlay(
+          position = position?.toFloat() ?: 0f,
+          duration = duration?.toFloat() ?: 0f,
+          speed = playbackSpeed ?: 1f,
+          controlsVisible = controlsShown || seekBarShown,
+          isPortrait = isPortrait,
+          modifier = Modifier.constrainAs(hudRef) {
+            top.linkTo(parent.top)
+            bottom.linkTo(parent.bottom)
+            start.linkTo(parent.start)
+            end.linkTo(parent.end)
+            width = Dimension.fillToConstraints
+            height = Dimension.fillToConstraints
+          },
+        )
+
+        // Thin progress bar with the buffered part, visible only while the main controls are hidden
+        MiniProgressBar(
+          controlsVisible = controlsShown || seekBarShown,
+          paused = paused ?: false,
+          position = precisePosition,
+          duration = if (preciseDuration > 0) preciseDuration else duration?.toFloat() ?: 0f,
+          bufferedUntil = run {
+            val cacheTime = demuxerCacheTime ?: 0f
+            if (cacheTime > 0f) cacheTime else precisePosition + (demuxerCacheDuration ?: 0f)
+          },
+          showSystemNavigationBar = showSystemNavigationBar,
+          modifier = Modifier.constrainAs(miniBar) {
+            bottom.linkTo(parent.bottom)
+            start.linkTo(parent.start)
+            end.linkTo(parent.end)
+            width = Dimension.fillToConstraints
+          },
+        )
 
         AnimatedVisibility(
           visible = (controlsShown || seekBarShown) && !areControlsLocked,
@@ -1480,7 +1385,7 @@ fun PlayerControls(
         ) {
           if (currentPlayerUpdate is PlayerUpdates.SpeedLockHint) {
             val update = currentPlayerUpdate as PlayerUpdates.SpeedLockHint
-            LockHint(text = if (update.isLocked) "Speed Locked" else "Swipe up to lock")
+            LockHint(text = if (update.isLocked) stringResource(R.string.player_speed_locked) else stringResource(R.string.player_swipe_lock))
           }
         }
 
@@ -1542,7 +1447,7 @@ fun PlayerControls(
                 Box(contentAlignment = Alignment.Center) {
                   Icon(
                     imageVector = Icons.Default.Close,
-                    contentDescription = "Clear Loop",
+                    contentDescription = stringResource(R.string.player_clear_loop),
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(16.dp),
                   )

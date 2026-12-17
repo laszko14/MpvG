@@ -100,6 +100,7 @@ object GesturePreferencesScreen : Screen {
           val doubleTapSeekDuration by preferences.doubleTapToSeekDuration.collectAsState()
           val predefinedValues = listOf(3, 5, 10, 15, 20, 25, 30)
           val isCustomValue = !predefinedValues.contains(doubleTapSeekDuration)
+          val customValueLabel = stringResource(R.string.pref_gesture_double_tap_custom)
 
           ListPreference(
             value = if (isCustomValue) -1 else doubleTapSeekDuration,
@@ -114,7 +115,7 @@ object GesturePreferencesScreen : Screen {
             values = predefinedValues + listOf(-1),
             valueToText = { value ->
               if (value == -1) {
-                AnnotatedString("Custom")
+                AnnotatedString(customValueLabel)
               } else {
                 AnnotatedString("${value}s")
               }
@@ -123,7 +124,7 @@ object GesturePreferencesScreen : Screen {
             summary = {
               Text(
                 text = if (isCustomValue) {
-                  "Custom (${doubleTapSeekDuration}s)"
+                  stringResource(R.string.generic_custom_with_value, "${doubleTapSeekDuration}s")
                 } else {
                   "${doubleTapSeekDuration}s"
                 },
@@ -141,13 +142,13 @@ object GesturePreferencesScreen : Screen {
               text = {
                 Column {
                   Text(
-                    text = "Enter custom seek duration in seconds (1-120)",
+                    text = stringResource(R.string.gesture_custom_seek_hint),
                     modifier = Modifier.padding(bottom = 8.dp),
                   )
                   OutlinedTextField(
                     value = customSeekValue,
                     onValueChange = { customSeekValue = it },
-                    label = { Text("Seconds") },
+                    label = { Text(stringResource(R.string.seconds)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
@@ -183,10 +184,10 @@ object GesturePreferencesScreen : Screen {
             onValueChange = { preferences.doubleTapSeekAreaWidth.set(it) },
             values = seekAreaValues,
             valueToText = { AnnotatedString("${it}%") },
-            title = { Text(text = "Double Tap Seek Area Width") },
+            title = { Text(text = stringResource(R.string.pref_double_tap_seek_area_width_title)) },
             summary = {
               Text(
-                text = "Current: ${doubleTapSeekAreaWidth}%",
+                text = stringResource(R.string.generic_current_percent, doubleTapSeekAreaWidth.toString()),
                 color = MaterialTheme.colorScheme.outline,
               )
             },

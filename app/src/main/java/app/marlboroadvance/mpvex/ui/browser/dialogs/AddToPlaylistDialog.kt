@@ -51,6 +51,8 @@ import org.koin.compose.koinInject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.ui.res.stringResource
+import app.marlboroadvance.mpvex.R
 
 @Composable
 fun AddToPlaylistDialog(
@@ -82,9 +84,9 @@ fun AddToPlaylistDialog(
           }
           repository.addItemsToPlaylist(playlistId.toInt(), items)
           val message = if (videos.size == 1) {
-            "Video added to \"$name\""
+            context.resources.getQuantityString(R.plurals.playlist_videos_added, 1, 1, name)
           } else {
-            "${videos.size} videos added to \"$name\""
+            context.resources.getQuantityString(R.plurals.playlist_videos_added, videos.size, videos.size, name)
           }
           Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
           showCreateDialog = false
@@ -100,7 +102,7 @@ fun AddToPlaylistDialog(
     onDismissRequest = onDismiss,
     title = {
       Text(
-        text = "Add to Playlist",
+        text = stringResource(R.string.add_to_playlist),
         style = MaterialTheme.typography.headlineMedium,
         fontWeight = FontWeight.Bold,
       )
@@ -112,11 +114,7 @@ fun AddToPlaylistDialog(
       ) {
         // Show video count
         Text(
-          text = if (videos.size == 1) {
-            "Adding 1 video to playlist"
-          } else {
-            "Adding ${videos.size} videos to playlist"
-          },
+          text = androidx.compose.ui.platform.LocalContext.current.resources.getQuantityString(R.plurals.playlist_adding_videos, videos.size, videos.size),
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -134,7 +132,7 @@ fun AddToPlaylistDialog(
           )
           Spacer(modifier = Modifier.width(8.dp))
           Text(
-            text = "Create New Playlist",
+            text = stringResource(R.string.playlist_create_new),
             fontWeight = FontWeight.Medium,
           )
         }
@@ -142,7 +140,7 @@ fun AddToPlaylistDialog(
         // Existing playlists
         if (playlists.isNotEmpty()) {
           Text(
-            text = "Existing Playlists",
+            text = stringResource(R.string.playlist_existing),
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
@@ -164,9 +162,9 @@ fun AddToPlaylistDialog(
                     }
                     repository.addItemsToPlaylist(playlist.id, items)
                     val message = if (videos.size == 1) {
-                      "Video added to \"${playlist.name}\""
+                      context.resources.getQuantityString(R.plurals.playlist_videos_added, 1, 1, playlist.name)
                     } else {
-                      "${videos.size} videos added to \"${playlist.name}\""
+                      context.resources.getQuantityString(R.plurals.playlist_videos_added, videos.size, videos.size, playlist.name)
                     }
                     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                   }
@@ -191,7 +189,7 @@ fun AddToPlaylistDialog(
         ),
         shape = MaterialTheme.shapes.extraLarge,
       ) {
-        Text("Done", fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.done), fontWeight = FontWeight.Bold)
       }
     },
     dismissButton = {
@@ -199,7 +197,7 @@ fun AddToPlaylistDialog(
         onClick = onDismiss,
         shape = MaterialTheme.shapes.extraLarge,
       ) {
-        Text("Cancel", fontWeight = FontWeight.Medium)
+        Text(stringResource(R.string.generic_cancel), fontWeight = FontWeight.Medium)
       }
     },
     containerColor = MaterialTheme.colorScheme.surface,
@@ -251,7 +249,7 @@ private fun PlaylistItemCard(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-          text = "$itemCount videos • ${formatDate(playlist.updatedAt)}",
+          text = "${androidx.compose.ui.platform.LocalContext.current.resources.getQuantityString(R.plurals.videos_count, itemCount, itemCount)} • ${formatDate(playlist.updatedAt)}",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -283,13 +281,13 @@ private fun EmptyPlaylistsMessage() {
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
       )
       Text(
-        text = "No playlists yet",
+        text = stringResource(R.string.playlist_none_yet),
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
       Text(
-        text = "Create your first playlist above",
+        text = stringResource(R.string.playlist_create_first_hint),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -308,7 +306,7 @@ private fun CreatePlaylistDialog(
     onDismissRequest = onDismiss,
     title = {
       Text(
-        text = "Create New Playlist",
+        text = stringResource(R.string.playlist_create_new),
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
       )
@@ -317,7 +315,7 @@ private fun CreatePlaylistDialog(
       OutlinedTextField(
         value = playlistName,
         onValueChange = { playlistName = it },
-        label = { Text("Playlist Name") },
+        label = { Text(stringResource(R.string.playlist_name)) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
@@ -333,7 +331,7 @@ private fun CreatePlaylistDialog(
         enabled = playlistName.isNotBlank(),
         shape = MaterialTheme.shapes.extraLarge,
       ) {
-        Text("Create", fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.create), fontWeight = FontWeight.Bold)
       }
     },
     dismissButton = {
@@ -341,7 +339,7 @@ private fun CreatePlaylistDialog(
         onClick = onDismiss,
         shape = MaterialTheme.shapes.extraLarge,
       ) {
-        Text("Cancel", fontWeight = FontWeight.Medium)
+        Text(stringResource(R.string.generic_cancel), fontWeight = FontWeight.Medium)
       }
     },
     containerColor = MaterialTheme.colorScheme.surface,

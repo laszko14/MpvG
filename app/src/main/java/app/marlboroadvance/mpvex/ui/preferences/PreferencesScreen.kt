@@ -1,5 +1,6 @@
 package app.marlboroadvance.mpvex.ui.preferences
 
+import app.marlboroadvance.mpvex.config.FeatureFlags
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,10 +20,12 @@ import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -114,7 +117,7 @@ object PreferencesScreen : Screen {
           
           // UI & Appearance Section
           item {
-            PreferenceSectionHeader(title = "UI & Appearance")
+            PreferenceSectionHeader(title = stringResource(R.string.pref_category_ui_appearance))
           }
           
           item {
@@ -157,12 +160,32 @@ object PreferencesScreen : Screen {
                 },
                 onClick = { backstack.add(PlayerControlsPreferencesScreen) },
               )
+
+              PreferenceDivider()
+
+              Preference(
+                title = { Text(text = stringResource(id = R.string.pref_hud_title)) },
+                summary = {
+                  Text(
+                    text = stringResource(id = R.string.pref_hud_summary),
+                    color = MaterialTheme.colorScheme.outline
+                  )
+                },
+                icon = {
+                  Icon(
+                    Icons.Outlined.Visibility,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                  )
+                },
+                onClick = { backstack.add(HudPreferencesScreen) },
+              )
             }
           }
           
           // Playback & Controls Section
           item {
-            PreferenceSectionHeader(title = "Playback & Controls")
+            PreferenceSectionHeader(title = stringResource(R.string.pref_category_playback_controls))
           }
           
           item {
@@ -186,6 +209,26 @@ object PreferencesScreen : Screen {
                 onClick = { backstack.add(PlayerPreferencesScreen) },
               )
               
+              PreferenceDivider()
+
+              Preference(
+                title = { Text(text = stringResource(id = R.string.pref_network)) },
+                summary = {
+                  Text(
+                    text = stringResource(id = R.string.pref_network_summary),
+                    color = MaterialTheme.colorScheme.outline
+                  )
+                },
+                icon = {
+                  Icon(
+                    Icons.Outlined.Wifi,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                  )
+                },
+                onClick = { backstack.add(NetworkPreferencesScreen) },
+              )
+
               PreferenceDivider()
               
               Preference(
@@ -211,7 +254,7 @@ object PreferencesScreen : Screen {
           
           // File Management Section
           item {
-            PreferenceSectionHeader(title = "File Management")
+            PreferenceSectionHeader(title = stringResource(R.string.pref_category_file_management))
           }
           
           item {
@@ -239,7 +282,7 @@ object PreferencesScreen : Screen {
           
           // Media Settings Section
           item {
-            PreferenceSectionHeader(title = "Media Settings")
+            PreferenceSectionHeader(title = stringResource(R.string.pref_category_media_settings))
           }
           
           item {
@@ -307,7 +350,8 @@ object PreferencesScreen : Screen {
             }
           }
 
-          // RexShorts Section
+          if (FeatureFlags.SHORTS) {
+          // RexShorts Section (disabled by FeatureFlags.SHORTS)
           item {
             PreferenceSectionHeader(title = "RexShorts")
           }
@@ -333,10 +377,11 @@ object PreferencesScreen : Screen {
               )
             }
           }
-          
+          }
+
           // Advanced & About Section
           item {
-            PreferenceSectionHeader(title = "Advanced & About")
+            PreferenceSectionHeader(title = stringResource(R.string.pref_category_advanced_about))
           }
           
           item {

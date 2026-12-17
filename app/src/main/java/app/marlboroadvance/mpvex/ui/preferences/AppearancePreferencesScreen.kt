@@ -1,5 +1,6 @@
 package app.marlboroadvance.mpvex.ui.preferences
 
+import app.marlboroadvance.mpvex.config.FeatureFlags
 import android.os.Build
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -95,13 +96,13 @@ object AppearancePreferencesScreen : Screen {
                     .onSuccess {
                         withContext(Dispatchers.Main) {
                             onSuccess()
-                            Toast.makeText(context, "Local thumbnail cache cleared", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.appearance_local_thumbs_cleared), Toast.LENGTH_SHORT).show()
                         }
                     }
                     .onFailure {
                         withContext(Dispatchers.Main) {
                             onFailure()
-                            Toast.makeText(context, "Failed to clear cache", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.appearance_clear_cache_failed), Toast.LENGTH_SHORT).show()
                         }
                     }
             }
@@ -288,6 +289,7 @@ object AppearancePreferencesScreen : Screen {
                             val enableTabPlaylists by browserPreferences.enableTabPlaylists.collectAsState()
                             val enableTabNetwork by browserPreferences.enableTabNetwork.collectAsState()
 
+                            if (FeatureFlags.SHORTS) {
                             SwitchPreference(
                                 value = enableShorts,
                                 onValueChange = { browserPreferences.enableShorts.set(it) },
@@ -305,6 +307,7 @@ object AppearancePreferencesScreen : Screen {
                             )
 
                             PreferenceDivider()
+                            }
 
                             SwitchPreference(
                                 value = enableTabRecents,
@@ -340,6 +343,7 @@ object AppearancePreferencesScreen : Screen {
                                 }
                             )
 
+                            if (FeatureFlags.NETWORK_SHARES) {
                             PreferenceDivider()
 
                             SwitchPreference(
@@ -357,6 +361,7 @@ object AppearancePreferencesScreen : Screen {
                                     )
                                 }
                             )
+                            }
                         }
                     }
 
@@ -552,11 +557,11 @@ object AppearancePreferencesScreen : Screen {
                             if (showNetworkWarning) {
                                 AlertDialog(
                                     onDismissRequest = { showNetworkWarning = false },
-                                    title = { Text("Enable Network Thumbnails?") },
+                                    title = { Text(stringResource(R.string.appearance_network_thumbs_dialog_title)) },
                                     text = {
                                         Column{
                                             Text(
-                                                text = "Generating thumbnails for network streams (M3U/HTTP) may significantly increase background data usage and loading times. Proceed?",
+                                                text = stringResource(R.string.appearance_network_thumbs_dialog_message),
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -622,7 +627,7 @@ object AppearancePreferencesScreen : Screen {
                             pendingStrategyChange?.let { newStrategy ->
                                 AlertDialog(
                                     onDismissRequest = { pendingStrategyChange = null },
-                                    title = { Text("Change Thumbnail Strategy?") },
+                                    title = { Text(stringResource(R.string.appearance_strategy_dialog_title)) },
                                     text = {
                                         Column {
                                             val summaryText = if (newStrategy == ThumbnailStrategy.FirstFrame) {
@@ -637,7 +642,7 @@ object AppearancePreferencesScreen : Screen {
                                             )
                                             HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
                                             Text(
-                                                text = "Changing the extraction strategy will clear your currently saved thumbnail cache. New thumbnails will be generated automatically as you browse.",
+                                                text = stringResource(R.string.appearance_strategy_dialog_message),
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -740,17 +745,17 @@ object AppearancePreferencesScreen : Screen {
                                         pendingPositionChange = null 
                                         draftPosition = thumbnailPositionPercent.toFloat()
                                     },
-                                    title = { Text("Update Thumbnail Position?") },
+                                    title = { Text(stringResource(R.string.appearance_position_dialog_title)) },
                                     text = {
                                         Column {
                                             Text(
-                                                text = "Reset thumbnail at $newPosition% of the video duration.",
+                                                text = stringResource(R.string.appearance_position_dialog_reset, newPosition.toString()),
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                             HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
                                             Text(
-                                                text = "Changing the extraction position will clear your currently saved thumbnail cache. New thumbnails will be generated automatically as you browse.",
+                                                text = stringResource(R.string.appearance_position_dialog_message),
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )

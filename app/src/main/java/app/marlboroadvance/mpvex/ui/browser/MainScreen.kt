@@ -1,5 +1,7 @@
 package app.marlboroadvance.mpvex.ui.browser
 
+import app.marlboroadvance.mpvex.config.FeatureFlags
+
 import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -58,6 +60,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
+import androidx.compose.ui.res.stringResource
+import app.marlboroadvance.mpvex.R
 
 @Serializable
 object MainScreen : Screen {
@@ -157,14 +161,18 @@ object MainScreen : Screen {
     val enableTabPlaylists by browserPreferences.enableTabPlaylists.collectAsState()
     val enableTabNetwork by browserPreferences.enableTabNetwork.collectAsState()
 
+    val tabTitleHome = stringResource(R.string.home)
+    val tabTitleRecents = stringResource(R.string.recents)
+    val tabTitlePlaylists = stringResource(R.string.playlists)
+    val tabTitleNetwork = stringResource(R.string.network)
     val visibleTabs = remember(isShortsEnabled, enableTabRecents, enableTabPlaylists, enableTabNetwork) {
       buildList {
         add(
-          VisibleTab("home", "Home", Icons.Filled.Home) {
+          VisibleTab("home", tabTitleHome, Icons.Filled.Home) {
             FolderListScreen.Content()
           }
         )
-        if (isShortsEnabled) {
+        if (FeatureFlags.SHORTS && isShortsEnabled) {
           add(
             VisibleTab("shorts", "Shorts", Icons.Filled.VideoLibrary) {
               ShortsScreen().Content()
@@ -173,21 +181,21 @@ object MainScreen : Screen {
         }
         if (enableTabRecents) {
           add(
-            VisibleTab("recents", "Recents", Icons.Filled.History) {
+            VisibleTab("recents", tabTitleRecents, Icons.Filled.History) {
               RecentlyPlayedScreen.Content()
             }
           )
         }
         if (enableTabPlaylists) {
           add(
-            VisibleTab("playlists", "Playlists", Icons.AutoMirrored.Filled.PlaylistPlay) {
+            VisibleTab("playlists", tabTitlePlaylists, Icons.AutoMirrored.Filled.PlaylistPlay) {
               PlaylistScreen.Content()
             }
           )
         }
-        if (enableTabNetwork) {
+        if (FeatureFlags.NETWORK_SHARES && enableTabNetwork) {
           add(
-            VisibleTab("network", "Network", Icons.Filled.Language) {
+            VisibleTab("network", tabTitleNetwork, Icons.Filled.Language) {
               NetworkStreamingScreen.Content()
             }
           )

@@ -141,7 +141,7 @@ object SettingsSearchScreen : Screen {
                             IconButton(onClick = { searchQuery = "" }) {
                                 Icon(
                                     imageVector = Icons.Outlined.Clear,
-                                    contentDescription = "Clear",
+                                    contentDescription = stringResource(R.string.generic_clear),
                                     tint = MaterialTheme.colorScheme.outline,
                                 )
                             }
@@ -212,7 +212,7 @@ object SettingsSearchScreen : Screen {
                     ) {
                         itemsIndexed(
                             items = searchResults,
-                            key = { index, pref -> "${pref.titleRes}_${pref.category}_${pref.screen}_$index".hashCode() }
+                            key = { index, pref -> "${pref.titleRes}_${pref.categoryRes}_${pref.screen}_$index".hashCode() }
                         ) { _, preference ->
                             SearchResultItem(
                                 preference = preference,
@@ -288,7 +288,7 @@ private fun SearchResultItem(
                 }
 
                 Text(
-                    text = preference.category,
+                    text = stringResource(preference.categoryRes),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
                 )

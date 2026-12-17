@@ -217,7 +217,10 @@ fun PlayerSheets(
           if (it == null) return@rememberLauncherForActivityResult
           onAddAudio(it)
         }
+      val videoTracks by viewModel.videoTracks.collectAsState()
       AudioTracksSheet(
+        videoTracks = videoTracks.toImmutableList(),
+        onSelectVideo = { `is`.xyz.mpv.MPVLib.setPropertyInt("vid", it.id) },
         tracks = audioTracks,
         onSelect = onSelectAudio,
         onAddAudioTrack = { audioPicker.launch(arrayOf("*/*")) },

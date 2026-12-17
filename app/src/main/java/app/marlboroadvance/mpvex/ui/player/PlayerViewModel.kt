@@ -241,6 +241,12 @@ class PlayerViewModel(
       .map { it.filter { t -> t.isAudio } }
       .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
+  /** Video tracks (e.g. HLS quality variants); empty or single entry for ordinary files. */
+  val videoTracks: StateFlow<List<TrackNode>> =
+    observeTracks(json)
+      .map { it.filter { t -> t.type == "video" && t.image != true && t.albumArt != true } }
+      .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
   val chapters: StateFlow<List<dev.vivvvek.seeker.Segment>> =
     observeChapters(json)
       .stateIn(viewModelScope, SharingStarted.Lazily, persistentListOf())
@@ -356,6 +362,7 @@ class PlayerViewModel(
   private val ambientModeManager = AmbientModeManager(
     playerPreferences = playerPreferences,
     cacheDir = host.context.cacheDir,
+    context = appContext,
     scope = viewModelScope,
     onShowText = { text -> playerUpdate.value = PlayerUpdates.ShowText(text) }
   )
@@ -459,6 +466,7 @@ class PlayerViewModel(
   // ==================== Custom Buttons ====================
 
     val customButtons = _customButtonManager.customButtons
+    val customButtonsGrid = _customButtonManager.grid
 
     fun callCustomButton(id: String) = _customButtonManager.callButton(id)
 
@@ -521,16 +529,16 @@ class PlayerViewModel(
         val path =
           uri.resolveUri(host.context)
             ?: return@launch withContext(Dispatchers.Main) {
-              showToast("Failed to load audio file: Invalid URI")
+              showToast(appContext.getString(R.string.failed_load_audio_invalid_uri))
             }
 
         MPVLib.command("audio-add", path, "cached")
         withContext(Dispatchers.Main) {
-          showToast("Audio track added")
+          showToast(appContext.getString(R.string.audio_track_added))
         }
       }.onFailure { e ->
         withContext(Dispatchers.Main) {
-          showToast("Failed to load audio: ${e.message}")
+          showToast(appContext.getString(R.string.failed_load_audio, e.message.orEmpty()))
         }
         android.util.Log.e("PlayerViewModel", "Error adding audio", e)
       }
@@ -1319,7 +1327,7 @@ class PlayerViewModel(
         // Check if file was created
         if (!tempFile.exists() || tempFile.length() == 0L) {
           withContext(Dispatchers.Main) {
-            Toast.makeText(context, "Failed to create screenshot", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.toast_screenshot_failed), Toast.LENGTH_SHORT).show()
           }
           return@launch
         }
@@ -1412,7 +1420,7 @@ class PlayerViewModel(
         }
       } catch (e: Exception) {
         withContext(Dispatchers.Main) {
-          Toast.makeText(context, "Failed to save snapshot: ${e.message}", Toast.LENGTH_LONG).show()
+          Toast.makeText(context, context.getString(R.string.toast_snapshot_failed, e.message.orEmpty()), Toast.LENGTH_LONG).show()
         }
       } finally {
         _isSnapshotLoading.value = false
@@ -1872,7 +1880,7 @@ class PlayerViewModel(
     } else {
       MPVLib.command("vf", "remove", "@mpvex_hflip")
     }
-    playerUpdate.value = PlayerUpdates.ShowText(if (newMirrorState) "H-Flip On" else "H-Flip Off")
+    playerUpdate.value = PlayerUpdates.ShowText(if (newMirrorState) appContext.getString(R.string.flip_h_on) else appContext.getString(R.string.flip_h_off))
   }
 
   fun toggleVerticalFlip() {
@@ -1886,7 +1894,7 @@ class PlayerViewModel(
       MPVLib.command("vf", "remove", "@mpvex_vflip")
     }
 
-    playerUpdate.value = PlayerUpdates.ShowText(if (newState) "V-Flip On" else "V-Flip Off")
+    playerUpdate.value = PlayerUpdates.ShowText(if (newState) appContext.getString(R.string.flip_v_on) else appContext.getString(R.string.flip_v_off))
   }
 
   // ==================== Ambient Mode Integration ====================
@@ -1900,6 +1908,30 @@ class PlayerViewModel(
   fun restartAmbientIfActive() = ambientModeManager.restartAmbientIfActive()
 
   fun updateAmbientStretch() = ambientModeManager.updateAmbientStretch()
+
+  // ==================== Dialogue clarity ====================
+
+  /** Cycles the dialogue clarity level: 1 -> 2 -> 3 -> off (4th click), remembered across launches. */
+  fun cycleDialogueLevel() {
+    val next = DialogueEnhancer.nextLevel(audioPreferences.dialogueLevel.get())
+    val result = DialogueEnhancer.apply(appContext, next)
+    if (result == DialogueEnhancer.Result.FAILED) {
+      playerUpdate.value = PlayerUpdates.ShowText(appContext.getString(R.string.dialogue_error))
+      return
+    }
+    audioPreferences.dialogueLevel.set(next)
+    var text =
+      when (next) {
+        1 -> appContext.getString(R.string.dialogue_level_1)
+        2 -> appContext.getString(R.string.dialogue_level_2)
+        3 -> appContext.getString(R.string.dialogue_level_3)
+        else -> appContext.getString(R.string.dialogue_off)
+      }
+    if (result == DialogueEnhancer.Result.FALLBACK) {
+      text += " " + appContext.getString(R.string.dialogue_fallback_note)
+    }
+    playerUpdate.value = PlayerUpdates.ShowText(text)
+  }
 
   // ==================== Utility ====================
 

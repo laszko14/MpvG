@@ -24,6 +24,7 @@ import app.marlboroadvance.mpvex.preferences.PlayerPreferences
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.presentation.Screen
 import app.marlboroadvance.mpvex.ui.player.PlayerOrientation
+import app.marlboroadvance.mpvex.ui.player.engine.PlaybackEngine
 import app.marlboroadvance.mpvex.ui.player.controls.components.sheets.toFixed
 import app.marlboroadvance.mpvex.ui.utils.LocalBackStack
 import kotlinx.serialization.Serializable
@@ -74,11 +75,28 @@ object PlayerPreferencesScreen : Screen {
         ) {
           // General Section
           item {
-            PreferenceSectionHeader(title = "General")
+            PreferenceSectionHeader(title = stringResource(R.string.general))
           }
           
           item {
             PreferenceCard {
+              val engine by preferences.playbackEngine.collectAsState()
+              ListPreference(
+                value = engine,
+                onValueChange = preferences.playbackEngine::set,
+                values = PlaybackEngine.entries,
+                valueToText = { AnnotatedString(context.getString(it.titleRes)) },
+                title = { Text(text = stringResource(id = R.string.pref_playback_engine)) },
+                summary = {
+                  Text(
+                    text = stringResource(id = engine.summaryRes),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
+
+              PreferenceDivider()
+
               val orientation by preferences.orientation.collectAsState()
               ListPreference(
                 value = orientation,
@@ -118,13 +136,13 @@ object PlayerPreferencesScreen : Screen {
               SwitchPreference(
                 value = autoplayNextVideo,
                 onValueChange = preferences.autoplayNextVideo::set,
-                title = { Text(text = "Autoplay next video") },
+                title = { Text(text = stringResource(R.string.pref_autoplay_next_video_title)) },
                 summary = {
                   Text(
                     text = if (autoplayNextVideo)
-                      "Automatically play next video when current ends"
+                      stringResource(R.string.pref_autoplay_next_video_summary)
                     else
-                      "Stay on current video when it ends",
+                      stringResource(R.string.pp_autoplay_next_off),
                     color = MaterialTheme.colorScheme.outline,
                   )
                 },
@@ -140,9 +158,9 @@ object PlayerPreferencesScreen : Screen {
                 summary = {
                   Text(
                     text = if (playlistMode)
-                      "Show next/previous buttons for all videos in folder"
+                      stringResource(R.string.pref_autoplay_summary)
                     else
-                      "Play videos individually (select multiple for playlist)",
+                      stringResource(R.string.pp_playlist_mode_off),
                     color = MaterialTheme.colorScheme.outline,
                   )
                 },
@@ -163,10 +181,10 @@ object PlayerPreferencesScreen : Screen {
               SwitchPreference(
                 value = autoPiPOnNavigation,
                 onValueChange = preferences.autoPiPOnNavigation::set,
-                title = { Text("Auto Picture-in-Picture") },
+                title = { Text(stringResource(R.string.pref_auto_pip_title)) },
                 summary = {
                   Text(
-                    text = "Automatically enter PIP mode when pressing home or back",
+                    text = stringResource(R.string.pref_auto_pip_summary),
                     color = MaterialTheme.colorScheme.outline,
                   )
                 },
@@ -182,9 +200,9 @@ object PlayerPreferencesScreen : Screen {
                 summary = {
                   Text(
                     text = if (keepScreenOnWhenPaused)
-                      "Screen stays awake while video is paused"
+                      stringResource(R.string.pp_keep_screen_on_on)
                     else
-                      "Screen can turn off while video is paused",
+                      stringResource(R.string.pp_keep_screen_on_off),
                     color = MaterialTheme.colorScheme.outline,
                   )
                 },
@@ -334,24 +352,78 @@ object PlayerPreferencesScreen : Screen {
 
               PreferenceDivider()
               
-              val horizontalSwipeSensitivity by preferences.horizontalSwipeSensitivity.collectAsState()
+              val swipeSeekSlowSecPerCm by preferences.swipeSeekSlowSecPerCm.collectAsState()
               SliderPreference(
-                value = horizontalSwipeSensitivity,
-                onValueChange = { preferences.horizontalSwipeSensitivity.set(it.toFixed(3)) },
-                title = { Text(stringResource(R.string.pref_player_gestures_horizontal_swipe_sensitivity)) },
-                valueRange = 0.020f..0.1f,
+                value = swipeSeekSlowSecPerCm,
+                onValueChange = { preferences.swipeSeekSlowSecPerCm.set(it.toFixed(1)) },
+                title = { Text(stringResource(R.string.pref_swipe_seek_slow)) },
+                valueRange = 0.2f..5f,
                 summary = {
-                  val sensitivityPercent = (horizontalSwipeSensitivity * 1000).toInt()
                   Text(
-                    "Current: ${sensitivityPercent}/100 (${if (sensitivityPercent < 30) "Low" else if (sensitivityPercent < 55) "Medium" else "High"})",
+                    stringResource(R.string.pref_swipe_seek_slow_value, swipeSeekSlowSecPerCm),
                     color = MaterialTheme.colorScheme.outline,
                   )
                 },
-                onSliderValueChange = { preferences.horizontalSwipeSensitivity.set(it.toFixed(3)) },
-                sliderValue = horizontalSwipeSensitivity,
+                onSliderValueChange = { preferences.swipeSeekSlowSecPerCm.set(it.toFixed(1)) },
+                sliderValue = swipeSeekSlowSecPerCm,
               )
-              
+
               PreferenceDivider()
+
+              val swipeSeekFullScreenMinutes by preferences.swipeSeekFullScreenMinutes.collectAsState()
+              SliderPreference(
+                value = swipeSeekFullScreenMinutes,
+                onValueChange = { preferences.swipeSeekFullScreenMinutes.set(it.toFixed(1)) },
+                title = { Text(stringResource(R.string.pref_swipe_seek_fast)) },
+                valueRange = 1f..30f,
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_swipe_seek_fast_value, swipeSeekFullScreenMinutes),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+                onSliderValueChange = { preferences.swipeSeekFullScreenMinutes.set(it.toFixed(1)) },
+                sliderValue = swipeSeekFullScreenMinutes,
+              )
+
+              PreferenceDivider()
+
+              val swipeSeekThresholdCmPerSec by preferences.swipeSeekThresholdCmPerSec.collectAsState()
+              SliderPreference(
+                value = swipeSeekThresholdCmPerSec,
+                onValueChange = { preferences.swipeSeekThresholdCmPerSec.set(it.toFixed(1)) },
+                title = { Text(stringResource(R.string.pref_swipe_seek_threshold)) },
+                valueRange = 1f..10f,
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_swipe_seek_threshold_value, swipeSeekThresholdCmPerSec),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+                onSliderValueChange = { preferences.swipeSeekThresholdCmPerSec.set(it.toFixed(1)) },
+                sliderValue = swipeSeekThresholdCmPerSec,
+              )
+
+              PreferenceDivider()
+
+              val swipeSeekAccelPower by preferences.swipeSeekAccelPower.collectAsState()
+              SliderPreference(
+                value = swipeSeekAccelPower,
+                onValueChange = { preferences.swipeSeekAccelPower.set(it.toFixed(1)) },
+                title = { Text(stringResource(R.string.pref_swipe_seek_power)) },
+                valueRange = 1f..4f,
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_swipe_seek_power_value, swipeSeekAccelPower),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+                onSliderValueChange = { preferences.swipeSeekAccelPower.set(it.toFixed(1)) },
+                sliderValue = swipeSeekAccelPower,
+              )
+
+              PreferenceDivider()
+
               
               val holdForMultipleSpeed by preferences.holdForMultipleSpeed.collectAsState()
               SliderPreference(
@@ -379,10 +451,10 @@ object PlayerPreferencesScreen : Screen {
               SwitchPreference(
                 value = showDynamicSpeedOverlay,
                 onValueChange = preferences.showDynamicSpeedOverlay::set,
-                title = { Text("Dynamic Speed Overlay") },
+                title = { Text(stringResource(R.string.pref_dynamic_speed_overlay_title)) },
                 summary = {
                   Text(
-                    "Show advance overlay for speed control during long press and swipe",
+                    stringResource(R.string.pref_dynamic_speed_overlay_summary),
                     color = MaterialTheme.colorScheme.outline,
                   )
                 }
@@ -461,7 +533,7 @@ object PlayerPreferencesScreen : Screen {
               SwitchPreference(
                 value = showSystemNavigationBar,
                 onValueChange = preferences.showSystemNavigationBar::set,
-                title = { Text("Show navigation bar with controls") },
+                title = { Text(stringResource(R.string.pref_show_navigation_bar_title)) },
               )
               
               PreferenceDivider()

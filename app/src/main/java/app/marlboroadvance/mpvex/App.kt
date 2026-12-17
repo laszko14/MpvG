@@ -1,5 +1,7 @@
 package app.marlboroadvance.mpvex
 
+import app.marlboroadvance.mpvex.config.FeatureFlags
+
 import android.app.Application
 import app.marlboroadvance.mpvex.database.repository.VideoMetadataCacheRepository
 import app.marlboroadvance.mpvex.di.DatabaseModule
@@ -55,7 +57,7 @@ class App : Application() {
     // Trigger media scan on app launch to detect new videos
     applicationScope.launch {
       runCatching {
-        triggerMediaScanOnLaunch()
+        if (FeatureFlags.LIBRARY_SCAN) triggerMediaScanOnLaunch()
       }
     }
   }

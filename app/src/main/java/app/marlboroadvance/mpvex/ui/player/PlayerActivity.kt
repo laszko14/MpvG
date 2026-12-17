@@ -1,5 +1,6 @@
 ﻿package app.marlboroadvance.mpvex.ui.player
 
+import app.marlboroadvance.mpvex.ui.player.proxy.StreamProxy
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -41,6 +42,8 @@ import app.marlboroadvance.mpvex.domain.playbackstate.repository.PlaybackStateRe
 import app.marlboroadvance.mpvex.preferences.AdvancedPreferences
 import app.marlboroadvance.mpvex.preferences.AppearancePreferences
 import app.marlboroadvance.mpvex.preferences.AudioPreferences
+import app.marlboroadvance.mpvex.preferences.AudioChannels
+import app.marlboroadvance.mpvex.preferences.AudioFilterLabels
 import app.marlboroadvance.mpvex.preferences.BrowserPreferences
 import app.marlboroadvance.mpvex.preferences.GesturePreferences
 import app.marlboroadvance.mpvex.preferences.PlayerPreferences
@@ -49,6 +52,9 @@ import app.marlboroadvance.mpvex.database.repository.VideoMetadataCacheRepositor
 import app.marlboroadvance.mpvex.ui.player.controls.PlayerControls
 import app.marlboroadvance.mpvex.ui.theme.MpvexPlayerTheme
 import app.marlboroadvance.mpvex.utils.history.RecentlyPlayedOps
+import app.marlboroadvance.mpvex.ui.player.engine.Media3PlayerActivity
+import app.marlboroadvance.mpvex.ui.player.engine.PlaybackEngine
+import app.marlboroadvance.mpvex.ui.player.engine.PlaybackEngineSelector
 import app.marlboroadvance.mpvex.utils.media.HttpUtils
 import app.marlboroadvance.mpvex.utils.media.SubtitleOps
 import app.marlboroadvance.mpvex.utils.storage.FileTypeUtils
@@ -59,11 +65,13 @@ import `is`.xyz.mpv.MPVLib
 import `is`.xyz.mpv.MPVNode
 import `is`.xyz.mpv.Utils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.inject
 import java.io.File
+import app.marlboroadvance.mpvex.R
 
 /**
  * Main player activity that handles video playback using the MPV library.
@@ -122,6 +130,8 @@ class PlayerActivity :
    * Preferences for player settings.
    */
   private val playerPreferences: PlayerPreferences by inject()
+  private val networkPreferences: app.marlboroadvance.mpvex.preferences.NetworkPreferences by inject()
+  private val decoderPreferences: app.marlboroadvance.mpvex.preferences.DecoderPreferences by inject()
 
   /**
    * Preferences for gesture settings.
@@ -202,6 +212,8 @@ class PlayerActivity :
   private var isManualBackgroundPlayback = false // Track manual background playback trigger
   private var noisyReceiverRegistered = false
   private var mpvInitialized = false // Track MPV initialization state
+  private var handedOverAtCreate = false // true when onCreate passed the intent to Media3 (no mpv, no UI)
+  private var savedVideoSync: String? = null // video-sync before the interpolation button changed it
   private var savePlaybackStateJob: kotlinx.coroutines.Job? = null // Track ongoing save job
   private var pendingIntentExtras = false // Track if intent extras should be applied to next loaded file
   private var lastVid = -1 // Track video track for background playback optimization
@@ -313,6 +325,14 @@ class PlayerActivity :
     // Smooth fade-in transition when opening the player
     overridePendingTransition(android.R.anim.fade_in, 0)
     super.onCreate(savedInstanceState)
+
+    // Playback engine selection: DASH and "Media3" mode go to the Media3 player before mpv is initialised
+    if (redirectToMedia3IfNeeded(intent)) {
+      // mpv was never initialised: the remaining lifecycle callbacks must not touch it
+      handedOverAtCreate = true
+      return
+    }
+
     setContentView(binding.root)
 
     pendingIntentExtras = true
@@ -391,7 +411,7 @@ class PlayerActivity :
     // Extract fileName early so it's available when video loads
     fileName = getFileName(intent)
     if (fileName.isBlank()) {
-      fileName = intent.data?.lastPathSegment ?: "Unknown Video"
+      fileName = intent.data?.lastPathSegment ?: getString(R.string.service_unknown_video)
     }
     mediaIdentifier = getMediaIdentifier(intent, fileName)
 
@@ -549,12 +569,19 @@ class PlayerActivity :
 
   private fun setupAudio() {
     audioPreferences.audioChannels.get().let {
+      // Reversed stereo is an audio filter (already in the initial af chain, see MPVView), so it is not set
+      // as the "af" property here: that would replace every other audio filter.
+      val property = if (it == AudioChannels.ReverseStereo) AudioChannels.AutoSafe.property else it.property
+      val value = if (it == AudioChannels.ReverseStereo) AudioChannels.AutoSafe.value else it.value
       runCatching {
-        safeSetPropertyString(it.property, it.value)
+        safeSetPropertyString(property, value)
       }.onFailure { e ->
-        Log.e(TAG, "Error setting audio channels: ${it.property}=${it.value}", e)
+        Log.e(TAG, "Error setting audio channels: $property=$value", e)
       }
     }
+
+    // Dialogue clarity chain (0 = off); added on top of the other audio filters
+    DialogueEnhancer.apply(this, audioPreferences.dialogueLevel.get())
 
     if (!serviceBound) {
       audioFocusRequest =
@@ -627,15 +654,15 @@ class PlayerActivity :
       savePlaybackStateJob?.let { job ->
         Log.d(TAG, "Waiting for save playback state job to complete...")
         runCatching {
-          // Use runBlocking to ensure we wait for the job to finish
-          // This is safe here as onDestroy is already on the main thread
+          // Wait for the job, but never block the main thread for long (ANR risk)
           kotlinx.coroutines.runBlocking {
-            job.join()
+            kotlinx.coroutines.withTimeoutOrNull(SAVE_JOB_WAIT_MS) { job.join() }
           }
         }
         Log.d(TAG, "Save playback state job completed")
       }
 
+      unregisterDisplayListener()
       cleanupMPV()
       cleanupAudio()
       cleanupReceivers()
@@ -655,8 +682,9 @@ class PlayerActivity :
     // Stop media notification service when activity is destroyed
     endBackgroundPlayback()
 
-    // Don't cleanup MPV if we're doing manual background playback
-    if (!isFinishing || isManualBackgroundPlayback) return
+    // Keep MPV alive for a configuration change or manual background playback. Any other destroy
+    // (finishing, or the system reclaiming the activity) must free the native instance.
+    if (isChangingConfigurations || isManualBackgroundPlayback) return
 
     runCatching {
       MPVLib.removeObserver(playerObserver)
@@ -706,6 +734,10 @@ class PlayerActivity :
 
   @RequiresApi(Build.VERSION_CODES.P)
   override fun onPause() {
+    if (handedOverAtCreate) {
+      super.onPause()
+      return
+    }
     viewModel.isActivityResumed = false
     runCatching {
       val isInPip = isInPictureInPictureMode
@@ -787,6 +819,10 @@ class PlayerActivity :
   }
 
   override fun onStop() {
+    if (handedOverAtCreate) {
+      super.onStop()
+      return
+    }
     viewModel.isActivityStarted = false
     runCatching {
       pipHelper.onStop()
@@ -824,6 +860,7 @@ class PlayerActivity :
   @RequiresApi(Build.VERSION_CODES.P)
   override fun onStart() {
     super.onStart()
+    if (handedOverAtCreate) return
     viewModel.isActivityStarted = true
 
     runCatching {
@@ -917,6 +954,235 @@ class PlayerActivity :
       }
     } catch (e: Exception) {
       Log.e(TAG, "Failed to restore system UI insets", e)
+    }
+  }
+
+  /**
+   * Engine selection (Settings > Player > Playback engine). Starts [Media3PlayerActivity] with the
+   * same intent and finishes this activity when Media3 should play it.
+   *
+   * @return true when the intent was handed over to Media3
+   */
+  private fun redirectToMedia3IfNeeded(intent: Intent): Boolean {
+    val engine = PlaybackEngineSelector.resolve(playerPreferences.playbackEngine.get(), intent)
+    if (engine != PlaybackEngine.Media3) return false
+    startMedia3(intent, forced = false)
+    return true
+  }
+
+  private fun startMedia3(intent: Intent, forced: Boolean) {
+    val next = Intent(intent).setClass(this, Media3PlayerActivity::class.java)
+    if (forced) {
+      next.putExtra(PlaybackEngineSelector.EXTRA_FORCED_ENGINE, PlaybackEngineSelector.FORCED_MEDIA3)
+    }
+    startActivity(next)
+    finish()
+  }
+
+  /** Intent for the stream being played right now (current playlist item, with its headers). */
+  private fun buildStreamIntent(url: String, headers: Map<String, String>): Intent =
+    Intent(intent).apply {
+      action = Intent.ACTION_VIEW
+      setDataAndType(url.toUri(), type?.takeIf { it != "text/plain" })
+      putExtra("headers", headers.flatMap { listOf(it.key, it.value) }.toTypedArray())
+    }
+
+  private var fallbackJob: kotlinx.coroutines.Job? = null
+
+  /**
+   * Called on mpv's end-file event. When mpv fails to open a network stream (error before the
+   * file was ever loaded), in Auto mode the current stream is replayed with Media3, unless the
+   * server says the link is no longer valid or the network is down.
+   */
+  internal fun onMpvEndFile(data: MPVNode) {
+    if (isFinishing) return
+    val reason = runCatching { data.asMap()?.get("reason")?.asString() }.getOrNull()
+    if (reason != "error") return
+    if (isReady) {
+      // The stream was playing and then failed (network loss, expired link, server error)
+      recoverStreamAfterError()
+      return
+    }
+    val url = currentStreamUrl ?: return
+    if (!PlaybackEngineSelector.canFallback(playerPreferences.playbackEngine.get(), intent, url.toUri())) return
+    if (fallbackJob?.isActive == true) return
+    val headers = currentStreamHeaders
+    fallbackJob = lifecycleScope.launch {
+      val status = withContext(Dispatchers.IO) { probeHttpStatus(url, headers) }
+      if (isFinishing) return@launch
+      if (status in EXPIRED_LINK_STATUSES) {
+        viewModel.showToast(getString(R.string.stream_link_expired, status))
+        return@launch
+      }
+      if (status == -1 && !isNetworkAvailable()) {
+        viewModel.showToast(getString(R.string.stream_recovery_failed))
+        return@launch
+      }
+      Log.w(TAG, "mpv failed to open the stream (HTTP $status), switching to Media3")
+      startMedia3(buildStreamIntent(url, headers), forced = true)
+    }
+  }
+
+  // ==================== Stream recovery (network loss, expired links) ====================
+
+  /** URL and headers of the network stream being played; used to probe and reopen it. */
+  private var currentStreamUrl: String? = null
+  private var currentStreamHeaders: Map<String, String> = emptyMap()
+  private var streamRecoveryAttempts = 0
+  private var streamRecoveryJob: kotlinx.coroutines.Job? = null
+  private var attemptsResetJob: kotlinx.coroutines.Job? = null
+  private var streamRecoveryReload = false
+  private var recoveryStartSet = false
+
+  private fun isNetworkAvailable(): Boolean {
+    val cm = getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+      ?: return true
+    val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
+    return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+  }
+
+  /** Returns the HTTP status of a 1-byte Range request to [url], or -1 on a network error. */
+  private fun probeHttpStatus(url: String, headers: Map<String, String>): Int =
+    runCatching {
+      val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+      try {
+        conn.connectTimeout = 8000
+        conn.readTimeout = 8000
+        conn.requestMethod = "GET"
+        // Same User-Agent as mpv would send, otherwise some CDNs answer 403 to the Java default
+        conn.setRequestProperty("User-Agent", "libmpv")
+        headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+        conn.setRequestProperty("Range", "bytes=0-0")
+        conn.responseCode
+      } finally {
+        conn.disconnect()
+      }
+    }.getOrDefault(-1)
+
+  /** Clears the one-shot start position set for a reload that did not succeed. */
+  private fun clearRecoveryStart() {
+    streamRecoveryReload = false
+    if (recoveryStartSet) {
+      recoveryStartSet = false
+      safeSetPropertyString("start", "none")
+    }
+  }
+
+  /** A new item is being loaded: forget any recovery in progress. */
+  private fun resetStreamRecovery() {
+    streamRecoveryJob?.cancel()
+    attemptsResetJob?.cancel()
+    streamRecoveryAttempts = 0
+    clearRecoveryStart()
+  }
+
+  /**
+   * Called when mpv fails in the middle of playing a stream.
+   * Waits for the network, checks whether the link itself expired (401/403/404/410),
+   * and otherwise reopens the stream from the last position. At most 3 attempts.
+   */
+  private fun recoverStreamAfterError() {
+    val url = currentStreamUrl ?: return
+    if (!HttpUtils.isNetworkStream(url.toUri()) || streamRecoveryJob?.isActive == true) return
+    val positionSec = (viewModel.pos ?: MPVLib.getPropertyDouble("time-pos")?.toInt() ?: 0)
+    // A new cycle: the delayed counter reset of the previous reload must not zero the attempts
+    attemptsResetJob?.cancel()
+    streamRecoveryJob = lifecycleScope.launch {
+      while (streamRecoveryAttempts < MAX_STREAM_RECOVERY_ATTEMPTS && !isFinishing) {
+        streamRecoveryAttempts++
+        viewModel.showToast(getString(R.string.stream_reconnecting, streamRecoveryAttempts, MAX_STREAM_RECOVERY_ATTEMPTS))
+
+        // Wait up to 2 minutes for the network to come back
+        var waited = 0
+        while (!isNetworkAvailable() && waited < NETWORK_WAIT_SECONDS) {
+          delay(1000)
+          waited++
+        }
+        if (!isNetworkAvailable()) break
+
+        val status = withContext(Dispatchers.IO) { probeHttpStatus(url, currentStreamHeaders) }
+        if (status in EXPIRED_LINK_STATUSES) {
+          viewModel.showToast(getString(R.string.stream_link_expired, status))
+          clearRecoveryStart()
+          return@launch
+        }
+        if (status == -1 || status >= 500) {
+          delay(2000L * (1 shl (streamRecoveryAttempts - 1)))
+          continue
+        }
+
+        // Server answers: reopen from the last position (same headers are still set in mpv)
+        streamRecoveryReload = true
+        withContext(Dispatchers.Default) {
+          if (positionSec > 5) {
+            recoveryStartSet = true
+            safeSetPropertyString("start", positionSec.toString())
+          }
+          MPVLib.command("loadfile", proxiedUrl(url), "replace")
+        }
+        return@launch
+      }
+      clearRecoveryStart()
+      viewModel.showToast(getString(R.string.stream_recovery_failed))
+    }
+  }
+
+  private var stallWatchJob: kotlinx.coroutines.Job? = null
+
+  /**
+   * Watches a network stream for a silent stall: playback starved (paused-for-cache) while nothing
+   * is being downloaded. mpv/ffmpeg often raise no error then, so the normal recovery never runs and
+   * the stream later resumes from a point far ahead. After [STALL_RECOVERY_SECONDS] the stream is
+   * reopened from the last played position instead.
+   */
+  private fun startStallWatchdog() {
+    stallWatchJob?.cancel()
+    val url = currentStreamUrl ?: return
+    if (!HttpUtils.isNetworkStream(url.toUri())) return
+    // HLS retries segments itself (and a reopen would only hammer a rate-limiting server again)
+    if (url.lowercase().contains(".m3u8")) return
+    stallWatchJob = lifecycleScope.launch {
+      var stalledSec = 0
+      while (!isFinishing) {
+        delay(2000)
+        if (player.isExiting) break
+        val starved = MPVLib.getPropertyBoolean("paused-for-cache") == true
+        val speed = MPVLib.getPropertyInt("cache-speed") ?: 0
+        if (starved && speed < 1024) stalledSec += 2 else stalledSec = 0
+        if (stalledSec >= STALL_RECOVERY_SECONDS) {
+          stalledSec = 0
+          Log.w(TAG, "Stream stalled for ${STALL_RECOVERY_SECONDS}s without data, reopening from last position")
+          recoverStreamAfterError()
+        }
+      }
+    }
+  }
+
+  /**
+   * True when mpv reported end of file on a network stream far before the real end
+   * (connection closed early). Then the stream is reopened from the last position instead
+   * of finishing, advancing the playlist or closing the player.
+   */
+  private fun isPrematureStreamEof(): Boolean {
+    val url = currentStreamUrl ?: return false
+    if (!HttpUtils.isNetworkStream(url.toUri())) return false
+    val dur = MPVLib.getPropertyDouble("duration") ?: return false
+    val pos = MPVLib.getPropertyDouble("time-pos") ?: return false
+    return dur > 60 && dur - pos > 30 && streamRecoveryAttempts < MAX_STREAM_RECOVERY_ATTEMPTS
+  }
+
+  /** Called after FILE_LOADED: clears the one-shot start position and the attempt counter. */
+  private fun onStreamLoadedAfterRecovery() {
+    if (streamRecoveryReload) {
+      clearRecoveryStart()
+      // Keep the attempt count for 30 s so a stream that breaks right away does not loop forever
+      attemptsResetJob?.cancel()
+      attemptsResetJob = lifecycleScope.launch {
+        delay(30_000)
+        streamRecoveryAttempts = 0
+      }
+    } else {
+      streamRecoveryAttempts = 0
     }
   }
 
@@ -1236,7 +1502,7 @@ class PlayerActivity :
             
             withContext(Dispatchers.Main) {
               MPVLib.command("load-script", targetFile.absolutePath)
-              viewModel.showToast("Loaded script: $scriptName")
+              viewModel.showToast(getString(R.string.toast_script_loaded, scriptName))
             }
           }
         }
@@ -1245,7 +1511,7 @@ class PlayerActivity :
         withContext(Dispatchers.Main) {
           android.widget.Toast.makeText(
             this@PlayerActivity,
-            "Failed to load script: ${e.message}",
+            getString(R.string.toast_script_load_failed, e.message.orEmpty()),
             android.widget.Toast.LENGTH_LONG
           ).show()
         }
@@ -1296,6 +1562,7 @@ class PlayerActivity :
 
   override fun onResume() {
     super.onResume()
+    if (handedOverAtCreate) return
     viewModel.isActivityResumed = true
     enableVideoAfterBackground()
     updateVolume()
@@ -1395,75 +1662,174 @@ class PlayerActivity :
     }
   }
 
-  private fun setHttpHeadersFromExtras(extras: Bundle?) {
-    // Build header map starting with auto-detected referer
-    val headerMap = mutableMapOf<String, String>()
+  /**
+   * Network buffering and reconnect defaults for stream links (1DM, BrowserG).
+   * Applied only when the item is http(s); for local files the previous values are
+   * restored, so local playback is unchanged. Not a UI setting.
+   */
+  private var savedLocalCacheOpts: Map<String, String?>? = null
 
-    // Automatically extract and set referer domain from the URL
+  private fun applyStreamOptions(isNetwork: Boolean) {
+    val net = linkedMapOf(
+      "cache" to "yes",
+      "cache-secs" to "120",
+      "demuxer-max-bytes" to "200MiB",
+      "demuxer-max-back-bytes" to "50MiB",
+      "demuxer-readahead-secs" to "120",
+      "cache-pause-wait" to "3",
+      "stream-lavf-o" to "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=20",
+      // HLS: servers that rate-limit (HTTP 429) must not make ffmpeg skip segments (permanent holes).
+      // Keep retrying a failed segment (about 0.4 s apart) instead of dropping it after a few tries.
+      "demuxer-lavf-o" to "seg_max_retry=600",
+    )
+    // User-configurable network options (Settings > Network streams). Risky ones are off by default.
+    val np = networkPreferences
+    net["network-timeout"] = np.timeoutSeconds.get().toString()
+    net["cache-pause-initial"] = if (np.bufferBeforeStart.get()) "yes" else "no"
+    net["hls-bitrate"] = np.hlsQuality.get().mpvValue
+    net["force-seekable"] = if (np.forceSeekable.get()) "yes" else "no"
+    net["stream-buffer-size"] = if (np.largeStreamBuffer.get()) "4MiB" else "128KiB"
+    net["cache-on-disk"] = if (np.cacheOnDisk.get()) "yes" else "no"
+    if (np.fastProbe.get()) {
+      net["demuxer-lavf-analyzeduration"] = "3"
+      net["demuxer-lavf-probesize"] = "2MiB"
+    }
+    if (isNetwork) {
+      // Options the user set explicitly in mpv.conf always win over these defaults
+      val userKeys = userMpvConfKeys()
+      val toApply = net.filterKeys { it !in userKeys }
+      if (savedLocalCacheOpts == null) {
+        savedLocalCacheOpts = toApply.keys.associateWith { k ->
+          runCatching { MPVLib.getPropertyString(k) }.getOrNull()
+        }
+      }
+      toApply.forEach { (k, v) -> safeSetPropertyString(k, v) }
+    } else {
+      savedLocalCacheOpts?.forEach { (k, v) -> v?.let { safeSetPropertyString(k, it) } }
+      savedLocalCacheOpts = null
+    }
+  }
+
+  /**
+   * Option names set in the global part of the user's mpv.conf (before any [profile] section).
+   * Used so that built-in stream defaults never override what the user configured.
+   */
+  private fun userMpvConfKeys(): Set<String> = runCatching {
+    val conf = File(filesDir, "mpv.conf")
+    if (!conf.isFile) return@runCatching emptySet<String>()
+    val keys = mutableSetOf<String>()
+    for (raw in conf.readLines()) {
+      val line = raw.trim()
+      if (line.startsWith("[")) break
+      if (line.isEmpty() || line.startsWith("#")) continue
+      var key = line.removePrefix("--").substringBefore("=").trim()
+      // Normalise forms like "no-cache" and "stream-lavf-o-append" to the base option name
+      key = key.removePrefix("no-")
+      for (suffix in listOf("-append", "-add", "-set", "-pre", "-clr", "-remove", "-toggle")) {
+        key = key.removeSuffix(suffix)
+      }
+      keys += key
+    }
+    keys
+  }.getOrDefault(emptySet())
+
+  /** Headers and User-Agent delivered with the intent (1DM, BrowserG), and the host they belong to. */
+  private var intentHeaders: Map<String, String> = emptyMap()
+  private var intentUserAgent: String? = null
+  private var intentHeadersHost: String? = null
+
+  /** User-Agent mpv had before a stream overrode it, restored when the next item has none. */
+  private var defaultUserAgent: String? = null
+  private var userAgentOverridden = false
+
+  private fun applyUserAgent(userAgent: String?) {
+    if (userAgent != null) {
+      if (!userAgentOverridden) {
+        defaultUserAgent = runCatching { MPVLib.getPropertyString("user-agent") }.getOrNull()
+        userAgentOverridden = true
+      }
+      safeSetPropertyString("user-agent", userAgent)
+    } else if (userAgentOverridden) {
+      safeSetPropertyString("user-agent", defaultUserAgent?.takeIf { it.isNotBlank() } ?: "libmpv")
+      userAgentOverridden = false
+    }
+  }
+
+  /** Always sets the full list (empty when there are none), so headers never leak between items. */
+  private fun applyHeaderFields(headerMap: Map<String, String>) {
+    val headersString = headerMap
+      .map { "${it.key}: ${it.value.replace(",", "\\,")}" }
+      .joinToString(",")
+    safeSetPropertyString("http-header-fields", headersString)
+    if (headersString.isNotEmpty()) Log.d(TAG, "Set HTTP headers: $headersString")
+  }
+
+  private fun setHttpHeadersFromExtras(extras: Bundle?) {
     val uri = extractUriFromIntent(intent)
-    if (uri != null && HttpUtils.isNetworkStream(uri)) {
-      HttpUtils.extractRefererDomain(uri)?.let { referer ->
+    val isNetwork = uri != null && HttpUtils.isNetworkStream(uri)
+    applyStreamOptions(isNetwork)
+    // Build header map starting with auto-detected referer
+    // Header names are case-insensitive: "referer" from the intent replaces the auto "Referer"
+    val headerMap = java.util.TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER)
+    var userAgent: String? = null
+
+    if (isNetwork || uri == null) {
+      uri?.let { HttpUtils.extractRefererDomain(it) }?.let { referer ->
         headerMap["Referer"] = referer
         Log.d(TAG, "Auto-detected Referer: $referer")
       }
-    }
 
-    // Process headers from extras (these can override the auto-detected referer)
-    extras?.getStringArray("headers")?.let { headers ->
-      if (headers.size < 2) return@let
-
-      // Handle User-Agent if it's the first pair
-      if (headers[0]?.startsWith("User-Agent", ignoreCase = true) == true) {
-        headers[1]?.let { ua ->
-          safeSetPropertyString("user-agent", ua)
-        }
-      }
-
-      // Safe iteration in pairs to avoid null/unpaired crashes
-      headers.asSequence()
-        .chunked(2)
-        .filter { it.size == 2 && !it[0].isNullOrBlank() && !it[1].isNullOrBlank() }
-        .forEach { (key, value) ->
-          headerMap[key!!] = value!!
+      // Headers from extras (these can override the auto-detected referer).
+      // Format: ["Key", "Value", "Key", "Value", ...]; User-Agent may be at any position.
+      extras?.getStringArray("headers")?.asSequence()
+        ?.chunked(2)
+        ?.filter { it.size == 2 && !it[0].isNullOrBlank() && !it[1].isNullOrBlank() }
+        ?.forEach { (key, value) ->
+          if (key!!.trim().equals("User-Agent", ignoreCase = true)) userAgent = value
+          headerMap[key.trim()] = value!!
         }
     }
 
-    // Set all headers in MPV
-    if (headerMap.isNotEmpty()) {
-      val headersString = headerMap
-        .map { "${it.key}: ${it.value.replace(",", "\\,")}" }
-        .joinToString(",")
+    currentStreamUrl = uri?.toString()?.takeIf { isNetwork }
+    currentStreamHeaders = headerMap.toMap()
+    intentHeaders = headerMap.toMap()
+    intentUserAgent = userAgent
+    intentHeadersHost = uri?.host.takeIf { isNetwork }
 
-      safeSetPropertyString("http-header-fields", headersString)
-      Log.d(TAG, "Set HTTP headers: $headersString")
-    }
+    resetStreamRecovery()
+    applyUserAgent(userAgent)
+    applyHeaderFields(headerMap)
   }
+
   /**
    * Sets HTTP headers for a specific URI (used for playlist items).
-   * Automatically extracts and sets the Referer header based on the URI origin.
+   * Adds the Referer based on the URI origin. Headers and User-Agent delivered with the intent
+   * are kept only for items on the same host as the intent URL (so cookies never reach other hosts).
    *
    * @param uri The URI to extract referer from and set headers for
    */
   private fun setHttpHeadersForUri(uri: Uri) {
-    if (!HttpUtils.isNetworkStream(uri)) return
+    val isNetwork = HttpUtils.isNetworkStream(uri)
+    applyStreamOptions(isNetwork)
 
-    val headerMap = mutableMapOf<String, String>()
-
-    // Automatically extract and set referer domain from the URI
-    HttpUtils.extractRefererDomain(uri)?.let { referer ->
-      headerMap["Referer"] = referer
-      Log.d(TAG, "Auto-detected Referer for playlist item: $referer")
+    val headerMap = java.util.TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER)
+    var userAgent: String? = null
+    if (isNetwork) {
+      HttpUtils.extractRefererDomain(uri)?.let { referer ->
+        headerMap["Referer"] = referer
+        Log.d(TAG, "Auto-detected Referer for playlist item: $referer")
+      }
+      if (uri.host != null && uri.host.equals(intentHeadersHost, ignoreCase = true)) {
+        headerMap.putAll(intentHeaders)
+        userAgent = intentUserAgent
+      }
     }
 
-    // Set all headers in MPV
-    if (headerMap.isNotEmpty()) {
-      val headersString = headerMap
-        .map { "${it.key}: ${it.value.replace(",", "\\,")}" }
-        .joinToString(",")
-
-      safeSetPropertyString("http-header-fields", headersString)
-      Log.d(TAG, "Set HTTP headers for playlist item: $headersString")
-    }
+    currentStreamUrl = uri.toString().takeIf { isNetwork }
+    currentStreamHeaders = headerMap.toMap()
+    resetStreamRecovery()
+    applyUserAgent(userAgent)
+    applyHeaderFields(headerMap)
   }
 
   /**
@@ -1651,7 +2017,69 @@ class PlayerActivity :
     return if (uri.startsWith("content://")) {
       uri.toUri().openContentFd(this)
     } else {
-      uri
+      proxiedUrl(uri)
+    }
+  }
+
+  /**
+   * Network streams are played through the local multi-connection proxy (many parts at once).
+   * Returns [url] unchanged for local files, DASH, other protocols, when the number of connections
+   * is 1, or when the proxy cannot start. [currentStreamUrl] always keeps the original address.
+   */
+  /** Proxy diagnostics go to the mpv log (print-text), one at a time, off the proxy threads. */
+  private val proxyLogExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+    Thread(r, "proxy-log").apply { isDaemon = true }
+  }
+  private val proxyLogger: (String) -> Unit = { msg ->
+    val safe = msg.replace('$', '_').replace('{', '(').replace('}', ')')
+    proxyLogExecutor.execute { runCatching { MPVLib.command("print-text", "[proxy] $safe") } }
+  }
+
+  private fun proxiedUrl(url: String): String {
+    val connections = networkPreferences.connections.get()
+    if (connections <= 1) return url
+    val scheme = url.substringBefore(':', "").lowercase()
+    if (scheme != "http" && scheme != "https") return url
+    if (url.lowercase().substringBefore('?').endsWith(".mpd")) return url
+    val ua = intentUserAgent ?: runCatching { MPVLib.getPropertyString("user-agent") }.getOrNull()
+    val proxy = StreamProxy
+    proxy.logger = proxyLogger
+    proxy.limitSink = { h, n -> rememberHostLimit(h, n) }
+    val host = url.toUri().host
+    val learned = host?.let { h ->
+      networkPreferences.hostLimits.get().split(';')
+        .firstOrNull { it.substringBefore('=') == h }?.substringAfter('=', "")?.toIntOrNull()
+    }
+    val mode = when (networkPreferences.downloadMode.get()) {
+      app.marlboroadvance.mpvex.preferences.DownloadMode.Careful -> StreamProxy.Mode.Careful
+      app.marlboroadvance.mpvex.preferences.DownloadMode.Balanced -> StreamProxy.Mode.Balanced
+      app.marlboroadvance.mpvex.preferences.DownloadMode.Aggressive -> StreamProxy.Mode.Aggressive
+    }
+    val config = StreamProxy.Config(
+      mode = mode,
+      chunkBytes = networkPreferences.chunkMiB.get().coerceIn(1, 64) * 1024L * 1024L,
+      replaceSlow = networkPreferences.replaceSlow.get(),
+      learnedLimit = learned,
+    )
+    return proxy.urlFor(url, currentStreamHeaders, ua, connections, config) ?: url
+  }
+
+  /** Remembers how many parallel connections a host tolerated (only ever lowers the stored value). */
+  private fun rememberHostLimit(host: String, connections: Int) {
+    runCatching {
+      val map = linkedMapOf<String, Int>()
+      networkPreferences.hostLimits.get().split(';').forEach {
+        val k = it.substringBefore('=')
+        val v = it.substringAfter('=', "").toIntOrNull()
+        if (k.isNotBlank() && v != null) map[k] = v
+      }
+      val old = map[host]
+      if (old == null || connections < old) {
+        map.remove(host)
+        map[host] = maxOf(2, connections)
+        while (map.size > 40) map.remove(map.keys.first())
+        networkPreferences.hostLimits.set(map.entries.joinToString(";") { "${it.key}=${it.value}" })
+      }
     }
   }
 
@@ -1768,6 +2196,11 @@ class PlayerActivity :
    * @param isEof true if end of file reached
    */
   private fun handleEndOfFile(isEof: Boolean) {
+    if (isEof && isPrematureStreamEof()) {
+      Log.w(TAG, "Premature EOF on network stream, reopening from last position")
+      recoverStreamAfterError()
+      return
+    }
     if (isEof) {
       // Save state immediately when EOF is reached
       saveVideoPlaybackState(fileName)
@@ -1883,6 +2316,14 @@ class PlayerActivity :
     // Currently no properties use this signature
   }
 
+  /** Re-adds the dialogue chain if the early attempt in setupAudio() did not stick (e.g. core not ready yet). */
+  private fun ensureDialogueFilter() {
+    val level = audioPreferences.dialogueLevel.get()
+    if (level <= 0) return
+    val active = runCatching { MPVLib.getPropertyString("af") }.getOrNull()?.contains(AudioFilterLabels.DIALOGUE) == true
+    if (!active) DialogueEnhancer.apply(this, level)
+  }
+
   /**
    * Handles MPV core events such as file loaded and playback restart.
    *
@@ -1893,7 +2334,10 @@ class PlayerActivity :
   internal fun event(eventId: Int) {
     when (eventId) {
       MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED -> {
+        onStreamLoadedAfterRecovery()
+        startStallWatchdog()
         handleFileLoaded()
+        ensureDialogueFilter()
         isReady = true
       }
 
@@ -1913,19 +2357,116 @@ class PlayerActivity :
   }
 
   /**
+   * Asks the system for the highest refresh rate at the current resolution (used with frame interpolation).
+   * If [setOverride] is true, mpv's display-fps-override follows the rate the display really runs at:
+   * it is set now and updated by [displayListener] when the system finishes (or refuses) the mode switch.
+   */
+  private fun requestHighestRefreshRate(setOverride: Boolean = false) {
+    runOnUiThread {
+      runCatching {
+        val display = window.decorView.display ?: return@runOnUiThread
+        val current = display.mode
+        val best = display.supportedModes
+          .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+          .maxByOrNull { it.refreshRate } ?: return@runOnUiThread
+        val lp = window.attributes
+        lp.preferredDisplayModeId = best.modeId
+        window.attributes = lp
+        if (setOverride) {
+          registerDisplayListener()
+          applyActualDisplayFps(display)
+        }
+        Log.i(TAG, "Requested display mode ${best.modeId} (${best.refreshRate} Hz), current ${current.refreshRate} Hz")
+      }
+    }
+  }
+
+  /** Passes the refresh rate the display really runs at to mpv (display-resample needs it on Android). */
+  private fun applyActualDisplayFps(display: android.view.Display) {
+    if (!mpvInitialized || player.isExiting || isFinishing) return
+    val hz = display.refreshRate
+    if (hz >= 24f) MPVLib.setPropertyString("display-fps-override", hz.toString())
+  }
+
+  private val displayListener = object : android.hardware.display.DisplayManager.DisplayListener {
+    override fun onDisplayAdded(displayId: Int) {}
+    override fun onDisplayRemoved(displayId: Int) {}
+    override fun onDisplayChanged(displayId: Int) {
+      if (!decoderPreferences.frameInterpolation.get()) return
+      val display = window.decorView.display ?: return
+      if (display.displayId == displayId) applyActualDisplayFps(display)
+    }
+  }
+  private var displayListenerRegistered = false
+
+  private fun registerDisplayListener() {
+    if (displayListenerRegistered) return
+    val dm = getSystemService(DISPLAY_SERVICE) as android.hardware.display.DisplayManager
+    dm.registerDisplayListener(displayListener, null)
+    displayListenerRegistered = true
+  }
+
+  private fun unregisterDisplayListener() {
+    if (!displayListenerRegistered) return
+    runCatching {
+      (getSystemService(DISPLAY_SERVICE) as android.hardware.display.DisplayManager).unregisterDisplayListener(displayListener)
+    }
+    displayListenerRegistered = false
+  }
+
+  /** Switches frame interpolation on or off during playback (same options as in MPVView.initOptions). */
+  fun setFrameInterpolation(enabled: Boolean) {
+    decoderPreferences.frameInterpolation.set(enabled)
+    if (enabled) {
+      // Remember the user's own video-sync (e.g. from mpv.conf) so turning interpolation off restores it
+      if (savedVideoSync == null) savedVideoSync = MPVLib.getPropertyString("video-sync") ?: "audio"
+      MPVLib.setPropertyString("video-sync", "display-resample")
+      MPVLib.setPropertyString("interpolation", "yes")
+      MPVLib.setPropertyString("tscale", "oversample")
+      requestHighestRefreshRate(setOverride = true)
+      logInterpolationState()
+    } else {
+      MPVLib.setPropertyString("interpolation", "no")
+      MPVLib.setPropertyString("video-sync", savedVideoSync ?: "audio")
+      savedVideoSync = null
+      MPVLib.setPropertyString("display-fps-override", "0")
+      unregisterDisplayListener()
+      runOnUiThread {
+        val lp = window.attributes
+        lp.preferredDisplayModeId = 0 // back to the system default
+        window.attributes = lp
+      }
+    }
+  }
+
+  /** Diagnostics: logs and briefly shows the effective interpolation-related mpv properties. */
+  private fun logInterpolationState() {
+    lifecycleScope.launch {
+      kotlinx.coroutines.delay(1500) // VO needs a moment to report display-fps
+      val props = listOf("interpolation", "tscale", "video-sync", "display-fps", "display-fps-override","display-resample", "display-sync-active")
+      val text = props.joinToString(", ") { "$it=${runCatching { MPVLib.getPropertyString(it) }.getOrNull()}" }
+      Log.i(TAG, "Interpolation state: $text")
+    }
+  }
+
+  /**
    * Handles the file loaded event from MPV.
    * Initializes playback state, loads saved playback data, restores custom settings,
    * applies user preferences, and sets up metadata and media session.
    */
   private fun handleFileLoaded() {
     isOrientationRestored = false
+    if (decoderPreferences.frameInterpolation.get()) {
+      requestHighestRefreshRate(setOverride = true)
+      logInterpolationState()
+    }
     // Extract fileName from intent only if not already set
     // This preserves fileName set in onNewIntent or onCreate
     if (fileName.isBlank()) {
       fileName = getFileName(intent)
       // Ensure fileName is not blank - use a fallback if necessary
       if (fileName.isBlank()) {
-        fileName = intent.data?.lastPathSegment ?: "Unknown Video"
+        fileName = intent.data?.lastPathSegment ?: getString(R.string.service_unknown_video)
       }
       mediaIdentifier = getMediaIdentifier(intent, fileName)
     } else if (mediaIdentifier.isBlank()) {
@@ -2382,9 +2923,12 @@ class PlayerActivity :
    * @param state The saved playback state entity
    */
   private suspend fun applyPlaybackState(state: PlaybackStateEntity?) {
+    // A stream reopened with a new address resumes where it was, whatever the saved state says
+    val resumeSec = reopenPositionSec
+    reopenPositionSec = null
     if (state == null) {
       // Force reset position for new items in playlist
-      MPVLib.setPropertyInt("time-pos", 0)
+      MPVLib.setPropertyInt("time-pos", resumeSec ?: 0)
       return
     }
 
@@ -2437,7 +2981,9 @@ class PlayerActivity :
     MPVLib.setPropertyDouble("video-zoom", state.videoZoom.toDouble())
     viewModel.setVideoZoom(state.videoZoom)
 
-    if (playerPreferences.savePositionOnQuit.get()) {
+    if (resumeSec != null) {
+      MPVLib.setPropertyInt("time-pos", resumeSec)
+    } else if (playerPreferences.savePositionOnQuit.get()) {
       MPVLib.setPropertyInt("time-pos", state.lastPosition)
     } else {
       MPVLib.setPropertyInt("time-pos", 0)
@@ -2488,6 +3034,8 @@ class PlayerActivity :
    */
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
+
+    if (redirectToMedia3IfNeeded(intent)) return
 
     pendingIntentExtras = true
     // Update the intent first so getFileName uses the new intent data
@@ -2553,10 +3101,40 @@ class PlayerActivity :
       }
     }
 
+    // Same stream sent again (1DM/BrowserG often resend it with a fresh token in the address)
+    val newUrl = extractUriFromIntent(intent)?.takeIf { HttpUtils.isNetworkStream(it) }?.toString()
+    val oldUrl = currentStreamUrl
+    val reopening = isReady && newUrl != null && oldUrl != null &&
+      !intent.hasExtra("playlist_id") && !intent.hasExtra("playlist") &&
+      isSameStreamResource(oldUrl, newUrl, getFileName(intent))
+    if (reopening) {
+      pendingIntentExtras = false // headers are applied below; position comes from the running session
+      val oldHeaders = currentStreamHeaders
+      val oldUa = intentUserAgent
+      val positionSec = viewModel.pos ?: MPVLib.getPropertyDouble("time-pos")?.toInt() ?: 0
+      // Keep name and saved-state identity so the position, tracks and speed survive the new token
+      setHttpHeadersFromExtras(intent.extras)
+      if (newUrl == oldUrl && currentStreamHeaders == oldHeaders && intentUserAgent == oldUa) {
+        Log.d(TAG, "onNewIntent: same stream, same address - keeping the current session")
+        return
+      }
+      Log.d(TAG, "onNewIntent: same stream with a new address/headers - reloading from ${positionSec}s")
+      reopenPositionSec = positionSec.takeIf { it > 2 }
+      lifecycleScope.launch(Dispatchers.Default) {
+        if (positionSec > 2) {
+          recoveryStartSet = true
+          streamRecoveryReload = true
+          safeSetPropertyString("start", positionSec.toString())
+        }
+        getPlayableUri(intent)?.let { MPVLib.command("loadfile", it, "replace") }
+      }
+      return
+    }
+
     // Extract the new fileName before loading the file
     fileName = getFileName(intent)
     if (fileName.isBlank()) {
-      fileName = intent.data?.lastPathSegment ?: "Unknown Video"
+      fileName = intent.data?.lastPathSegment ?: getString(R.string.service_unknown_video)
     }
     mediaIdentifier = getMediaIdentifier(intent, fileName)
 
@@ -2570,6 +3148,22 @@ class PlayerActivity :
         MPVLib.command("loadfile", uri)
       }
     }
+  }
+
+  /** Position (s) to resume at after the current stream was reopened with a new address. */
+  private var reopenPositionSec: Int? = null
+
+  /**
+   * True when [newUrl] points at the same video as [oldUrl]: same scheme, host, port and path
+   * (only the query/token changed), or the same host and the same explicit title from the intent.
+   */
+  private fun isSameStreamResource(oldUrl: String, newUrl: String, newName: String): Boolean {
+    val a = oldUrl.toUri()
+    val b = newUrl.toUri()
+    if (a.scheme != b.scheme || a.host != b.host || a.port != b.port) return false
+    if (a.path == b.path) return true
+    return (intent.hasExtra("title") || intent.hasExtra("filename")) &&
+      newName.isNotBlank() && newName == fileName
   }
 
   // ==================== Picture-in-Picture Management ====================
@@ -3261,10 +3855,19 @@ class PlayerActivity :
       }
     }
 
+    // DASH (.mpd) items cannot be opened by mpv: hand them to Media3 like the first item
+    if (playerPreferences.playbackEngine.get() == PlaybackEngine.Auto &&
+      !intent.hasExtra(PlaybackEngineSelector.EXTRA_FORCED_ENGINE) &&
+      PlaybackEngineSelector.isDash(Intent(), uri)
+    ) {
+      startMedia3(buildStreamIntent(uri.toString(), currentStreamHeaders), forced = false)
+      return
+    }
+
     // Load the new video
     // Avoid blocking UI thread while mpv opens network streams (e.g., HLS).
     lifecycleScope.launch(Dispatchers.Default) {
-      MPVLib.command("loadfile", playableUri)
+      MPVLib.command("loadfile", proxiedUrl(playableUri))
     }
 
     // Update media title (this will trigger UI update)
@@ -3500,6 +4103,8 @@ class PlayerActivity :
 
 
   companion object {
+    private const val SAVE_JOB_WAIT_MS = 1_000L
+
     /**
      * Intent action used to return playback result data to the calling activity.
      */
@@ -3514,6 +4119,10 @@ class PlayerActivity :
      * Constant used when playback position is not set.
      */
     private const val POSITION_NOT_SET = 0
+    private const val MAX_STREAM_RECOVERY_ATTEMPTS = 3
+    private const val NETWORK_WAIT_SECONDS = 120
+    private const val STALL_RECOVERY_SECONDS = 24
+    private val EXPIRED_LINK_STATUSES = setOf(401, 403, 404, 410)
 
     /**
      * Maximum volume for MPV in percent.

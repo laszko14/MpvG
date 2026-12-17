@@ -4,8 +4,10 @@ import android.content.Context
 import android.util.Log
 import app.marlboroadvance.mpvex.preferences.AdvancedPreferences
 import app.marlboroadvance.mpvex.preferences.PlayerPreferences
+import app.marlboroadvance.mpvex.ui.preferences.CB_PER_SIDE
 import app.marlboroadvance.mpvex.ui.preferences.CustomButton
-import app.marlboroadvance.mpvex.ui.preferences.CustomButtonSlots
+import app.marlboroadvance.mpvex.ui.preferences.CustomButtonGrid
+import app.marlboroadvance.mpvex.ui.preferences.parseCustomButtons
 import `is`.xyz.mpv.MPVLib
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,10 +36,16 @@ class CustomButtonManager(
     }
 
     data class CustomButtonState(
-        val id: String,
-        val label: String,
+        val button: CustomButton,
         val isLeft: Boolean,
-    )
+    ) {
+        val id: String get() = button.id
+        val label: String get() = button.title
+        val alwaysOnTop: Boolean get() = button.alwaysOnTop
+    }
+
+    private val _grid = MutableStateFlow(CustomButtonGrid())
+    val grid = _grid.asStateFlow()
 
     private val _customButtons = MutableStateFlow<List<CustomButtonState>>(emptyList())
     val customButtons = _customButtons.asStateFlow()
@@ -67,27 +75,12 @@ class CustomButtonManager(
                 val scriptContent = buildString {
                     val jsonString = playerPreferences.customButtons.get()
                     if (jsonString.isNotBlank()) {
-                        try {
-                            // Try new slot-based format first
-                            val slotsData = json.decodeFromString<CustomButtonSlots>(jsonString)
-                            slotsData.slots.forEachIndexed { index, btn ->
-                                if (btn != null && btn.enabled) {
-                                    val safeId = btn.id.replace("-", "_")
-                                    val isLeft = index < 4
-                                    processButton(btn.id, safeId, btn.title, btn.content, btn.longPressContent, btn.onStartup, isLeft, uiButtons)
-                                }
-                            }
-                        } catch (e: Exception) {
-                            // Fallback to old format
-                            try {
-                                val customButtonsList = json.decodeFromString<List<CustomButton>>(jsonString)
-                                customButtonsList.forEachIndexed { index, btn ->
-                                    val safeId = btn.id.replace("-", "_")
-                                    val isLeft = index < 4
-                                    processButton(btn.id, safeId, btn.title, btn.content, btn.longPressContent, btn.onStartup, isLeft, uiButtons)
-                                }
-                            } catch (e2: Exception) {
-                                Log.e(TAG, "Failed to parse custom buttons JSON", e2)
+                        val data = parseCustomButtons(jsonString)
+                        _grid.value = data.grid
+                        data.slots.forEachIndexed { index, btn ->
+                            if (btn != null && btn.enabled) {
+                                val safeId = btn.id.replace("-", "_")
+                                processButton(btn, safeId, index < CB_PER_SIDE, uiButtons)
                             }
                         }
                     }
@@ -174,17 +167,17 @@ class CustomButtonManager(
     }
 
     private fun StringBuilder.processButton(
-        originalId: String,
+        btn: CustomButton,
         safeId: String,
-        label: String,
-        command: String,
-        longPressCommand: String,
-        onStartup: String,
         isLeft: Boolean,
-        uiList: MutableList<CustomButtonState>
+        uiList: MutableList<CustomButtonState>,
     ) {
+        val label = btn.title
+        val command = btn.content
+        val longPressCommand = btn.longPressContent
+        val onStartup = btn.onStartup
         if (label.isNotBlank()) {
-            uiList.add(CustomButtonState(originalId, label, isLeft))
+            uiList.add(CustomButtonState(btn, isLeft))
 
             if (onStartup.isNotBlank()) {
                 append(onStartup)

@@ -1,5 +1,7 @@
 package app.marlboroadvance.mpvex.ui.browser.filesystem
 
+import app.marlboroadvance.mpvex.config.FeatureFlags
+
 import android.app.Application
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -156,6 +158,7 @@ class FileSystemBrowserViewModel(
   }
   
   private fun triggerMediaScan() {
+    if (!FeatureFlags.LIBRARY_SCAN) return
     try {
       val path = _currentPath.value
       if (path == STORAGE_ROOTS_MARKER) return

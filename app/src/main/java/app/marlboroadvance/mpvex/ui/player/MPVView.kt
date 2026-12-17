@@ -1,5 +1,7 @@
 package app.marlboroadvance.mpvex.ui.player
 
+import app.marlboroadvance.mpvex.config.FeatureFlags
+
 import android.content.Context
 import android.os.Environment
 import android.util.AttributeSet
@@ -8,6 +10,8 @@ import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import app.marlboroadvance.mpvex.preferences.AdvancedPreferences
 import app.marlboroadvance.mpvex.preferences.AudioPreferences
+import app.marlboroadvance.mpvex.preferences.AudioChannels
+import app.marlboroadvance.mpvex.preferences.AudioFilterLabels
 import app.marlboroadvance.mpvex.preferences.DecoderPreferences
 import app.marlboroadvance.mpvex.preferences.PlayerPreferences
 import app.marlboroadvance.mpvex.preferences.SubtitlesPreferences
@@ -104,16 +108,30 @@ class MPVView(
       MPVLib.setOptionString("gpu-context", "androidvk")
     }
 
-    // Set hwdec with fallback order: HW+ (mediacodec) -> SW (no)
-    // mediacodec-copy (HW) is omitted as it often causes Surface-related crashes on certain devices
+    // Hardware decoding: "mediacodec,no" (zero copy, default) or "mediacodec-copy,no" (Settings > Decoder),
+    // both fall back to software decoding ("no"); the mode is chosen in DecoderPreferences.hwDecodeMode
     MPVLib.setOptionString(
       "hwdec",
-      if (decoderPreferences.tryHWDecoding.get()) "mediacodec,no" else "no",
+      if (decoderPreferences.tryHWDecoding.get()) decoderPreferences.hwDecodeMode.get().mpvValue else "no",
     )
     MPVLib.setOptionString("hwdec-codecs", "all")
+    MPVLib.setOptionString("ytdl", if (FeatureFlags.YTDL) "yes" else "no")
 
     if (decoderPreferences.useYUV420P.get()) {
       MPVLib.setOptionString("vf", "format=yuv420p")
+    }
+    if (decoderPreferences.frameInterpolation.get()) {
+      // Smoother motion (e.g. 24/30 fps on a higher refresh rate display); off by default
+      MPVLib.setOptionString("video-sync", "display-resample")
+      MPVLib.setOptionString("interpolation", "yes")
+      MPVLib.setOptionString("tscale", "oversample")
+      // libmpv on Android does not detect the display refresh rate (display-fps=null),
+      // so display-resample would stay inactive. Provide it from the system.
+      runCatching {
+        val dm = context.getSystemService(android.content.Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
+        val hz = dm.getDisplay(android.view.Display.DEFAULT_DISPLAY).refreshRate
+        if (hz >= 24f) MPVLib.setOptionString("display-fps-override", hz.toString())
+      }
     }
     val logLevel = if (advancedPreferences.verboseLogging.get()) "v" else "warn"
     MPVLib.setOptionString("msg-level", "all=$logLevel")
@@ -231,9 +249,17 @@ class MPVView(
     MPVLib.setOptionString("audio-pitch-correction", audioPreferences.audioPitchCorrection.get().toString())
     MPVLib.setOptionString("volume-max", (audioPreferences.volumeBoostCap.get() + 100).toString())
     
-    // Volume normalization using dynamic audio normalization filter
+    // App-managed audio filters share one labeled chain, so "volume normalization" and "reversed stereo"
+    // no longer replace each other. (The dialogue chain is added later with `af add`, see DialogueEnhancer.)
+    val audioFilters = mutableListOf<String>()
     if (audioPreferences.volumeNormalization.get()) {
-      MPVLib.setOptionString("af", "dynaudnorm")
+      audioFilters += "@${AudioFilterLabels.NORMALIZE}:dynaudnorm"
+    }
+    if (audioPreferences.audioChannels.get() == AudioChannels.ReverseStereo) {
+      audioFilters += "@${AudioFilterLabels.REVERSE}:${AudioChannels.ReverseStereo.value}"
+    }
+    if (audioFilters.isNotEmpty()) {
+      MPVLib.setOptionString("af", audioFilters.joinToString(","))
     }
   }
 

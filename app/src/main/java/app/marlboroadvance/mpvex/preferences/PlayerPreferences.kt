@@ -6,10 +6,12 @@ import app.marlboroadvance.mpvex.preferences.preference.getEnum
 import app.marlboroadvance.mpvex.ui.player.PlayerOrientation
 import app.marlboroadvance.mpvex.ui.player.RepeatMode
 import app.marlboroadvance.mpvex.ui.player.VideoAspect
+import app.marlboroadvance.mpvex.ui.player.engine.PlaybackEngine
 
 class PlayerPreferences(
   preferenceStore: PreferenceStore,
 ) {
+  val playbackEngine = preferenceStore.getEnum("playback_engine", PlaybackEngine.Auto)
   val orientation = preferenceStore.getEnum("player_orientation", PlayerOrientation.Video)
   val invertDuration = preferenceStore.getBoolean("invert_duration")
   val holdForMultipleSpeed = preferenceStore.getFloat("hold_for_multiple_speed", 2f)
@@ -18,13 +20,27 @@ class PlayerPreferences(
   val showSeekTimeWhileSeeking = preferenceStore.getBoolean("show_seek_time_while_seeking", true)
   val usePreciseSeeking = preferenceStore.getBoolean("use_precise_seeking", false)
 
+  // Mini progress bar shown at the bottom while the main controls are hidden
+  val miniBarEnabled = preferenceStore.getBoolean("mini_bar_enabled", true)
+  val miniBarThickness = preferenceStore.getInt("mini_bar_thickness_dp", 3)
+  val miniBarProgressColor = preferenceStore.getInt("mini_bar_progress_color", 0xFFFF5252.toInt())
+  val miniBarBufferColor = preferenceStore.getInt("mini_bar_buffer_color", 0xFFFFFFFF.toInt())
+  val miniBarOpacity = preferenceStore.getInt("mini_bar_opacity_percent", 90)
+  val miniBarBottomMargin = preferenceStore.getInt("mini_bar_bottom_margin_dp", 0)
+  val miniBarShowWhenPaused = preferenceStore.getBoolean("mini_bar_show_when_paused", true)
+
   val brightnessGesture = preferenceStore.getBoolean("gestures_brightness", true)
   val volumeGesture = preferenceStore.getBoolean("volume_brightness", true)
   val pinchToZoomGesture = preferenceStore.getBoolean("pinch_to_zoom_gesture", true)
   val horizontalSwipeToSeek = preferenceStore.getBoolean("horizontal_swipe_to_seek", true)
   val swipeToSubtitleSeek = preferenceStore.getBoolean("swipe_to_subtitle_seek", false)
   val moveSubtitleByDragging = preferenceStore.getBoolean("move_subtitle_by_dragging", true)
-  val horizontalSwipeSensitivity = preferenceStore.getFloat("horizontal_swipe_sensitivity", 0.05f)
+  val horizontalSwipeSensitivity = preferenceStore.getFloat("horizontal_swipe_sensitivity", 0.05f) // legacy, unused since v0.33
+  // Swipe seek with speed-dependent acceleration
+  val swipeSeekSlowSecPerCm = preferenceStore.getFloat("swipe_seek_slow_sec_per_cm", 1.0f)
+  val swipeSeekFullScreenMinutes = preferenceStore.getFloat("swipe_seek_full_screen_minutes", 5.0f)
+  val swipeSeekThresholdCmPerSec = preferenceStore.getFloat("swipe_seek_threshold_cm_per_sec", 3.0f)
+  val swipeSeekAccelPower = preferenceStore.getFloat("swipe_seek_accel_power", 2.0f)
 
   val customAspectRatios = preferenceStore.getStringSet("custom_aspect_ratios", emptySet())
 
@@ -87,6 +103,8 @@ class PlayerPreferences(
 
   // Custom Buttons - JSON List
   val customButtons = preferenceStore.getString("custom_buttons_json", "[]")
+  // Profile (zestawy) własnych przycisków: aktywny + zapisane JSON-y
+  val customButtonProfiles = preferenceStore.getString("custom_buttons_profiles_json", "")
 
   // Ambience Mode
   val isAmbientEnabled = preferenceStore.getBoolean("ambient_enabled", false)

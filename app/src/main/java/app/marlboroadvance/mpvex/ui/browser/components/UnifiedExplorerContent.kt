@@ -38,6 +38,8 @@ import app.marlboroadvance.mpvex.ui.browser.states.EmptyState
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.presentation.components.pullrefresh.PullRefreshBox
 import app.marlboroadvance.mpvex.ui.browser.LocalNavigationBarHeight
+import androidx.compose.ui.res.stringResource
+import app.marlboroadvance.mpvex.R
 
 @Composable
 fun <T> UnifiedExplorerContent(
@@ -49,8 +51,8 @@ fun <T> UnifiedExplorerContent(
   onLongClick: (T) -> Unit,
   onToggleSelection: (T) -> Unit,
   modifier: Modifier = Modifier,
-  emptyTitle: String = "No items",
-  emptyMessage: String = "This folder is empty",
+  emptyTitle: String = stringResource(R.string.explorer_no_items),
+  emptyMessage: String = stringResource(R.string.explorer_folder_empty),
   emptyIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Filled.VideoLibrary,
   onThumbClick: ((T) -> Unit)? = null,
   isRefreshing: MutableState<Boolean>? = null,
@@ -224,7 +226,7 @@ fun <T> UnifiedExplorerContent(
           // --- FOLDERS SECTION ---
           if (folderItems.isNotEmpty()) {
             item(key = "folders_header") {
-              SectionHeader(title = "Folders (${folderItems.size})")
+              SectionHeader(title = stringResource(R.string.explorer_folders_header, folderItems.size))
             }
 
             if (mediaLayoutMode == MediaLayoutMode.GRID) {
@@ -329,7 +331,7 @@ fun <T> UnifiedExplorerContent(
           // --- MEDIA SECTION ---
           if (videoItems.isNotEmpty()) {
             item(key = "media_header") {
-              SectionHeader(title = "Media (${videoItems.size})")
+              SectionHeader(title = stringResource(R.string.explorer_media_header, videoItems.size))
             }
 
             if (mediaLayoutMode == MediaLayoutMode.GRID) {

@@ -53,6 +53,8 @@ import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.HeadsetOff
 import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.outlined.BlurOn
+import androidx.compose.material.icons.outlined.RecordVoiceOver
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.ui.draw.rotate
 import androidx.compose.material3.CircularProgressIndicator
@@ -73,6 +75,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.marlboroadvance.mpvex.preferences.PlayerButton
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.ui.player.Panels
@@ -85,6 +88,8 @@ import app.marlboroadvance.mpvex.ui.player.controls.components.CurrentChapter
 import app.marlboroadvance.mpvex.ui.theme.controlColor
 import app.marlboroadvance.mpvex.ui.theme.spacing
 import dev.vivvvek.seeker.Segment
+import androidx.compose.ui.res.stringResource
+import app.marlboroadvance.mpvex.R
 
 @Composable
 fun RenderPlayerButton(
@@ -240,7 +245,7 @@ fun RenderPlayerButton(
                 modifier = Modifier.size(24.dp)
               )
               Text(
-                text = chapter?.name ?: "Chapters",
+                text = chapter?.name ?: stringResource(R.string.ctrl_chapters),
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -299,7 +304,7 @@ fun RenderPlayerButton(
           ) {
             Icon(
               imageVector = Icons.Default.Speed,
-              contentDescription = "Playback Speed",
+              contentDescription = stringResource(R.string.btn_label_playback_speed),
               tint = if (isSpeedNonOne) activeContentColor else contentColor,
               modifier = Modifier.size(24.dp),
             )
@@ -389,7 +394,7 @@ fun RenderPlayerButton(
                 modifier = Modifier.size(24.dp)
               )
               Text(
-                text = "Rotation",
+                text = stringResource(R.string.ctrl_rotation),
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
               )
@@ -431,7 +436,7 @@ fun RenderPlayerButton(
                 modifier = Modifier.size(24.dp)
               )
               Text(
-                text = "Frame Nav",
+                text = stringResource(R.string.ctrl_frame_nav),
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
               )
@@ -474,7 +479,7 @@ fun RenderPlayerButton(
                     Box(contentAlignment = Alignment.Center) {
                       Icon(
                         imageVector = Icons.Default.FastRewind,
-                        contentDescription = "Previous Frame",
+                        contentDescription = stringResource(R.string.ctrl_prev_frame),
                         tint = contentColor,
                         modifier = Modifier.size(24.dp),
                       )
@@ -517,7 +522,7 @@ fun RenderPlayerButton(
                       Box(contentAlignment = Alignment.Center) {
                         Icon(
                           imageVector = Icons.Default.CameraAlt,
-                          contentDescription = "Take Screenshot",
+                          contentDescription = stringResource(R.string.ctrl_screenshot),
                           tint = contentColor,
                           modifier = Modifier.size(24.dp),
                         )
@@ -540,7 +545,7 @@ fun RenderPlayerButton(
                     Box(contentAlignment = Alignment.Center) {
                       Icon(
                         imageVector = Icons.Default.FastForward,
-                        contentDescription = "Next Frame",
+                        contentDescription = stringResource(R.string.ctrl_next_frame),
                         tint = contentColor,
                         modifier = Modifier.size(24.dp),
                       )
@@ -598,7 +603,7 @@ fun RenderPlayerButton(
           ) {
             Icon(
               imageVector = Icons.Default.ZoomIn,
-              contentDescription = "Video Zoom",
+              contentDescription = stringResource(R.string.btn_label_video_zoom),
               tint = if (isZoomed) activeContentColor else contentColor,
               modifier = Modifier.size(24.dp),
             )
@@ -645,7 +650,7 @@ fun RenderPlayerButton(
                 modifier = Modifier.size(24.dp)
               )
               Text(
-                text = "PiP",
+                text = stringResource(R.string.ctrl_pip),
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
               )
@@ -743,7 +748,7 @@ fun RenderPlayerButton(
                 modifier = Modifier.size(24.dp)
               )
               Text(
-                text = "Lock",
+                text = stringResource(R.string.ctrl_lock),
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
               )
@@ -781,7 +786,7 @@ fun RenderPlayerButton(
                 modifier = Modifier.size(24.dp)
               )
               Text(
-                text = "Audio",
+                text = stringResource(R.string.pref_audio),
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
               )
@@ -820,7 +825,7 @@ fun RenderPlayerButton(
                 modifier = Modifier.size(24.dp)
               )
               Text(
-                text = "Subtitles",
+                text = stringResource(R.string.pref_subtitles),
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
               )
@@ -899,9 +904,9 @@ fun RenderPlayerButton(
               )
               Text(
                 text = when (repeatMode) {
-                    app.marlboroadvance.mpvex.ui.player.RepeatMode.OFF -> "Repeat Off"
-                    app.marlboroadvance.mpvex.ui.player.RepeatMode.ONE -> "Repeat One"
-                    app.marlboroadvance.mpvex.ui.player.RepeatMode.ALL -> "Repeat All"
+                    app.marlboroadvance.mpvex.ui.player.RepeatMode.OFF -> stringResource(R.string.ctrl_repeat_off)
+                    app.marlboroadvance.mpvex.ui.player.RepeatMode.ONE -> stringResource(R.string.ctrl_repeat_one)
+                    app.marlboroadvance.mpvex.ui.player.RepeatMode.ALL -> stringResource(R.string.ctrl_repeat_all)
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
@@ -952,7 +957,7 @@ fun RenderPlayerButton(
                 modifier = Modifier.size(24.dp)
               )
               Text(
-                text = "Skip ${customSkipDuration}s",
+                text = stringResource(R.string.ctrl_skip, customSkipDuration.toString()),
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
               )
@@ -998,7 +1003,7 @@ fun RenderPlayerButton(
                   modifier = Modifier.size(24.dp)
                 )
                 Text(
-                  text = if (shuffleEnabled) "Shuffle On" else "Shuffle Off",
+                  text = if (shuffleEnabled) stringResource(R.string.ctrl_shuffle_on) else stringResource(R.string.ctrl_shuffle_off),
                   style = MaterialTheme.typography.bodyMedium,
                   maxLines = 1,
                 )
@@ -1039,7 +1044,7 @@ fun RenderPlayerButton(
                 modifier = Modifier.size(24.dp)
               )
               Text(
-                text = if (isMirrored) "Mirrored" else "Mirror",
+                text = if (isMirrored) stringResource(R.string.ctrl_mirrored) else stringResource(R.string.ctrl_mirror),
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
               )
@@ -1079,7 +1084,7 @@ fun RenderPlayerButton(
                 modifier = Modifier.size(24.dp).rotate(90f)
               )
               Text(
-                text = if (isVerticalFlipped) "Flipped" else "Flip Vert",
+                text = if (isVerticalFlipped) stringResource(R.string.ctrl_flipped) else stringResource(R.string.ctrl_flip_vert),
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
               )
@@ -1099,7 +1104,7 @@ fun RenderPlayerButton(
             Box(contentAlignment = Alignment.Center) {
               Icon(
                 imageVector = Icons.Default.Flip,
-                contentDescription = "Vertical Flip",
+                contentDescription = stringResource(R.string.btn_label_vertical_flip),
                 tint = if (isVerticalFlipped) activeContentColor else contentColor,
                 modifier = Modifier
                   .padding(MaterialTheme.spacing.smaller)
@@ -1142,7 +1147,7 @@ fun RenderPlayerButton(
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
               )
               Text(
-                text = "Loop",
+                text = stringResource(R.string.ctrl_loop),
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
               )
@@ -1202,7 +1207,7 @@ fun RenderPlayerButton(
                 modifier = Modifier.size(24.dp)
               )
               Text(
-                text = "Background",
+                text = stringResource(R.string.ctrl_background),
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
               )
@@ -1243,7 +1248,7 @@ fun RenderPlayerButton(
                   modifier = Modifier.size(24.dp)
                 )
                 Text(
-                  text = "Ambient",
+                  text = stringResource(R.string.ctrl_ambient),
                   style = MaterialTheme.typography.bodyMedium,
                   maxLines = 1,
                 )
@@ -1271,13 +1276,142 @@ fun RenderPlayerButton(
               Box(contentAlignment = Alignment.Center) {
                 Icon(
                   imageVector = if (isAmbientEnabled) Icons.Filled.BlurOn else Icons.Outlined.BlurOn,
-                  contentDescription = "Ambience Mode",
+                  contentDescription = stringResource(R.string.btn_label_ambient_mode),
                   tint = if (isAmbientEnabled) activeContentColor else contentColor,
                   modifier = Modifier.size(24.dp)
                 )
               }
             }
         }
+    }
+
+    PlayerButton.FRAME_INTERPOLATION -> {
+      val decoderPreferences = org.koin.compose.koinInject<app.marlboroadvance.mpvex.preferences.DecoderPreferences>()
+      val interpolationEnabled by decoderPreferences.frameInterpolation.collectAsState()
+      if (isMoreSheet) {
+        Surface(
+          shape = CircleShape,
+          color = if (interpolationEnabled) activeSurfaceColor else surfaceColor,
+          contentColor = if (interpolationEnabled) activeContentColor else contentColor,
+          border = if (interpolationEnabled) activeBorderColor else borderColor,
+          modifier = Modifier
+            .height(buttonSize)
+            .clip(CircleShape)
+            .clickable { activity.setFrameInterpolation(!interpolationEnabled) }
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
+            modifier = Modifier.padding(horizontal = MaterialTheme.spacing.smaller)
+          ) {
+            Icon(imageVector = Icons.Outlined.Movie, contentDescription = null, modifier = Modifier.size(24.dp))
+            Text(text = stringResource(R.string.ctrl_interpolation), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+          }
+        }
+      } else {
+        Surface(
+          shape = CircleShape,
+          color = if (interpolationEnabled) activeSurfaceColor else surfaceColor,
+          contentColor = if (interpolationEnabled) activeContentColor else contentColor,
+          border = if (interpolationEnabled) activeBorderColor else borderColor,
+          modifier = Modifier
+            .size(buttonSize)
+            .clip(CircleShape)
+            .clickable(
+              interactionSource = remember { MutableInteractionSource() },
+              indication = ripple(bounded = true),
+              onClick = {
+                clickEvent()
+                activity.setFrameInterpolation(!interpolationEnabled)
+              },
+            ),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = Icons.Outlined.Movie,
+              contentDescription = stringResource(R.string.btn_label_frame_interpolation),
+              tint = if (interpolationEnabled) activeContentColor else contentColor,
+              modifier = Modifier.size(24.dp),
+            )
+          }
+        }
+      }
+    }
+
+    PlayerButton.DIALOGUE_ENHANCE -> {
+      // One button, three levels: click cycles 1 -> 2 -> 3 -> off. The icon shows the current level number.
+      val dialogueAudioPreferences = org.koin.compose.koinInject<app.marlboroadvance.mpvex.preferences.AudioPreferences>()
+      val dialogueLevel by dialogueAudioPreferences.dialogueLevel.collectAsState()
+      val dialogueActive = dialogueLevel > 0
+      if (isMoreSheet) {
+        Surface(
+          shape = CircleShape,
+          color = if (dialogueActive) activeSurfaceColor else surfaceColor,
+          contentColor = if (dialogueActive) activeContentColor else contentColor,
+          border = if (dialogueActive) activeBorderColor else borderColor,
+          modifier = Modifier
+            .height(buttonSize)
+            .clip(CircleShape)
+            .clickable { viewModel.cycleDialogueLevel() }
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
+            modifier = Modifier.padding(horizontal = MaterialTheme.spacing.smaller)
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.RecordVoiceOver,
+              contentDescription = null,
+              modifier = Modifier.size(24.dp)
+            )
+            Text(
+              text = if (dialogueActive) {
+                stringResource(R.string.ctrl_dialogue_level, dialogueLevel)
+              } else {
+                stringResource(R.string.ctrl_dialogue)
+              },
+              style = MaterialTheme.typography.bodyMedium,
+              maxLines = 1,
+            )
+          }
+        }
+      } else {
+        Surface(
+          shape = CircleShape,
+          color = if (dialogueActive) activeSurfaceColor else surfaceColor,
+          contentColor = if (dialogueActive) activeContentColor else contentColor,
+          border = if (dialogueActive) activeBorderColor else borderColor,
+          modifier = Modifier
+            .size(buttonSize)
+            .clip(CircleShape)
+            .clickable(
+              interactionSource = remember { MutableInteractionSource() },
+              indication = ripple(bounded = true),
+              onClick = {
+                clickEvent()
+                viewModel.cycleDialogueLevel()
+              },
+            ),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = Icons.Outlined.RecordVoiceOver,
+              contentDescription = stringResource(R.string.btn_label_dialogue_enhance),
+              tint = if (dialogueActive) activeContentColor else contentColor.copy(alpha = 0.7f),
+              modifier = Modifier.size(24.dp),
+            )
+            if (dialogueActive) {
+              Text(
+                text = dialogueLevel.toString(),
+                fontSize = 11.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                color = activeContentColor,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 4.dp),
+              )
+            }
+          }
+        }
+      }
     }
 
     PlayerButton.NONE -> { /* Do nothing */
