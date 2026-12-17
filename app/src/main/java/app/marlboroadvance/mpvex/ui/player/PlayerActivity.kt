@@ -1138,6 +1138,8 @@ class PlayerActivity :
     stallWatchJob?.cancel()
     val url = currentStreamUrl ?: return
     if (!HttpUtils.isNetworkStream(url.toUri())) return
+    // HLS retries segments itself (and a reopen would only hammer a rate-limiting server again)
+    if (url.lowercase().contains(".m3u8")) return
     stallWatchJob = lifecycleScope.launch {
       var stalledSec = 0
       while (!isFinishing) {
@@ -1675,6 +1677,9 @@ class PlayerActivity :
       "demuxer-readahead-secs" to "120",
       "cache-pause-wait" to "3",
       "stream-lavf-o" to "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=20",
+      // HLS: servers that rate-limit (HTTP 429) must not make ffmpeg skip segments (permanent holes).
+      // Keep retrying a failed segment (about 0.4 s apart) instead of dropping it after a few tries.
+      "demuxer-lavf-o" to "seg_max_retry=600",
     )
     // User-configurable network options (Settings > Network streams). Risky ones are off by default.
     val np = networkPreferences
