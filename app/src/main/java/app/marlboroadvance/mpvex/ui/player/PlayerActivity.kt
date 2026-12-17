@@ -1126,6 +1126,48 @@ class PlayerActivity :
     }
   }
 
+  private var stallWatchJob: kotlinx.coroutines.Job? = null
+
+  /**
+   * Watches a network stream for a silent stall: playback starved (paused-for-cache) while nothing
+   * is being downloaded. mpv/ffmpeg often raise no error then, so the normal recovery never runs and
+   * the stream later resumes from a point far ahead. After [STALL_RECOVERY_SECONDS] the stream is
+   * reopened from the last played position instead.
+   */
+  private fun startStallWatchdog() {
+    stallWatchJob?.cancel()
+    val url = currentStreamUrl ?: return
+    if (!HttpUtils.isNetworkStream(url.toUri())) return
+    stallWatchJob = lifecycleScope.launch {
+      var stalledSec = 0
+      while (!isFinishing) {
+        delay(2000)
+        if (player.isExiting) break
+        val starved = MPVLib.getPropertyBoolean("paused-for-cache") == true
+        val speed = MPVLib.getPropertyInt("cache-speed") ?: 0
+        if (starved && speed < 1024) stalledSec += 2 else stalledSec = 0
+        if (stalledSec >= STALL_RECOVERY_SECONDS) {
+          stalledSec = 0
+          Log.w(TAG, "Stream stalled for ${STALL_RECOVERY_SECONDS}s without data, reopening from last position")
+          recoverStreamAfterError()
+        }
+      }
+    }
+  }
+
+  /**
+   * True when mpv reported end of file on a network stream far before the real end
+   * (connection closed early). Then the stream is reopened from the last position instead
+   * of finishing, advancing the playlist or closing the player.
+   */
+  private fun isPrematureStreamEof(): Boolean {
+    val url = currentStreamUrl ?: return false
+    if (!HttpUtils.isNetworkStream(url.toUri())) return false
+    val dur = MPVLib.getPropertyDouble("duration") ?: return false
+    val pos = MPVLib.getPropertyDouble("time-pos") ?: return false
+    return dur > 60 && dur - pos > 30 && streamRecoveryAttempts < MAX_STREAM_RECOVERY_ATTEMPTS
+  }
+
   /** Called after FILE_LOADED: clears the one-shot start position and the attempt counter. */
   private fun onStreamLoadedAfterRecovery() {
     if (streamRecoveryReload) {
@@ -1632,7 +1674,7 @@ class PlayerActivity :
       "demuxer-max-back-bytes" to "50MiB",
       "demuxer-readahead-secs" to "120",
       "cache-pause-wait" to "3",
-      "stream-lavf-o" to "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5",
+      "stream-lavf-o" to "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=20",
     )
     // User-configurable network options (Settings > Network streams). Risky ones are off by default.
     val np = networkPreferences
@@ -2086,6 +2128,11 @@ class PlayerActivity :
    * @param isEof true if end of file reached
    */
   private fun handleEndOfFile(isEof: Boolean) {
+    if (isEof && isPrematureStreamEof()) {
+      Log.w(TAG, "Premature EOF on network stream, reopening from last position")
+      recoverStreamAfterError()
+      return
+    }
     if (isEof) {
       // Save state immediately when EOF is reached
       saveVideoPlaybackState(fileName)
@@ -2220,6 +2267,7 @@ class PlayerActivity :
     when (eventId) {
       MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED -> {
         onStreamLoadedAfterRecovery()
+        startStallWatchdog()
         handleFileLoaded()
         ensureDialogueFilter()
         isReady = true
@@ -4005,6 +4053,7 @@ class PlayerActivity :
     private const val POSITION_NOT_SET = 0
     private const val MAX_STREAM_RECOVERY_ATTEMPTS = 3
     private const val NETWORK_WAIT_SECONDS = 120
+    private const val STALL_RECOVERY_SECONDS = 24
     private val EXPIRED_LINK_STATUSES = setOf(401, 403, 404, 410)
 
     /**
