@@ -1201,6 +1201,9 @@ To access private space, long press on the app name at the top of the main scree
     <string name="pref_net_seconds">%1$d s</string>
     <string name="pref_net_timeout">Network timeout</string>
     <string name="pref_net_timeout_summary">%1$d s. After this time without data the connection is retried or the stream is switched to Media3. Use a longer time for slow servers. A value in mpv.conf takes precedence.</string>
+    <string name="pref_net_connections">Parallel connections</string>
+    <string name="pref_net_connections_off">Off (single connection)</string>
+    <string name="pref_net_connections_summary">%1$d. The stream is downloaded in many parts at once, in order from the current position, so the total speed is higher on slow servers. Applies to all http(s) streams from the next start. 1 = off. Too many connections can make some servers answer with errors (429); the app then slows down automatically.</string>
     <string name="pref_net_buffer_before_start">Buffer before start</string>
     <string name="pref_net_buffer_before_start_summary">Playback starts after the buffer fills, with fewer stutters at the beginning. Start is a few seconds later.</string>
     <string name="pref_net_hls_quality">HLS quality</string>

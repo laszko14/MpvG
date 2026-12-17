@@ -1117,7 +1117,7 @@ class PlayerActivity :
             recoveryStartSet = true
             safeSetPropertyString("start", positionSec.toString())
           }
-          MPVLib.command("loadfile", url, "replace")
+          MPVLib.command("loadfile", proxiedUrl(url), "replace")
         }
         return@launch
       }
@@ -2016,8 +2016,23 @@ class PlayerActivity :
     return if (uri.startsWith("content://")) {
       uri.toUri().openContentFd(this)
     } else {
-      uri
+      proxiedUrl(uri)
     }
+  }
+
+  /**
+   * Network streams are played through the local multi-connection proxy (many parts at once).
+   * Returns [url] unchanged for local files, DASH, other protocols, when the number of connections
+   * is 1, or when the proxy cannot start. [currentStreamUrl] always keeps the original address.
+   */
+  private fun proxiedUrl(url: String): String {
+    val connections = networkPreferences.connections.get()
+    if (connections <= 1) return url
+    val scheme = url.substringBefore(':', "").lowercase()
+    if (scheme != "http" && scheme != "https") return url
+    if (url.lowercase().substringBefore('?').endsWith(".mpd")) return url
+    val ua = intentUserAgent ?: runCatching { MPVLib.getPropertyString("user-agent") }.getOrNull()
+    return app.marlboroadvance.mpvex.ui.player.proxy.StreamProxy.urlFor(url, currentStreamHeaders, ua, connections) ?: url
   }
 
   /**
@@ -3804,7 +3819,7 @@ class PlayerActivity :
     // Load the new video
     // Avoid blocking UI thread while mpv opens network streams (e.g., HLS).
     lifecycleScope.launch(Dispatchers.Default) {
-      MPVLib.command("loadfile", playableUri)
+      MPVLib.command("loadfile", proxiedUrl(playableUri))
     }
 
     // Update media title (this will trigger UI update)

@@ -31,6 +31,12 @@ class NetworkPreferences(
   /** mpv `cache-pause-initial`: start only after the buffer has filled. */
   val bufferBeforeStart = preferenceStore.getBoolean("net_buffer_before_start", true)
 
+  /**
+   * Parallel connections of the local download proxy (many parts at once, like a download manager).
+   * 1 = off, the player connects to the server directly.
+   */
+  val connections = preferenceStore.getInt("net_connections", 16)
+
   val hlsQuality = preferenceStore.getEnum("net_hls_quality", HlsQuality.Max)
 
   /** mpv `force-seekable`: allows seeking inside the cache on servers without Range support. */

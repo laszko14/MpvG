@@ -1206,6 +1206,9 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="pref_net_seconds">%1$d s</string>
     <string name="pref_net_timeout">Limit czasu sieci</string>
     <string name="pref_net_timeout_summary">%1$d s. Po tym czasie bez danych połączenie jest ponawiane albo strumień przechodzi na Media3. Dla wolnych serwerów wybierz dłuższy czas. Wartość z mpv.conf ma pierwszeństwo.</string>
+    <string name="pref_net_connections">Równoległe połączenia</string>
+    <string name="pref_net_connections_off">Wyłączone (jedno połączenie)</string>
+    <string name="pref_net_connections_summary">%1$d. Strumień jest pobierany w wielu częściach naraz, po kolei od aktualnej pozycji, więc łączna prędkość jest większa przy wolnych serwerach. Dotyczy wszystkich strumieni http(s) od następnego uruchomienia. 1 = wyłączone. Zbyt wiele połączeń może wywołać błędy serwera (429); aplikacja sama wtedy zwalnia.</string>
     <string name="pref_net_buffer_before_start">Buforuj przed startem</string>
     <string name="pref_net_buffer_before_start_summary">Odtwarzanie rusza po napełnieniu bufora, więc na początku jest mniej przycięć. Start następuje o kilka sekund później.</string>
     <string name="pref_net_hls_quality">Jakość HLS</string>

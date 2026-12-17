@@ -34,6 +34,7 @@ import org.koin.compose.koinInject
 @Serializable
 object NetworkPreferencesScreen : Screen {
   private val timeoutValues = listOf(10, 15, 30, 60)
+  private val connectionValues = listOf(1, 2, 4, 8, 16, 32, 64)
 
   @OptIn(ExperimentalMaterial3Api::class)
   @Composable
@@ -86,6 +87,21 @@ object NetworkPreferencesScreen : Screen {
                 summary = {
                   Text(
                     text = stringResource(R.string.pref_net_timeout_summary, timeout),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
+              PreferenceDivider()
+              val connections by preferences.connections.collectAsState()
+              ListPreference(
+                value = connections,
+                onValueChange = preferences.connections::set,
+                values = connectionValues,
+                valueToText = { AnnotatedString(if (it == 1) context.getString(R.string.pref_net_connections_off) else it.toString()) },
+                title = { Text(stringResource(R.string.pref_net_connections)) },
+                summary = {
+                  Text(
+                    text = stringResource(R.string.pref_net_connections_summary, connections),
                     color = MaterialTheme.colorScheme.outline,
                   )
                 },
