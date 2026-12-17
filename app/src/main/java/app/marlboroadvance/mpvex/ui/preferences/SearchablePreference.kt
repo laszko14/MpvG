@@ -223,9 +223,8 @@ object SearchablePreferences {
                 screen = PlayerPreferencesScreen,
             ))
             add(SearchablePreference(
-                titleRes = R.string.pref_player_gestures_horizontal_swipe_sensitivity,
-                summaryRes = R.string.pref_player_gestures_horizontal_swipe_sensitivity_summary,
-                keywords = listOf("horizontal", "swipe", "sensitivity", "seek", "distance", "speed"),
+                titleRes = R.string.pref_swipe_seek_slow,
+                keywords = listOf("horizontal", "swipe", "sensitivity", "seek", "distance", "speed", "acceleration", "przewijanie"),
                 categoryRes = R.string.pref_player,
                 screen = PlayerPreferencesScreen,
             ))

@@ -1336,4 +1336,12 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="cb_hit_area_note">Obszar kliknięcia liczy się w komórkach siatki: od komórki przycisku w stronę środka ekranu i w dół. Widoczny jako przerywany prostokąt tylko w podglądzie, w odtwarzaczu niewidoczny. Gdy obszary się nakładają, dotyk trafia w najbliższy przycisk.</string>
     <string name="cb_global_opacity">Krycie wszystkich własnych przycisków</string>
     <string name="cb_global_opacity_note">Mnoży krycie tła każdego przycisku i zachowuje różnice między nimi. 100% = bez zmian.</string>
+    <string name="pref_swipe_seek_slow">Wolne przesuwanie: sekundy na cm</string>
+    <string name="pref_swipe_seek_slow_value">Dokładne szukanie: %1$.1f s na 1 cm ruchu palca</string>
+    <string name="pref_swipe_seek_fast">Szybkie przesuwanie: zasięg na cały ekran (min)</string>
+    <string name="pref_swipe_seek_fast_value">Szybkie pociągnięcie przez cały ekran przewija do %1$.1f min</string>
+    <string name="pref_swipe_seek_threshold">Próg przyspieszenia (cm/s)</string>
+    <string name="pref_swipe_seek_threshold_value">Przyspieszanie zaczyna się powyżej %1$.1f cm/s, pełne przy 3-krotności</string>
+    <string name="pref_swipe_seek_power">Krzywa przyspieszenia</string>
+    <string name="pref_swipe_seek_power_value">Potęga %1$.1f (1 = liniowo, więcej = bardziej gwałtownie)</string>
 </resources>

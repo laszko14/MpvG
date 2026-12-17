@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -120,7 +121,11 @@ fun GestureHandler(
   val horizontalSwipeToSeek by playerPreferences.horizontalSwipeToSeek.collectAsState()
   val swipeToSubtitleSeek by playerPreferences.swipeToSubtitleSeek.collectAsState()
   val moveSubtitleByDragging by playerPreferences.moveSubtitleByDragging.collectAsState()
-  val horizontalSwipeSensitivity by playerPreferences.horizontalSwipeSensitivity.collectAsState()
+  val swipeSeekSlowSecPerCm by playerPreferences.swipeSeekSlowSecPerCm.collectAsState()
+  val swipeSeekFullScreenMinutes by playerPreferences.swipeSeekFullScreenMinutes.collectAsState()
+  val swipeSeekThresholdCmPerSec by playerPreferences.swipeSeekThresholdCmPerSec.collectAsState()
+  val swipeSeekAccelPower by playerPreferences.swipeSeekAccelPower.collectAsState()
+  val swipeXdpi = LocalContext.current.resources.displayMetrics.xdpi
   var isLongPressing by remember { mutableStateOf(false) }
   var isDynamicSpeedControlActive by remember { mutableStateOf(false) }
   var dynamicSpeedStartX by remember { mutableStateOf(0f) }
@@ -961,8 +966,14 @@ fun GestureHandler(
           var hasStartedSeeking = false
           var hasTriggeredSubSeek = false
           var initialVideoPosition = 0f
-          // Use the sensitivity preference instead of hardcoded value
-          val seekSensitivity = horizontalSwipeSensitivity
+          // Speed-dependent seeking: slow finger = fine seek (s/cm), fast finger = up to a full-screen range
+          val pxPerCm = (swipeXdpi / 2.54f).coerceAtLeast(1f)
+          val screenWidthCm = (size.width / pxPerCm).coerceAtLeast(1f)
+          val slowRate = swipeSeekSlowSecPerCm
+          val fastRate = maxOf(slowRate, swipeSeekFullScreenMinutes * 60f / screenWidthCm)
+          val thresholdSpeed = swipeSeekThresholdCmPerSec.coerceAtLeast(0.1f)
+          var seekOffset = 0f
+          var smoothSpeed = 0f
           
           do {
             val event = awaitPointerEvent()
@@ -1013,7 +1024,13 @@ fun GestureHandler(
 
                   if (gestureType == "horizontal_seek" && hasStartedSeeking) {
                     // Calculate seek amount based on horizontal movement
-                    val seekAmount = deltaX * seekSensitivity
+                    val dxCm = (currentPosition.x - change.previousPosition.x) / pxPerCm
+                    val dtSec = (change.uptimeMillis - change.previousUptimeMillis).coerceAtLeast(1L) / 1000f
+                    smoothSpeed = 0.6f * smoothSpeed + 0.4f * (abs(dxCm) / dtSec)
+                    val t = ((smoothSpeed - thresholdSpeed) / (2f * thresholdSpeed)).coerceIn(0f, 1f)
+                    val rate = slowRate + (fastRate - slowRate) * t.pow(swipeSeekAccelPower)
+                    seekOffset += dxCm * rate
+                    val seekAmount = seekOffset
                     val targetPosition = (initialVideoPosition + seekAmount).coerceAtLeast(0f)
                     val maxDuration = duration?.toFloat() ?: 0f
                     val clampedPosition = targetPosition.coerceAtMost(maxDuration)

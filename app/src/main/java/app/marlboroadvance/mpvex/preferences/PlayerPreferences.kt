@@ -35,7 +35,12 @@ class PlayerPreferences(
   val horizontalSwipeToSeek = preferenceStore.getBoolean("horizontal_swipe_to_seek", true)
   val swipeToSubtitleSeek = preferenceStore.getBoolean("swipe_to_subtitle_seek", false)
   val moveSubtitleByDragging = preferenceStore.getBoolean("move_subtitle_by_dragging", true)
-  val horizontalSwipeSensitivity = preferenceStore.getFloat("horizontal_swipe_sensitivity", 0.05f)
+  val horizontalSwipeSensitivity = preferenceStore.getFloat("horizontal_swipe_sensitivity", 0.05f) // legacy, unused since v0.33
+  // Swipe seek with speed-dependent acceleration
+  val swipeSeekSlowSecPerCm = preferenceStore.getFloat("swipe_seek_slow_sec_per_cm", 1.0f)
+  val swipeSeekFullScreenMinutes = preferenceStore.getFloat("swipe_seek_full_screen_minutes", 5.0f)
+  val swipeSeekThresholdCmPerSec = preferenceStore.getFloat("swipe_seek_threshold_cm_per_sec", 3.0f)
+  val swipeSeekAccelPower = preferenceStore.getFloat("swipe_seek_accel_power", 2.0f)
 
   val customAspectRatios = preferenceStore.getStringSet("custom_aspect_ratios", emptySet())
 

@@ -352,24 +352,78 @@ object PlayerPreferencesScreen : Screen {
 
               PreferenceDivider()
               
-              val horizontalSwipeSensitivity by preferences.horizontalSwipeSensitivity.collectAsState()
+              val swipeSeekSlowSecPerCm by preferences.swipeSeekSlowSecPerCm.collectAsState()
               SliderPreference(
-                value = horizontalSwipeSensitivity,
-                onValueChange = { preferences.horizontalSwipeSensitivity.set(it.toFixed(3)) },
-                title = { Text(stringResource(R.string.pref_player_gestures_horizontal_swipe_sensitivity)) },
-                valueRange = 0.020f..0.1f,
+                value = swipeSeekSlowSecPerCm,
+                onValueChange = { preferences.swipeSeekSlowSecPerCm.set(it.toFixed(1)) },
+                title = { Text(stringResource(R.string.pref_swipe_seek_slow)) },
+                valueRange = 0.2f..5f,
                 summary = {
-                  val sensitivityPercent = (horizontalSwipeSensitivity * 1000).toInt()
                   Text(
-                    stringResource(R.string.pp_sensitivity_current, sensitivityPercent, stringResource(if (sensitivityPercent < 30) R.string.pp_level_low else if (sensitivityPercent < 55) R.string.pp_level_medium else R.string.pp_level_high)),
+                    stringResource(R.string.pref_swipe_seek_slow_value, swipeSeekSlowSecPerCm),
                     color = MaterialTheme.colorScheme.outline,
                   )
                 },
-                onSliderValueChange = { preferences.horizontalSwipeSensitivity.set(it.toFixed(3)) },
-                sliderValue = horizontalSwipeSensitivity,
+                onSliderValueChange = { preferences.swipeSeekSlowSecPerCm.set(it.toFixed(1)) },
+                sliderValue = swipeSeekSlowSecPerCm,
               )
-              
+
               PreferenceDivider()
+
+              val swipeSeekFullScreenMinutes by preferences.swipeSeekFullScreenMinutes.collectAsState()
+              SliderPreference(
+                value = swipeSeekFullScreenMinutes,
+                onValueChange = { preferences.swipeSeekFullScreenMinutes.set(it.toFixed(1)) },
+                title = { Text(stringResource(R.string.pref_swipe_seek_fast)) },
+                valueRange = 1f..30f,
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_swipe_seek_fast_value, swipeSeekFullScreenMinutes),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+                onSliderValueChange = { preferences.swipeSeekFullScreenMinutes.set(it.toFixed(1)) },
+                sliderValue = swipeSeekFullScreenMinutes,
+              )
+
+              PreferenceDivider()
+
+              val swipeSeekThresholdCmPerSec by preferences.swipeSeekThresholdCmPerSec.collectAsState()
+              SliderPreference(
+                value = swipeSeekThresholdCmPerSec,
+                onValueChange = { preferences.swipeSeekThresholdCmPerSec.set(it.toFixed(1)) },
+                title = { Text(stringResource(R.string.pref_swipe_seek_threshold)) },
+                valueRange = 1f..10f,
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_swipe_seek_threshold_value, swipeSeekThresholdCmPerSec),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+                onSliderValueChange = { preferences.swipeSeekThresholdCmPerSec.set(it.toFixed(1)) },
+                sliderValue = swipeSeekThresholdCmPerSec,
+              )
+
+              PreferenceDivider()
+
+              val swipeSeekAccelPower by preferences.swipeSeekAccelPower.collectAsState()
+              SliderPreference(
+                value = swipeSeekAccelPower,
+                onValueChange = { preferences.swipeSeekAccelPower.set(it.toFixed(1)) },
+                title = { Text(stringResource(R.string.pref_swipe_seek_power)) },
+                valueRange = 1f..4f,
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_swipe_seek_power_value, swipeSeekAccelPower),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+                onSliderValueChange = { preferences.swipeSeekAccelPower.set(it.toFixed(1)) },
+                sliderValue = swipeSeekAccelPower,
+              )
+
+              PreferenceDivider()
+
               
               val holdForMultipleSpeed by preferences.holdForMultipleSpeed.collectAsState()
               SliderPreference(
