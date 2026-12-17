@@ -1705,7 +1705,10 @@ class PlayerActivity :
     net["cache-pause-initial"] = "yes"
     net["hls-bitrate"] = "max"
     val lower = url?.lowercase()?.substringBefore('?').orEmpty()
-    val isPlaylist = lower.endsWith(".m3u8") || lower.endsWith(".m3u") || lower.endsWith(".mpd")
+    // BrowserG links often have no .m3u8/.mpd (tokenized paths): the MIME type or its stream info says what it is
+    val mime = intent.type?.lowercase().orEmpty()
+    val isPlaylist = lower.endsWith(".m3u8") || lower.endsWith(".m3u") || lower.endsWith(".mpd") ||
+      "mpegurl" in mime || "dash+xml" in mime || browserGInfo?.type == "hls" || browserGInfo?.type == "dash"
     // Plain files (mp4 with the index at the end, mkv): mpv must be able to jump to the end of the file and back,
     // otherwise it reads the whole file first. Playlists do not need it.
     net["force-seekable"] = if (url != null && !isPlaylist) "yes" else "no"
@@ -4045,7 +4048,7 @@ class PlayerActivity :
     val uri = extractUriFromIntent(intent)
     return if (uri != null && (uri.scheme?.startsWith("http") == true || uri.scheme == "rtmp" || uri.scheme == "ftp" || uri.scheme == "rtsp" || uri.scheme == "mms")) {
       // For remote protocols: hash the URI so position is per-episode or per-stream.
-      "${fileName}_${uri.toString().hashCode()}"
+      "${fileName}_${stableStreamKey(uri).hashCode()}"
     } else {
       // For local/file uris and unknown: just use fileName.
       fileName
@@ -4058,9 +4061,24 @@ class PlayerActivity :
    * For local/offline files, uses fileName (display name or path).
    * For network URIs (http/https/rtmp/etc.), uses a hash of the URI string to distinguish different streams.
    */
+  /**
+   * Address without short-lived token parameters, so the same video sent again with a fresh link
+   * (BrowserG, 1DM) keeps its saved position.
+   */
+  private fun stableStreamKey(uri: Uri): String {
+    if (uri.scheme?.startsWith("http") != true) return uri.toString()
+    val names = runCatching { uri.queryParameterNames }.getOrNull() ?: return uri.toString()
+    if (names.none { it.lowercase() in VOLATILE_URL_PARAMS }) return uri.toString()
+    val builder = uri.buildUpon().clearQuery()
+    names.filter { it.lowercase() !in VOLATILE_URL_PARAMS }.forEach { name ->
+      uri.getQueryParameters(name).forEach { builder.appendQueryParameter(name, it) }
+    }
+    return builder.build().toString()
+  }
+
   private fun getMediaIdentifierFromUri(uri: Uri, fileName: String): String {
     return if (uri.scheme?.startsWith("http") == true || uri.scheme == "rtmp" || uri.scheme == "ftp" || uri.scheme == "rtsp" || uri.scheme == "mms") {
-      "${fileName}_${uri.toString().hashCode()}"
+      "${fileName}_${stableStreamKey(uri).hashCode()}"
     } else {
       fileName
     }
@@ -4162,6 +4180,13 @@ class PlayerActivity :
 
 
   companion object {
+    /** Query parameters that change with every link (tokens, signatures, expiry); ignored for the resume key. */
+    private val VOLATILE_URL_PARAMS = setOf(
+      "token", "tok", "sig", "signature", "expires", "expire", "exp", "e", "st", "ip", "clientip", "hash", "md5",
+      "auth", "key", "policy", "hdnts", "hdnea", "x-amz-signature", "x-amz-date", "x-amz-expires", "x-amz-credential",
+      "x-amz-security-token", "key-pair-id", "validfrom", "validto", "wmsauthsign",
+    )
+
     private const val SAVE_JOB_WAIT_MS = 1_000L
 
     /**
