@@ -2,12 +2,18 @@
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
     "allow": [
-      "Bash(./gradlew *)",
+      "Bash(./gradlew compileDebugKotlin)",
+      "Bash(./gradlew :app:compileDebugKotlin)",
       "Bash(git status *)",
       "Bash(git diff *)",
       "Bash(git log *)"
     ],
     "ask": [
+      "Bash(*gradlew *assemble*)",
+      "Bash(*gradlew *bundle*)",
+      "Bash(*gradlew *package*)",
+      "Bash(*gradlew *install*)",
+      "Bash(*gradlew *build*)",
       "Bash(git add *)",
       "Bash(git commit *)",
       "Bash(git push *)",
