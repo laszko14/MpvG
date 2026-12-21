@@ -1298,6 +1298,11 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="cb_margin_top">Margines górny</string>
     <string name="cb_border">Grubość ramki</string>
     <string name="cb_corner">Zaokrąglenie kwadratu</string>
+    <string name="cb_bg_style">Styl tła</string>
+    <string name="cb_style_flat">Płaski</string>
+    <string name="cb_style_glass3d">Szkło 3D</string>
+    <string name="cb_uniform_size">Jednakowy rozmiar wszystkich przycisków</string>
+    <string name="cb_uniform_size_summary">Wszystkie przyciski Lua mają rozmiar komórki siatki; napis i ikona skalują się w środku</string>
     <string name="cb_position">Pozycja</string>
     <string name="cb_position_auto">Automatyczna</string>
     <string name="cb_position_cell">Kolumna %1$d, rząd %2$d</string>

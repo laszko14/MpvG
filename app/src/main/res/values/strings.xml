@@ -1293,6 +1293,11 @@ To access private space, long press on the app name at the top of the main scree
     <string name="cb_margin_top">Top margin</string>
     <string name="cb_border">Border thickness</string>
     <string name="cb_corner">Rounded square corner radius</string>
+    <string name="cb_bg_style">Background style</string>
+    <string name="cb_style_flat">Flat</string>
+    <string name="cb_style_glass3d">3D glass</string>
+    <string name="cb_uniform_size">Same size for all buttons</string>
+    <string name="cb_uniform_size_summary">All Lua buttons use the grid cell size; text and icon scale inside</string>
     <string name="cb_position">Position</string>
     <string name="cb_position_auto">Automatic</string>
     <string name="cb_position_cell">Column %1$d, row %2$d</string>
