@@ -143,16 +143,19 @@ fun CustomButtonChip(
     onLongClick: (() -> Unit)? = null,
     interactionSource: androidx.compose.foundation.interaction.MutableInteractionSource? = null,
 ) {
-    val s = button.sizePercent.coerceIn(50, 200) / 100f
-    val a = button.opacityPercent.coerceIn(0, 100) / 100f * (grid.globalOpacityPercent.coerceIn(0, 100) / 100f)
-    val fontSp = button.fontSp.coerceIn(8, 32) * s
-    val shape = when (button.shape) {
+    val s = grid.sizePercent.coerceIn(50, 200) / 100f
+    val a = grid.opacityPercent.coerceIn(0, 100) / 100f
+    val fontSp = grid.fontSp.coerceIn(8, 32) * s
+    val shapeType = grid.shape
+    val shape = when (shapeType) {
         CB_SHAPE_SQUARE -> RoundedCornerShape((grid.squareCornerDp.coerceIn(2, 30) * s).dp)
         CB_SHAPE_CIRCLE -> CircleShape
         else -> RoundedCornerShape(50)
     }
-    val base = if (button.bgColor != 0) Color(button.bgColor) else Color(0xFF14141C)
-    val textColor = if (button.textColor != 0) Color(button.textColor) else Color.White
+    val bgInt = if (button.bgColor != 0) button.bgColor else grid.bgColor
+    val textInt = if (button.textColor != 0) button.textColor else grid.textColor
+    val base = if (bgInt != 0) Color(bgInt) else Color(0xFF14141C)
+    val textColor = if (textInt != 0) Color(textInt) else Color.White
     val icon = customButtonIcons[button.icon]
     val showText = icon == null || !button.iconOnly
     val minSide = (fontSp * 2.5f).dp
@@ -230,15 +233,15 @@ fun CustomButtonChip(
         m = m.indication(src, ripple())
     }
     val sizeMod = when {
-        uniform && button.shape == CB_SHAPE_CIRCLE -> Modifier.size(uMin)
+        uniform && shapeType == CB_SHAPE_CIRCLE -> Modifier.size(uMin)
         uniform -> Modifier.size(uW, uH)
         else -> Modifier.defaultMinSize(
-            minWidth = if (button.shape == CB_SHAPE_CIRCLE || !showText) minSide else 0.dp,
+            minWidth = if (shapeType == CB_SHAPE_CIRCLE || !showText) minSide else 0.dp,
             minHeight = minSide,
         )
     }
     var textScale by remember(button.title, fontSp, uniform) { mutableStateOf(1f) }
-    val iconSize = if (uniform) minOf(fontSp * 1.4f, (if (button.shape == CB_SHAPE_CIRCLE) uMin else uH).value * 0.6f).dp
+    val iconSize = if (uniform) minOf(fontSp * 1.4f, (if (shapeType == CB_SHAPE_CIRCLE) uMin else uH).value * 0.6f).dp
     else (fontSp * 1.4f).dp
     Box(modifier = m.then(sizeMod), contentAlignment = Alignment.Center) {
         Row(
@@ -254,7 +257,7 @@ fun CustomButtonChip(
                     text = button.title,
                     color = textColor,
                     fontSize = (fontSp * textScale).sp,
-                    fontWeight = if (button.bold) FontWeight.Bold else FontWeight.Normal,
+                    fontWeight = if (grid.bold) FontWeight.Bold else FontWeight.Normal,
                     style = MaterialTheme.typography.labelLarge.copy(
                         shadow = Shadow(Color.Black.copy(alpha = 0.55f), blurRadius = 4f),
                     ),

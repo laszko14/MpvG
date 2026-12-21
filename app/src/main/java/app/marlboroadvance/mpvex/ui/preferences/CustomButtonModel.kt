@@ -60,7 +60,52 @@ data class CustomButtonGrid(
     val globalOpacityPercent: Int = 100,
     val bgStyle: Int = CB_STYLE_FLAT,   // CB_STYLE_FLAT / CB_STYLE_GLASS3D
     val uniformSize: Boolean = false,   // wszystkie przyciski o rozmiarze komórki siatki
+    // Globalny wygląd wszystkich przycisków (kolor można nadpisać w pojedynczym przycisku)
+    val lookMigrated: Boolean = false,  // false = stare dane: wygląd przejęty z przycisków przy wczytaniu
+    val shape: Int = CB_SHAPE_PILL,
+    val sizePercent: Int = 100,         // 50..200
+    val opacityPercent: Int = 55,       // 0..100
+    val fontSp: Int = 13,
+    val bold: Boolean = true,
+    val bgColor: Int = 0,               // 0 = domyślny
+    val textColor: Int = 0,             // 0 = domyślny
 )
+
+private fun <T> mostCommon(values: List<T>, default: T): T =
+    values.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: default
+
+/** Migruje wygląd i zdejmuje z przycisków kolory równe globalnym (żeby zmiana globalna działała na wszystkie). */
+fun applyLookMigration(d: CustomButtonSlots): CustomButtonSlots {
+    if (d.grid.lookMigrated) return d
+    val g = migrateLook(d.slots, d.grid)
+    val slots = d.slots.map { b ->
+        b?.copy(
+            bgColor = if (b.bgColor == g.bgColor) 0 else b.bgColor,
+            textColor = if (b.textColor == g.textColor) 0 else b.textColor,
+        )
+    }
+    return d.copy(slots = slots, grid = g)
+}
+
+/** Stare dane miały wygląd w każdym przycisku osobno: globalnie przejmujemy najczęstsze wartości. */
+fun migrateLook(slots: List<CustomButton?>, grid: CustomButtonGrid): CustomButtonGrid {
+    if (grid.lookMigrated) return grid
+    val b = slots.filterNotNull()
+    val d = CustomButtonGrid()
+    if (b.isEmpty()) return grid.copy(lookMigrated = true)
+    val op = mostCommon(b.map { it.opacityPercent }, d.opacityPercent) * grid.globalOpacityPercent / 100
+    return grid.copy(
+        lookMigrated = true,
+        shape = mostCommon(b.map { it.shape }, d.shape),
+        sizePercent = mostCommon(b.map { it.sizePercent }, d.sizePercent),
+        opacityPercent = op.coerceIn(0, 100),
+        globalOpacityPercent = 100,
+        fontSp = mostCommon(b.map { it.fontSp }, d.fontSp),
+        bold = mostCommon(b.map { it.bold }, d.bold),
+        bgColor = mostCommon(b.map { it.bgColor }, 0),
+        textColor = mostCommon(b.map { it.textColor }, 0),
+    )
+}
 
 @Serializable
 data class CustomButtonSlots(
@@ -102,7 +147,7 @@ fun parseCustomButtons(jsonString: String): CustomButtonSlots {
         } else {
             migrateOldSlots(d.slots)
         }
-        return d.copy(slots = slots, version = CB_SLOTS_VERSION)
+        return applyLookMigration(d.copy(slots = slots, version = CB_SLOTS_VERSION))
     }
     runCatching {
         val old = customButtonJson.decodeFromString<List<CustomButton>>(jsonString)

@@ -174,7 +174,7 @@ object CustomButtonScreen : Screen {
         // Profile dialogs
         var showNewProfile by remember { mutableStateOf(false) }
         var showDeleteProfile by remember { mutableStateOf(false) }
-        var gridExpanded by remember { mutableStateOf(false) }
+        var gridExpanded by remember { mutableStateOf(true) }
 
         val exportLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument("text/xml")
@@ -359,34 +359,55 @@ object CustomButtonScreen : Screen {
                             }
                             AnimatedVisibility(visible = gridExpanded) {
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    CbSliderRow(stringResource(R.string.cb_cell_width), "${grid.cellWidthDp} dp", grid.cellWidthDp, 36..120) { grid = grid.copy(cellWidthDp = it) }
-                                    CbSliderRow(stringResource(R.string.cb_cell_height), "${grid.cellHeightDp} dp", grid.cellHeightDp, 28..90) { grid = grid.copy(cellHeightDp = it) }
-                                    CbSliderRow(stringResource(R.string.cb_margin_side), "${grid.marginSideDp} dp", grid.marginSideDp, 0..64) { grid = grid.copy(marginSideDp = it) }
-                                    CbSliderRow(stringResource(R.string.cb_margin_top), "${grid.marginTopDp} dp", grid.marginTopDp, 0..120) { grid = grid.copy(marginTopDp = it) }
-                                    CbSliderRow(stringResource(R.string.cb_global_opacity), "${grid.globalOpacityPercent}%", grid.globalOpacityPercent, 0..100) { grid = grid.copy(globalOpacityPercent = it) }
-                                    Text(
-                                        stringResource(R.string.cb_global_opacity_note),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    CbSliderRow(stringResource(R.string.cb_border), "${grid.borderDp} dp", grid.borderDp, 0..3) { grid = grid.copy(borderDp = it) }
-                                    CbSliderRow(stringResource(R.string.cb_corner), "${grid.squareCornerDp} dp", grid.squareCornerDp, 4..24) { grid = grid.copy(squareCornerDp = it) }
+                                    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                                        CustomButtonChip(
+                                            button = CustomButton(title = "1,5", content = ""),
+                                            grid = grid,
+                                        )
+                                    }
                                     Text(stringResource(R.string.cb_bg_style), style = MaterialTheme.typography.bodyLarge)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         listOf(CB_STYLE_FLAT to R.string.cb_style_flat, CB_STYLE_GLASS3D to R.string.cb_style_glass3d).forEach { (v, label) ->
-                                            androidx.compose.material3.FilterChip(
+                                            FilterChip(
                                                 selected = grid.bgStyle == v,
                                                 onClick = { grid = grid.copy(bgStyle = v) },
                                                 label = { Text(stringResource(label)) },
                                             )
                                         }
                                     }
+                                    Text(stringResource(R.string.cb_shape), style = MaterialTheme.typography.bodyLarge)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        listOf(
+                                            CB_SHAPE_PILL to R.string.cb_shape_pill,
+                                            CB_SHAPE_SQUARE to R.string.cb_shape_square,
+                                            CB_SHAPE_CIRCLE to R.string.cb_shape_circle,
+                                        ).forEach { (v, label) ->
+                                            FilterChip(
+                                                selected = grid.shape == v,
+                                                onClick = { grid = grid.copy(shape = v) },
+                                                label = { Text(stringResource(label)) },
+                                            )
+                                        }
+                                    }
+                                    CbSliderRow(stringResource(R.string.cb_size), "${grid.sizePercent}%", grid.sizePercent, 50..200) { grid = grid.copy(sizePercent = it) }
                                     CbSwitchRow(
                                         stringResource(R.string.cb_uniform_size),
                                         stringResource(R.string.cb_uniform_size_summary),
                                         grid.uniformSize,
                                     ) { grid = grid.copy(uniformSize = it) }
-                                    TextButton(onClick = { grid = CustomButtonGrid() }) { Text(stringResource(R.string.generic_reset)) }
+                                    CbSliderRow(stringResource(R.string.cb_opacity), "${grid.opacityPercent}%", grid.opacityPercent, 0..100) { grid = grid.copy(opacityPercent = it) }
+                                    CbSliderRow(stringResource(R.string.cb_font_size), "${grid.fontSp} sp", grid.fontSp, 9..28) { grid = grid.copy(fontSp = it) }
+                                    CbSwitchRow(stringResource(R.string.cb_bold), null, grid.bold) { grid = grid.copy(bold = it) }
+                                    CbColorRow(stringResource(R.string.cb_bg_color), grid.bgColor) { grid = grid.copy(bgColor = it) }
+                                    CbColorRow(stringResource(R.string.cb_text_color), grid.textColor) { grid = grid.copy(textColor = it) }
+                                    CbSliderRow(stringResource(R.string.cb_border), "${grid.borderDp} dp", grid.borderDp, 0..3) { grid = grid.copy(borderDp = it) }
+                                    CbSliderRow(stringResource(R.string.cb_corner), "${grid.squareCornerDp} dp", grid.squareCornerDp, 4..24) { grid = grid.copy(squareCornerDp = it) }
+                                    HorizontalDividerWithLabel(stringResource(R.string.cb_section_grid))
+                                    CbSliderRow(stringResource(R.string.cb_cell_width), "${grid.cellWidthDp} dp", grid.cellWidthDp, 36..120) { grid = grid.copy(cellWidthDp = it) }
+                                    CbSliderRow(stringResource(R.string.cb_cell_height), "${grid.cellHeightDp} dp", grid.cellHeightDp, 28..90) { grid = grid.copy(cellHeightDp = it) }
+                                    CbSliderRow(stringResource(R.string.cb_margin_side), "${grid.marginSideDp} dp", grid.marginSideDp, 0..64) { grid = grid.copy(marginSideDp = it) }
+                                    CbSliderRow(stringResource(R.string.cb_margin_top), "${grid.marginTopDp} dp", grid.marginTopDp, 0..120) { grid = grid.copy(marginTopDp = it) }
+                                    TextButton(onClick = { grid = CustomButtonGrid(lookMigrated = true) }) { Text(stringResource(R.string.generic_reset)) }
                                 }
                             }
                         }
@@ -1115,43 +1136,12 @@ fun ButtonExpandedContent(
 
         if (button != null) {
             // Zmiany wyglądu i pozycji zapisują się od razu — podgląd na górze ekranu odświeża się na żywo.
-            HorizontalDividerWithLabel(stringResource(R.string.cb_section_look))
+            HorizontalDividerWithLabel(stringResource(R.string.cb_section_button_look))
 
             Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
                 CustomButtonChip(button = button.copy(title = draftTitle.ifBlank { button.title }), grid = grid)
             }
 
-            CbSliderRow(stringResource(R.string.cb_size), "${button.sizePercent}%", button.sizePercent, 50..200) {
-                onStyleChange(button.copy(sizePercent = it))
-            }
-            CbSliderRow(stringResource(R.string.cb_opacity), "${button.opacityPercent}%", button.opacityPercent, 0..100) {
-                onStyleChange(button.copy(opacityPercent = it))
-            }
-
-            Text(stringResource(R.string.cb_shape), style = MaterialTheme.typography.bodyMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    CB_SHAPE_PILL to R.string.cb_shape_pill,
-                    CB_SHAPE_SQUARE to R.string.cb_shape_square,
-                    CB_SHAPE_CIRCLE to R.string.cb_shape_circle,
-                ).forEach { (value, label) ->
-                    FilterChip(
-                        selected = button.shape == value,
-                        onClick = { onStyleChange(button.copy(shape = value)) },
-                        label = { Text(stringResource(label)) },
-                    )
-                }
-            }
-
-            CbSliderRow(stringResource(R.string.cb_font_size), "${button.fontSp} sp", button.fontSp, 9..28) {
-                onStyleChange(button.copy(fontSp = it))
-            }
-            CbSwitchRow(
-                title = stringResource(R.string.cb_bold),
-                summary = null,
-                checked = button.bold,
-                onChange = { onStyleChange(button.copy(bold = it)) },
-            )
             CbSliderRow(stringResource(R.string.cb_hit_cols), "${button.hitCols}", button.hitCols, 1..6) {
                 onStyleChange(button.copy(hitCols = it))
             }
@@ -1160,6 +1150,11 @@ fun ButtonExpandedContent(
             }
             Text(
                 stringResource(R.string.cb_hit_area_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                stringResource(R.string.cb_own_color_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1581,7 +1576,9 @@ private fun buildXmlExport(slots: List<CustomButton?>, grid: CustomButtonGrid): 
     sb.appendLine(
         "  <grid cellWidth=\"${grid.cellWidthDp}\" cellHeight=\"${grid.cellHeightDp}\" marginSide=\"${grid.marginSideDp}\" " +
             "marginTop=\"${grid.marginTopDp}\" border=\"${grid.borderDp}\" corner=\"${grid.squareCornerDp}\" opacity=\"${grid.globalOpacityPercent}\" " +
-            "style=\"${grid.bgStyle}\" uniform=\"${if (grid.uniformSize) 1 else 0}\"/>"
+            "style=\"${grid.bgStyle}\" uniform=\"${if (grid.uniformSize) 1 else 0}\" " +
+            "look=\"1\" shape=\"${grid.shape}\" size=\"${grid.sizePercent}\" lookOpacity=\"${grid.opacityPercent}\" " +
+            "font=\"${grid.fontSp}\" bold=\"${if (grid.bold) 1 else 0}\" bgColor=\"${grid.bgColor}\" textColor=\"${grid.textColor}\"/>"
     )
 
     slots.forEachIndexed { index, button ->
@@ -1678,9 +1675,18 @@ private fun parseXmlImport(xmlContent: String): Pair<List<CustomButton?>, Custom
             globalOpacityPercent = (attr("opacity") ?: g.globalOpacityPercent).coerceIn(0, 100),
             bgStyle = (attr("style") ?: g.bgStyle).coerceIn(0, 1),
             uniformSize = (attr("uniform") ?: if (g.uniformSize) 1 else 0) == 1,
+            lookMigrated = attr("look") == 1,
+            shape = (attr("shape") ?: g.shape).coerceIn(0, 2),
+            sizePercent = (attr("size") ?: g.sizePercent).coerceIn(50, 200),
+            opacityPercent = (attr("lookOpacity") ?: g.opacityPercent).coerceIn(0, 100),
+            fontSp = (attr("font") ?: g.fontSp).coerceIn(8, 32),
+            bold = (attr("bold") ?: if (g.bold) 1 else 0) == 1,
+            bgColor = attr("bgColor") ?: 0,
+            textColor = attr("textColor") ?: 0,
         )
     }
-    return slots to grid
+    val migrated = grid?.let { applyLookMigration(CustomButtonSlots(slots, CB_SLOTS_VERSION, it)) }
+    return (migrated?.slots ?: slots) to migrated?.grid
 }
 
 private fun escapeXml(text: String): String {
