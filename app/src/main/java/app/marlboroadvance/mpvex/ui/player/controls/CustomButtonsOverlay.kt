@@ -80,6 +80,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -90,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.marlboroadvance.mpvex.ui.player.CustomButtonManager.CustomButtonState
 import app.marlboroadvance.mpvex.ui.preferences.CB_SHAPE_CIRCLE
+import app.marlboroadvance.mpvex.ui.preferences.CB_STYLE_GLASS3D
 import app.marlboroadvance.mpvex.ui.preferences.CB_SHAPE_SQUARE
 import app.marlboroadvance.mpvex.ui.preferences.CustomButton
 import app.marlboroadvance.mpvex.ui.preferences.CustomButtonGrid
@@ -153,22 +156,66 @@ fun CustomButtonChip(
     val icon = customButtonIcons[button.icon]
     val showText = icon == null || !button.iconOnly
     val minSide = (fontSp * 2.5f).dp
+    val glass = grid.bgStyle == CB_STYLE_GLASS3D
+    val uniform = grid.uniformSize
+    val uW = ((grid.cellWidthDp - 4).coerceAtLeast(16) * s).dp
+    val uH = ((grid.cellHeightDp - 4).coerceAtLeast(16) * s).dp
+    val uMin = if (uW < uH) uW else uH
 
     val src = interactionSource ?: remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     var m = modifier
-        .clip(shape)
-        .background(
+    if (glass) {
+        m = m.shadow(4.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+    }
+    m = m.clip(shape)
+    m = if (glass) {
+        m.background(
+            Brush.verticalGradient(
+                listOf(
+                    Color(0xFF3A3A44).copy(alpha = a.coerceAtLeast(0.55f)),
+                    base.copy(alpha = a.coerceAtLeast(0.55f)),
+                    Color(0xFF05050A).copy(alpha = a.coerceAtLeast(0.55f)),
+                ),
+            ),
+            shape,
+        ).drawBehind {
+            // jasny połysk u góry
+            drawRect(
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.04f), Color.Transparent),
+                    startY = 0f,
+                    endY = size.height * 0.55f,
+                ),
+                size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.55f),
+            )
+            // delikatna poświata przy dolnej krawędzi
+            drawRect(
+                Brush.verticalGradient(
+                    listOf(Color.Transparent, Color(0xFF9CC8E0).copy(alpha = 0.16f)),
+                    startY = size.height * 0.8f,
+                    endY = size.height,
+                ),
+                topLeft = androidx.compose.ui.geometry.Offset(0f, size.height * 0.8f),
+                size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.2f),
+            )
+        }
+    } else {
+        m.background(
             Brush.verticalGradient(listOf(base.copy(alpha = a), base.copy(alpha = a * 0.72f))),
             shape,
         )
-        .background(
-            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f * a.coerceAtLeast(0.35f)), Color.Transparent)),
-            shape,
-        )
-    if (grid.borderDp > 0) {
+            .background(
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f * a.coerceAtLeast(0.35f)), Color.Transparent)),
+                shape,
+            )
+    }
+    if (grid.borderDp > 0 || glass) {
+        val bw = if (glass) grid.borderDp.coerceAtLeast(1).dp else grid.borderDp.dp
         m = m.border(
-            grid.borderDp.dp,
-            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.08f))),
+            bw,
+            Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = if (glass) 0.6f else 0.45f), Color.White.copy(alpha = if (glass) 0.12f else 0.08f)),
+            ),
             shape,
         )
     }
@@ -182,33 +229,41 @@ fun CustomButtonChip(
     } else if (interactionSource != null) {
         m = m.indication(src, ripple())
     }
-    Box(
-        modifier = m.defaultMinSize(
+    val sizeMod = when {
+        uniform && button.shape == CB_SHAPE_CIRCLE -> Modifier.size(uMin)
+        uniform -> Modifier.size(uW, uH)
+        else -> Modifier.defaultMinSize(
             minWidth = if (button.shape == CB_SHAPE_CIRCLE || !showText) minSide else 0.dp,
             minHeight = minSide,
-        ),
-        contentAlignment = Alignment.Center,
-    ) {
+        )
+    }
+    var textScale by remember(button.title, fontSp, uniform) { mutableStateOf(1f) }
+    val iconSize = if (uniform) minOf(fontSp * 1.4f, (if (button.shape == CB_SHAPE_CIRCLE) uMin else uH).value * 0.6f).dp
+    else (fontSp * 1.4f).dp
+    Box(modifier = m.then(sizeMod), contentAlignment = Alignment.Center) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy((4 * s).dp),
-            modifier = Modifier.padding(horizontal = ((if (showText) 12 else 6) * s).dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = ((if (uniform) 4 else if (showText) 12 else 6) * s).dp, vertical = if (uniform) 2.dp else 4.dp),
         ) {
             if (icon != null) {
-                Icon(icon, contentDescription = button.title, tint = textColor, modifier = Modifier.size((fontSp * 1.4f).dp))
+                Icon(icon, contentDescription = button.title, tint = textColor, modifier = Modifier.size(iconSize))
             }
             if (showText) {
                 Text(
                     text = button.title,
                     color = textColor,
-                    fontSize = fontSp.sp,
+                    fontSize = (fontSp * textScale).sp,
                     fontWeight = if (button.bold) FontWeight.Bold else FontWeight.Normal,
                     style = MaterialTheme.typography.labelLarge.copy(
                         shadow = Shadow(Color.Black.copy(alpha = 0.55f), blurRadius = 4f),
                     ),
                     maxLines = 1,
                     softWrap = false,
-                    modifier = Modifier.basicMarquee(),
+                    onTextLayout = { r ->
+                        if (uniform && r.hasVisualOverflow && textScale > 0.4f) textScale *= 0.9f
+                    },
+                    modifier = if (uniform) Modifier else Modifier.basicMarquee(),
                 )
             }
         }

@@ -15,6 +15,10 @@ const val CB_SHAPE_PILL = 0
 const val CB_SHAPE_SQUARE = 1
 const val CB_SHAPE_CIRCLE = 2
 
+/** Styl tła (globalny). */
+const val CB_STYLE_FLAT = 0
+const val CB_STYLE_GLASS3D = 1
+
 @Serializable
 data class CustomButton(
     val id: String = UUID.randomUUID().toString(),
@@ -54,6 +58,8 @@ data class CustomButtonGrid(
     val squareCornerDp: Int = 12,
     // Mnożnik krycia tła wszystkich przycisków (100 = bez zmiany)
     val globalOpacityPercent: Int = 100,
+    val bgStyle: Int = CB_STYLE_FLAT,   // CB_STYLE_FLAT / CB_STYLE_GLASS3D
+    val uniformSize: Boolean = false,   // wszystkie przyciski o rozmiarze komórki siatki
 )
 
 @Serializable
