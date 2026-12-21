@@ -1784,7 +1784,8 @@ class PlayerActivity :
       .map { "${it.key}: ${it.value.replace(",", "\\,")}" }
       .joinToString(",")
     safeSetPropertyString("http-header-fields", headersString)
-    if (headersString.isNotEmpty()) Log.d(TAG, "Set HTTP headers: $headersString")
+    // Names only: values may hold cookies or tokens
+    if (headerMap.isNotEmpty()) Log.d(TAG, "Set HTTP headers: ${headerMap.keys.joinToString()}")
   }
 
   private fun setHttpHeadersFromExtras(extras: Bundle?) {
