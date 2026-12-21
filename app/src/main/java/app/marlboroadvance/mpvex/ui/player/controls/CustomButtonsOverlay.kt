@@ -160,6 +160,7 @@ fun CustomButtonChip(
     val showText = icon == null || !button.iconOnly
     val minSide = (fontSp * 2.5f).dp
     val glass = grid.bgStyle == CB_STYLE_GLASS3D
+    val glassBase = if (bgInt != 0) base else Color(0xFF2A2D38)
     val uniform = grid.uniformSize
     val uW = ((grid.cellWidthDp - 4).coerceAtLeast(16) * s).dp
     val uH = ((grid.cellHeightDp - 4).coerceAtLeast(16) * s).dp
@@ -167,17 +168,19 @@ fun CustomButtonChip(
 
     val src = interactionSource ?: remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     var m = modifier
-    if (glass) {
-        m = m.shadow(4.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+    // Szkło 3D: połysk, obwódka, poświata i cień skalują się z kryciem tła i osobnym kryciem krawędzi
+    val edge = (grid.edgeOpacityPercent.coerceIn(0, 100) / 100f) * (0.4f + 0.6f * a)
+    if (glass && edge > 0.05f) {
+        m = m.shadow(4.dp * edge, shape, ambientColor = Color.Black.copy(alpha = edge), spotColor = Color.Black.copy(alpha = edge))
     }
     m = m.clip(shape)
     m = if (glass) {
         m.background(
             Brush.verticalGradient(
                 listOf(
-                    Color(0xFF3A3A44).copy(alpha = a.coerceAtLeast(0.55f)),
-                    base.copy(alpha = a.coerceAtLeast(0.55f)),
-                    Color(0xFF05050A).copy(alpha = a.coerceAtLeast(0.55f)),
+                    androidx.compose.ui.graphics.lerp(glassBase, Color.White, 0.22f).copy(alpha = a),
+                    glassBase.copy(alpha = a),
+                    androidx.compose.ui.graphics.lerp(glassBase, Color.Black, 0.40f).copy(alpha = a),
                 ),
             ),
             shape,
@@ -185,7 +188,7 @@ fun CustomButtonChip(
             // jasny połysk u góry
             drawRect(
                 Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.04f), Color.Transparent),
+                    listOf(Color.White.copy(alpha = 0.34f * edge), Color.White.copy(alpha = 0.04f * edge), Color.Transparent),
                     startY = 0f,
                     endY = size.height * 0.55f,
                 ),
@@ -194,7 +197,7 @@ fun CustomButtonChip(
             // delikatna poświata przy dolnej krawędzi
             drawRect(
                 Brush.verticalGradient(
-                    listOf(Color.Transparent, Color(0xFF9CC8E0).copy(alpha = 0.16f)),
+                    listOf(Color.Transparent, Color(0xFF9CC8E0).copy(alpha = 0.16f * edge)),
                     startY = size.height * 0.8f,
                     endY = size.height,
                 ),
@@ -217,7 +220,10 @@ fun CustomButtonChip(
         m = m.border(
             bw,
             Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = if (glass) 0.6f else 0.45f), Color.White.copy(alpha = if (glass) 0.12f else 0.08f)),
+                listOf(
+                    Color.White.copy(alpha = if (glass) 0.6f * edge else 0.45f),
+                    Color.White.copy(alpha = if (glass) 0.12f * edge else 0.08f),
+                ),
             ),
             shape,
         )

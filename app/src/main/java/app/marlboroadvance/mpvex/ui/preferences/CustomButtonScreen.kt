@@ -396,6 +396,9 @@ object CustomButtonScreen : Screen {
                                         grid.uniformSize,
                                     ) { grid = grid.copy(uniformSize = it) }
                                     CbSliderRow(stringResource(R.string.cb_opacity), "${grid.opacityPercent}%", grid.opacityPercent, 0..100) { grid = grid.copy(opacityPercent = it) }
+                                    if (grid.bgStyle == CB_STYLE_GLASS3D) {
+                                        CbSliderRow(stringResource(R.string.cb_edge_opacity), "${grid.edgeOpacityPercent}%", grid.edgeOpacityPercent, 0..100) { grid = grid.copy(edgeOpacityPercent = it) }
+                                    }
                                     CbSliderRow(stringResource(R.string.cb_font_size), "${grid.fontSp} sp", grid.fontSp, 9..28) { grid = grid.copy(fontSp = it) }
                                     CbSwitchRow(stringResource(R.string.cb_bold), null, grid.bold) { grid = grid.copy(bold = it) }
                                     CbColorRow(stringResource(R.string.cb_bg_color), grid.bgColor) { grid = grid.copy(bgColor = it) }
@@ -1577,7 +1580,7 @@ private fun buildXmlExport(slots: List<CustomButton?>, grid: CustomButtonGrid): 
         "  <grid cellWidth=\"${grid.cellWidthDp}\" cellHeight=\"${grid.cellHeightDp}\" marginSide=\"${grid.marginSideDp}\" " +
             "marginTop=\"${grid.marginTopDp}\" border=\"${grid.borderDp}\" corner=\"${grid.squareCornerDp}\" opacity=\"${grid.globalOpacityPercent}\" " +
             "style=\"${grid.bgStyle}\" uniform=\"${if (grid.uniformSize) 1 else 0}\" " +
-            "look=\"1\" shape=\"${grid.shape}\" size=\"${grid.sizePercent}\" lookOpacity=\"${grid.opacityPercent}\" " +
+            "look=\"1\" edge=\"${grid.edgeOpacityPercent}\" shape=\"${grid.shape}\" size=\"${grid.sizePercent}\" lookOpacity=\"${grid.opacityPercent}\" " +
             "font=\"${grid.fontSp}\" bold=\"${if (grid.bold) 1 else 0}\" bgColor=\"${grid.bgColor}\" textColor=\"${grid.textColor}\"/>"
     )
 
@@ -1675,6 +1678,7 @@ private fun parseXmlImport(xmlContent: String): Pair<List<CustomButton?>, Custom
             globalOpacityPercent = (attr("opacity") ?: g.globalOpacityPercent).coerceIn(0, 100),
             bgStyle = (attr("style") ?: g.bgStyle).coerceIn(0, 1),
             uniformSize = (attr("uniform") ?: if (g.uniformSize) 1 else 0) == 1,
+            edgeOpacityPercent = (attr("edge") ?: g.edgeOpacityPercent).coerceIn(0, 100),
             lookMigrated = attr("look") == 1,
             shape = (attr("shape") ?: g.shape).coerceIn(0, 2),
             sizePercent = (attr("size") ?: g.sizePercent).coerceIn(50, 200),

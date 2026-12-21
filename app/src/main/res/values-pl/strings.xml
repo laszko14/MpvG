@@ -1320,6 +1320,7 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="cb_section_button_look">Wygląd i pozycja</string>
     <string name="cb_section_grid">Układ siatki</string>
     <string name="cb_own_color_note">Kolory ustawione tutaj nadpisują globalne tylko dla tego przycisku. Auto = jak globalnie.</string>
+    <string name="cb_edge_opacity">Krycie obwódki i połysku (Szkło 3D)</string>
     <string name="cb_position">Pozycja</string>
     <string name="cb_position_auto">Automatyczna</string>
     <string name="cb_position_cell">Kolumna %1$d, rząd %2$d</string>

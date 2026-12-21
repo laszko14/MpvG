@@ -61,6 +61,7 @@ data class CustomButtonGrid(
     val bgStyle: Int = CB_STYLE_FLAT,   // CB_STYLE_FLAT / CB_STYLE_GLASS3D
     val uniformSize: Boolean = false,   // wszystkie przyciski o rozmiarze komórki siatki
     // Globalny wygląd wszystkich przycisków (kolor można nadpisać w pojedynczym przycisku)
+    val edgeOpacityPercent: Int = 100,  // Szkło 3D: krycie obwódki, połysku i cienia 0..100
     val lookMigrated: Boolean = false,  // false = stare dane: wygląd przejęty z przycisków przy wczytaniu
     val shape: Int = CB_SHAPE_PILL,
     val sizePercent: Int = 100,         // 50..200

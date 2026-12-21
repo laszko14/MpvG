@@ -1315,6 +1315,7 @@ To access private space, long press on the app name at the top of the main scree
     <string name="cb_section_button_look">Look and position</string>
     <string name="cb_section_grid">Grid layout</string>
     <string name="cb_own_color_note">Colors set here override the global ones for this button only. Auto = same as global.</string>
+    <string name="cb_edge_opacity">Border and gloss opacity (3D glass)</string>
     <string name="cb_position">Position</string>
     <string name="cb_position_auto">Automatic</string>
     <string name="cb_position_cell">Column %1$d, row %2$d</string>
