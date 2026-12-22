@@ -335,6 +335,29 @@ object CustomButtonScreen : Screen {
                     }
                 }
 
+                // ── Gotowe przyciski ─────────────────────────────────────
+                item(key = "ready") {
+                    ReadyButtonsCard(
+                        slots = buttonSlots.toList(),
+                        grid = grid,
+                        onAdd = { kind ->
+                            val target = firstEmpty(true) ?: firstEmpty(false)
+                            if (target != null) {
+                                buttonSlots[target] = readyButton(
+                                    kind = kind,
+                                    title = context.getString(readyButtonTitle(kind)),
+                                    cell = freeCell(buttonSlots.toList(), target < CB_PER_SIDE, grid),
+                                )
+                            } else {
+                                Toast.makeText(context, context.getString(R.string.cb_no_free_slot), Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onRemove = { kind ->
+                            buttonSlots.indices.forEach { if (buttonSlots[it]?.kind == kind) buttonSlots[it] = null }
+                        },
+                    )
+                }
+
                 // ── Siatka i wygląd ──────────────────────────────────────
                 item(key = "grid") {
                     Card(
@@ -626,6 +649,99 @@ object CustomButtonScreen : Screen {
 // Podgląd układu: mini-ekran z siatką, przyciski można przeciągać
 // ─────────────────────────────────────────────────────────────────────────────
 
+private fun readyButtonTitle(kind: String): Int = when (kind) {
+    CB_KIND_SEEK_BACK -> R.string.cb_ready_seek_back
+    CB_KIND_SEEK_FORWARD -> R.string.cb_ready_seek_forward
+    else -> R.string.cb_ready_speed
+}
+
+private fun readyButtonSummary(kind: String): Int = when (kind) {
+    CB_KIND_SEEK_BACK -> R.string.cb_ready_seek_back_summary
+    CB_KIND_SEEK_FORWARD -> R.string.cb_ready_seek_forward_summary
+    else -> R.string.cb_ready_speed_summary
+}
+
+private fun readyButton(kind: String, title: String, cell: Pair<Int, Int> = -1 to -1): CustomButton = CustomButton(
+    title = title,
+    content = "",
+    icon = when (kind) {
+        CB_KIND_SEEK_BACK -> "rewind"
+        CB_KIND_SEEK_FORWARD -> "forward"
+        else -> "speed"
+    },
+    iconOnly = true,
+    col = cell.first,
+    row = cell.second,
+    kind = kind,
+)
+
+/** Wolna komórka siatki najbliżej automatycznego rzędu, żeby nowy przycisk nie zakrył istniejącego. */
+private fun freeCell(slots: List<CustomButton?>, isLeft: Boolean, grid: CustomButtonGrid): Pair<Int, Int> {
+    val height = 360f
+    val items = slots.mapIndexedNotNull { i, b -> b?.let { it to (i < CB_PER_SIDE) } }
+    val taken = items.zip(resolveButtonCells(items, grid, height, 1f)).filter { it.first.second == isLeft }.map { it.second }.toSet()
+    val maxRow = (floor((height - grid.marginTopDp) / grid.cellHeightDp).toInt() - 1).coerceAtLeast(0)
+    val autoRow = floor((height * 0.65f - grid.marginTopDp) / grid.cellHeightDp).toInt().coerceIn(0, maxRow)
+    val rows = (0..maxRow).sortedBy { kotlin.math.abs(it - autoRow) }
+    for (col in 0..5) {
+        for (row in rows) {
+            if ((col to row) !in taken) return col to row
+        }
+    }
+    return -1 to -1
+}
+
+/** Gotowe przyciski z gestem: dodawanie i usuwanie jednym dotknięciem. */
+@Composable
+private fun ReadyButtonsCard(
+    slots: List<CustomButton?>,
+    grid: CustomButtonGrid,
+    onAdd: (String) -> Unit,
+    onRemove: (String) -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.cb_ready_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                stringResource(R.string.cb_ready_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            CB_READY_KINDS.forEach { kind ->
+                val added = slots.any { it?.kind == kind }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CustomButtonChip(button = readyButton(kind, ""), grid = grid, speed = 1.5f)
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(readyButtonTitle(kind)), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            stringResource(readyButtonSummary(kind)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (added) {
+                        OutlinedButton(onClick = { onRemove(kind) }, shape = RoundedCornerShape(12.dp)) {
+                            Text(stringResource(R.string.cb_ready_remove))
+                        }
+                    } else {
+                        Button(onClick = { onAdd(kind) }, shape = RoundedCornerShape(12.dp)) {
+                            Text(stringResource(R.string.cb_ready_add))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun ButtonLayoutPreview(
     slots: List<CustomButton?>,
@@ -890,7 +1006,14 @@ fun ButtonSlotCard(
                             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                     )
                     val preview = draftContent.ifBlank { button?.content ?: "" }
-                    if (preview.isNotBlank()) {
+                    if (button != null && button.isReady) {
+                        Text(
+                            text = stringResource(R.string.cb_ready_label),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                            maxLines = 1,
+                        )
+                    } else if (preview.isNotBlank()) {
                         Text(
                             text = preview.lines().first().take(60),
                             style = MaterialTheme.typography.bodySmall.copy(
@@ -1089,24 +1212,33 @@ fun ButtonExpandedContent(
             shape         = RoundedCornerShape(12.dp),
         )
 
-        HorizontalDividerWithLabel(stringResource(R.string.cb_section_lua))
+        val isReady = button?.isReady == true
+        if (button != null && isReady) {
+            Text(
+                stringResource(readyButtonSummary(button.kind)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            HorizontalDividerWithLabel(stringResource(R.string.cb_section_lua))
 
-        LuaEditorEntryCard(
-            label      = stringResource(R.string.cb_tap_action),
-            code       = draftContent,
-            isRequired = true,
-            onClick    = { onOpenLuaEditor("content") },
-        )
-        LuaEditorEntryCard(
-            label   = stringResource(R.string.cb_long_press_action),
-            code    = draftLongPress,
-            onClick = { onOpenLuaEditor("longPress") },
-        )
-        LuaEditorEntryCard(
-            label   = stringResource(R.string.cb_on_startup),
-            code    = draftStartup,
-            onClick = { onOpenLuaEditor("startup") },
-        )
+            LuaEditorEntryCard(
+                label      = stringResource(R.string.cb_tap_action),
+                code       = draftContent,
+                isRequired = true,
+                onClick    = { onOpenLuaEditor("content") },
+            )
+            LuaEditorEntryCard(
+                label   = stringResource(R.string.cb_long_press_action),
+                code    = draftLongPress,
+                onClick = { onOpenLuaEditor("longPress") },
+            )
+            LuaEditorEntryCard(
+                label   = stringResource(R.string.cb_on_startup),
+                code    = draftStartup,
+                onClick = { onOpenLuaEditor("startup") },
+            )
+        }
 
         HorizontalDividerWithLabel(stringResource(R.string.settings))
 
@@ -1164,39 +1296,42 @@ fun ButtonExpandedContent(
             CbColorRow(stringResource(R.string.cb_bg_color), button.bgColor) { onStyleChange(button.copy(bgColor = it)) }
             CbColorRow(stringResource(R.string.cb_text_color), button.textColor) { onStyleChange(button.copy(textColor = it)) }
 
-            Text(stringResource(R.string.cb_icon), style = MaterialTheme.typography.bodyMedium)
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FilterChip(
-                    selected = button.icon.isEmpty(),
-                    onClick = { onStyleChange(button.copy(icon = "")) },
-                    label = { Text(stringResource(R.string.cb_icon_none)) },
-                )
-                customButtonIcons.forEach { (key, vector) ->
-                    val selected = button.icon == key
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                if (selected) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surfaceContainerHighest
-                            )
-                            .clickable { onStyleChange(button.copy(icon = key)) },
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(vector, contentDescription = key, modifier = Modifier.size(22.dp)) }
+            // Przycisk prędkości ma własną ikonę z bieżącą wartością
+            if (button.kind != CB_KIND_SPEED) {
+                Text(stringResource(R.string.cb_icon), style = MaterialTheme.typography.bodyMedium)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilterChip(
+                        selected = button.icon.isEmpty(),
+                        onClick = { onStyleChange(button.copy(icon = "")) },
+                        label = { Text(stringResource(R.string.cb_icon_none)) },
+                    )
+                    customButtonIcons.forEach { (key, vector) ->
+                        val selected = button.icon == key
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surfaceContainerHighest
+                                )
+                                .clickable { onStyleChange(button.copy(icon = key)) },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(vector, contentDescription = key, modifier = Modifier.size(22.dp)) }
+                    }
                 }
-            }
-            if (button.icon.isNotEmpty()) {
-                CbSwitchRow(
-                    title = stringResource(R.string.cb_icon_only),
-                    summary = null,
-                    checked = button.iconOnly,
-                    onChange = { onStyleChange(button.copy(iconOnly = it)) },
-                )
+                if (button.icon.isNotEmpty()) {
+                    CbSwitchRow(
+                        title = stringResource(R.string.cb_icon_only),
+                        summary = null,
+                        checked = button.iconOnly,
+                        onChange = { onStyleChange(button.copy(iconOnly = it)) },
+                    )
+                }
             }
 
             if (draftAlwaysOnTop) {
@@ -1604,6 +1739,7 @@ private fun buildXmlExport(slots: List<CustomButton?>, grid: CustomButtonGrid): 
             sb.appendLine("    <iconOnly>${button.iconOnly}</iconOnly>")
             sb.appendLine("    <hitCols>${button.hitCols}</hitCols>")
             sb.appendLine("    <hitRows>${button.hitRows}</hitRows>")
+            sb.appendLine("    <kind>${escapeXml(button.kind)}</kind>")
             sb.appendLine("    <autoHideSec>${button.autoHideSec}</autoHideSec>")
             sb.appendLine("    <content><![CDATA[${button.content}]]></content>")
             sb.appendLine("    <longPressContent><![CDATA[${button.longPressContent}]]></longPressContent>")
@@ -1662,6 +1798,7 @@ private fun parseXmlImport(xmlContent: String): Pair<List<CustomButton?>, Custom
             hitCols = (tag(x, "hitCols")?.toIntOrNull() ?: 1).coerceIn(1, 6),
             hitRows = (tag(x, "hitRows")?.toIntOrNull() ?: 1).coerceIn(1, 6),
             autoHideSec = (tag(x, "autoHideSec")?.toIntOrNull() ?: 0).coerceIn(0, 60),
+            kind = tag(x, "kind")?.takeIf { it in CB_READY_KINDS } ?: CB_KIND_LUA,
         )
     }
 

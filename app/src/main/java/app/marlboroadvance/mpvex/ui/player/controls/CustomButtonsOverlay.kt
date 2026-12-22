@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.indication
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -71,6 +72,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -86,11 +88,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.marlboroadvance.mpvex.ui.player.CustomButtonManager.CustomButtonState
+import app.marlboroadvance.mpvex.ui.preferences.CB_KIND_SPEED
 import app.marlboroadvance.mpvex.ui.preferences.CB_SHAPE_CIRCLE
 import app.marlboroadvance.mpvex.ui.preferences.CB_STYLE_GLASS3D
 import app.marlboroadvance.mpvex.ui.preferences.CB_SHAPE_SQUARE
@@ -142,6 +146,7 @@ fun CustomButtonChip(
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     interactionSource: androidx.compose.foundation.interaction.MutableInteractionSource? = null,
+    speed: Float = 1f,
 ) {
     val s = grid.sizePercent.coerceIn(50, 200) / 100f
     val a = grid.opacityPercent.coerceIn(0, 100) / 100f
@@ -157,7 +162,8 @@ fun CustomButtonChip(
     val base = if (bgInt != 0) Color(bgInt) else Color(0xFF14141C)
     val textColor = if (textInt != 0) Color(textInt) else Color.White
     val icon = customButtonIcons[button.icon]
-    val showText = icon == null || !button.iconOnly
+    val isSpeed = button.kind == CB_KIND_SPEED
+    val showText = !isSpeed && (icon == null || !button.iconOnly)
     val minSide = (fontSp * 2.5f).dp
     val glass = grid.bgStyle == CB_STYLE_GLASS3D
     val glassBase = if (bgInt != 0) base else Color(0xFF2A2D38)
@@ -250,6 +256,10 @@ fun CustomButtonChip(
     val iconSize = if (uniform) minOf(fontSp * 1.4f, (if (shapeType == CB_SHAPE_CIRCLE) uMin else uH).value * 0.6f).dp
     else (fontSp * 1.4f).dp
     Box(modifier = m.then(sizeMod), contentAlignment = Alignment.Center) {
+        if (isSpeed) {
+            SpeedGauge(speed = speed, side = customButtonMinSideDp(grid), color = textColor)
+            return@Box
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy((4 * s).dp),
@@ -395,16 +405,41 @@ fun CustomButtonsGridOverlay(
     activityStamp: Long,
     onClick: (String) -> Unit,
     onLongClick: (String) -> Unit,
+    speed: Float,
+    onGestureTap: (CustomButton) -> Unit,
+    onGestureChoose: (CustomButton, Float) -> Unit,
+    onMenuOpenChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
     val d = density.density
+    val menu = remember { GestureMenuState() }
+    LaunchedEffect(menu.id) { onMenuOpenChange(menu.id != null) }
+    LaunchedEffect(controlsVisible, allowAlwaysOnTop) {
+        // blokada ekranu albo suwak głośności/jasności zamyka opcje
+        if (!controlsVisible && !allowAlwaysOnTop) menu.close()
+    }
     BoxWithConstraints(modifier = modifier) {
         val wPx = constraints.maxWidth.toFloat()
         val hPx = constraints.maxHeight.toFloat()
         val items = buttons.map { it.button to it.isLeft }
         val cells = resolveButtonCells(items, grid, hPx, d)
         val hits = resolveHitCells(items, cells, grid, wPx, hPx, d)
+        val buttonPx = customButtonMinSideDp(grid) * d
+        val optionPx = gestureOptionSizeDp(grid) * d
+        fun menuLayout(i: Int): GestureMenuLayout = gestureMenuLayout(
+            kind = buttons[i].button.kind,
+            center = customButtonCellRect(buttons[i].isLeft, cells[i].first, cells[i].second, grid, wPx, d).center,
+            buttonSize = buttonPx,
+            optionSize = optionPx,
+            widthPx = wPx,
+            heightPx = hPx,
+            marginPx = 4f * d,
+        )
+        if (menu.waitingSince != 0L) {
+            // dotknięcie obrazu zamyka opcje
+            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { menu.close() } })
+        }
         buttons.forEachIndexed { i, st ->
             val b = st.button
             val own = customButtonCellRect(st.isLeft, cells[i].first, cells[i].second, grid, wPx, d)
@@ -420,11 +455,15 @@ fun CustomButtonsGridOverlay(
                     }
                 }
                 val visible = when {
+                    menu.id != null -> menu.id == b.id
                     controlsVisible -> true
                     !allowAlwaysOnTop || !b.alwaysOnTop -> false
                     else -> !expired
                 }
                 val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                if (b.isReady) {
+                    DisposableEffect(Unit) { onDispose { if (menu.id == b.id) menu.close() } }
+                }
                 val local = area.map { it.translate(-bounds.left, -bounds.top) }
                 Box(
                     modifier = Modifier
@@ -440,11 +479,26 @@ fun CustomButtonsGridOverlay(
                                         clip = true
                                         shape = CellsShape(local)
                                     }
-                                    .combinedClickable(
-                                        interactionSource = src,
-                                        indication = null,
-                                        onClick = { onClick(b.id) },
-                                        onLongClick = { onLongClick(b.id) },
+                                    .then(
+                                        if (b.isReady) {
+                                            Modifier.gestureButtonInput(
+                                                buttonId = b.id,
+                                                kind = b.kind,
+                                                menu = menu,
+                                                layout = menuLayout(i),
+                                                areaOrigin = bounds.topLeft,
+                                                interactionSource = src,
+                                                onTap = { onGestureTap(b) },
+                                                onChoose = { onGestureChoose(b, it) },
+                                            )
+                                        } else {
+                                            Modifier.combinedClickable(
+                                                interactionSource = src,
+                                                indication = null,
+                                                onClick = { onClick(b.id) },
+                                                onLongClick = { onLongClick(b.id) },
+                                            )
+                                        },
                                     ),
                             )
                             Box(
@@ -458,11 +512,26 @@ fun CustomButtonsGridOverlay(
                                     grid = grid,
                                     modifier = Modifier.wrapContentSize(unbounded = true),
                                     interactionSource = src,
+                                    speed = speed,
                                 )
                             }
                         }
                     }
                 }
+            }
+        }
+        val openIndex = buttons.indexOfFirst { it.id == menu.id }
+        if (openIndex >= 0) {
+            val b = buttons[openIndex].button
+            key(b.id) {
+                GestureMenuLayer(
+                    kind = b.kind,
+                    menu = menu,
+                    layout = menuLayout(openIndex),
+                    heightPx = hPx,
+                    currentSpeed = speed,
+                    onChoose = { onGestureChoose(b, it) },
+                )
             }
         }
     }
@@ -476,8 +545,19 @@ fun CustomButtonsPortraitRow(
     grid: CustomButtonGrid,
     onClick: (String) -> Unit,
     onLongClick: (String) -> Unit,
+    speed: Float,
+    onGestureTap: (CustomButton) -> Unit,
+    onGestureChoose: (CustomButton, Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // W pionie nie ma miejsca na łuk: długie naciśnięcie pokazuje opcje w rzędzie, zaraz za przyciskiem.
+    var expandedId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(expandedId) {
+        if (expandedId != null) {
+            delay(3000)
+            expandedId = null
+        }
+    }
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -491,9 +571,31 @@ fun CustomButtonsPortraitRow(
                 CustomButtonChip(
                     button = st.button,
                     grid = grid,
-                    onClick = { onClick(st.button.id) },
-                    onLongClick = { onLongClick(st.button.id) },
+                    onClick = {
+                        if (st.button.isReady) {
+                            expandedId = null
+                            onGestureTap(st.button)
+                        } else {
+                            onClick(st.button.id)
+                        }
+                    },
+                    onLongClick = {
+                        if (st.button.isReady) expandedId = st.button.id else onLongClick(st.button.id)
+                    },
+                    speed = speed,
                 )
+                if (expandedId == st.button.id) {
+                    gestureOptions(st.button.kind).forEach { value ->
+                        CustomButtonChip(
+                            button = CustomButton(id = "option", title = gestureValueLabel(st.button.kind, value), content = ""),
+                            grid = grid,
+                            onClick = {
+                                expandedId = null
+                                onGestureChoose(st.button, value)
+                            },
+                        )
+                    }
+                }
             }
         }
     }

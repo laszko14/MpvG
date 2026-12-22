@@ -1367,4 +1367,15 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="pref_swipe_seek_threshold_value">Przyspieszanie zaczyna się powyżej %1$.1f cm/s, pełne przy 3-krotności</string>
     <string name="pref_swipe_seek_power">Krzywa przyspieszenia</string>
     <string name="pref_swipe_seek_power_value">Potęga %1$.1f (1 = liniowo, więcej = bardziej gwałtownie)</string>
+    <string name="cb_ready_title">Gotowe przyciski</string>
+    <string name="cb_ready_desc">Dotknięcie robi podstawową czynność. Przesunięcie palca po przycisku w górę pokazuje po łuku więcej opcji. Opcje prędkości pokazuje też przytrzymanie.</string>
+    <string name="cb_ready_label">Gotowy przycisk</string>
+    <string name="cb_ready_add">Dodaj</string>
+    <string name="cb_ready_remove">Usuń</string>
+    <string name="cb_ready_seek_back">Przewijanie do tyłu</string>
+    <string name="cb_ready_seek_back_summary">Dotknięcie: −10 s. Przesunięcie w górę: −30, −60 lub −90 s.</string>
+    <string name="cb_ready_seek_forward">Przewijanie do przodu</string>
+    <string name="cb_ready_seek_forward_summary">Dotknięcie: +10 s. Przesunięcie w górę: +30, +60 lub +90 s.</string>
+    <string name="cb_ready_speed">Prędkość odtwarzania</string>
+    <string name="cb_ready_speed_summary">Dotknięcie: 1,5×, ponowne: 1×. Przytrzymanie lub przesunięcie w górę: 1, 1,25, 1,5, 1,75 lub 2×.</string>
 </resources>

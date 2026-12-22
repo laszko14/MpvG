@@ -90,6 +90,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import androidx.constraintlayout.compose.ConstraintLayout
 import androidx.constraintlayout.compose.Dimension
@@ -650,6 +651,8 @@ fun PlayerControls(
         }
       }
 
+        // Otwarte opcje przycisku z gestem mają być nad pozostałymi kontrolkami
+        var gestureMenuOpen by remember { mutableStateOf(false) }
         if (!isPortrait && customButtons.isNotEmpty()) {
             CustomButtonsGridOverlay(
                 buttons = customButtons,
@@ -666,6 +669,19 @@ fun PlayerControls(
                     resetControlsTimestamp = System.currentTimeMillis()
                     viewModel.callCustomButtonLongPress(id)
                 },
+                speed = playbackSpeed ?: 1f,
+                onGestureTap = { button ->
+                    resetControlsTimestamp = System.currentTimeMillis()
+                    viewModel.gestureButtonTap(button.kind)
+                },
+                onGestureChoose = { button, value ->
+                    resetControlsTimestamp = System.currentTimeMillis()
+                    viewModel.gestureButtonChoose(button.kind, value)
+                },
+                onMenuOpenChange = { open ->
+                    gestureMenuOpen = open
+                    resetControlsTimestamp = System.currentTimeMillis()
+                },
                 modifier = Modifier.constrainAs(customLeftButtonsRef) {
                     top.linkTo(parent.top)
                     bottom.linkTo(parent.bottom)
@@ -673,7 +689,7 @@ fun PlayerControls(
                     end.linkTo(parent.end)
                     width = Dimension.fillToConstraints
                     height = Dimension.fillToConstraints
-                },
+                }.zIndex(if (gestureMenuOpen) 1f else 0f),
             )
         }
 
@@ -700,6 +716,15 @@ fun PlayerControls(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     resetControlsTimestamp = System.currentTimeMillis()
                     viewModel.callCustomButtonLongPress(id)
+                },
+                speed = playbackSpeed ?: 1f,
+                onGestureTap = { button ->
+                    resetControlsTimestamp = System.currentTimeMillis()
+                    viewModel.gestureButtonTap(button.kind)
+                },
+                onGestureChoose = { button, value ->
+                    resetControlsTimestamp = System.currentTimeMillis()
+                    viewModel.gestureButtonChoose(button.kind, value)
                 },
             )
         }

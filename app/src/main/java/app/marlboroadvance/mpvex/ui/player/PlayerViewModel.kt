@@ -1,5 +1,9 @@
 package app.marlboroadvance.mpvex.ui.player
 
+import app.marlboroadvance.mpvex.ui.player.controls.gestureValueLabel
+import app.marlboroadvance.mpvex.ui.preferences.CB_KIND_SEEK_BACK
+import app.marlboroadvance.mpvex.ui.preferences.CB_KIND_SEEK_FORWARD
+import app.marlboroadvance.mpvex.ui.preferences.CB_KIND_SPEED
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
@@ -480,6 +484,29 @@ class PlayerViewModel(
     fun callCustomButton(id: String) = _customButtonManager.callButton(id)
 
     fun callCustomButtonLongPress(id: String) = _customButtonManager.callButtonLongPress(id)
+
+    /** Dotknięcie gotowego przycisku: 10 s albo prędkość 1,5 (ponownie: powrót do 1). */
+    fun gestureButtonTap(kind: String) {
+        val value = if (kind == CB_KIND_SPEED) {
+            val current = MPVLib.getPropertyFloat("speed") ?: 1f
+            if (kotlin.math.abs(current - 1.5f) < 0.01f) 1f else 1.5f
+        } else {
+            10f
+        }
+        gestureButtonChoose(kind, value)
+    }
+
+    /** Wybrana opcja gotowego przycisku: sekundy przewinięcia albo prędkość. */
+    fun gestureButtonChoose(kind: String, value: Float) {
+        when (kind) {
+            CB_KIND_SEEK_FORWARD -> seekBy(value.toInt())
+            CB_KIND_SEEK_BACK -> seekBy(-value.toInt())
+            CB_KIND_SPEED -> setPlaybackSpeed(value)
+            else -> return
+        }
+        if (kind != CB_KIND_SPEED && playerPreferences.showSeekBarWhenSeeking.get()) showSeekBar()
+        playerUpdate.value = PlayerUpdates.ShowText(gestureValueLabel(kind, value))
+    }
 
   // Cached values
   private val doubleTapToSeekDuration by lazy { gesturePreferences.doubleTapToSeekDuration.get() }
