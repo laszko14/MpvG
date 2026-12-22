@@ -62,7 +62,7 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** Gotowe przyciski z gestem: dotknięcie = czynność podstawowa, przytrzymanie albo przesunięcie w górę = opcje po łuku. */
+/** Gotowe przyciski z gestem: dotknięcie = czynność podstawowa, przytrzymanie albo przesunięcie = opcje wokół przycisku. */
 
 private val GestureAccent = Color(0xFF5CC4C0)
 private const val OPEN_SLOP_DP = 8f
@@ -91,23 +91,29 @@ fun gestureValueLabel(kind: String, value: Float): String = when (kind) {
 
 /** Układ opcji wokół przycisku. Kąty w stopniach od pionu, dodatnie w prawo. */
 data class GestureMenuLayout(
+    /** Środek przycisku na siatce: od niego liczy się kierunek palca. */
+    val anchor: Offset,
+    /** Środek otwartego układu: przy krawędzi odsunięty od niej razem z przyciskiem. */
     val center: Offset,
     val angles: List<Float>,
     val radius: Float,
     val optionSize: Float,
     val buttonSize: Float,
 ) {
-    val opensDown: Boolean get() = angles.all { abs(it) > 90f }
-
     fun optionCenter(index: Int, progress: Float = 1f): Offset {
         val a = angles[index] * PI.toFloat() / 180f
         return center + Offset(sin(a), -cos(a)) * (radius * progress)
     }
 
-    /** Opcja wskazywana kierunkiem palca (względem środka przycisku) albo -1. */
+    /** Opcja wskazywana kierunkiem palca (względem [anchor]) albo -1. */
     fun pick(position: Offset): Int {
-        val v = position - center
-        if (v.getDistance() < buttonSize * 0.85f) return -1
+        val v = position - anchor
+        if (v.getDistance() < buttonSize * 0.6f) return -1
+        return optionInDirection(v)
+    }
+
+    /** Opcja leżąca w kierunku ruchu [v] (do 45 stopni odchyłki) albo -1. */
+    fun optionInDirection(v: Offset): Int {
         val a = atan2(v.x, -v.y) * 180f / PI.toFloat()
         val best = angles.indices.minByOrNull { angleDistance(angles[it], a) } ?: return -1
         return if (angleDistance(angles[best], a) <= 45f) best else -1
@@ -120,7 +126,8 @@ data class GestureMenuLayout(
 }
 
 /**
- * Pełny łuk nad przyciskiem, a gdy się nie mieści: łuk w stronę środka ekranu, w dół albo ćwiartka w rogu.
+ * Przewijanie: zawsze 60 wprost w lewo, 30 w górę i 90 wprost w prawo; przy krawędzi cały układ odsuwa się od niej.
+ * Prędkość: łuk nad przyciskiem, a gdy się nie mieści: w stronę środka ekranu, w dół albo ćwiartka w rogu.
  */
 fun gestureMenuLayout(
     kind: String,
@@ -131,29 +138,28 @@ fun gestureMenuLayout(
     heightPx: Float,
     marginPx: Float,
 ): GestureMenuLayout {
+    val base = maxOf(buttonSize, optionSize)
+    val half = optionSize / 2f + marginPx
+    if (kind != CB_KIND_SPEED) {
+        val radius = base * 1.6f
+        val need = radius + half
+        val shifted = Offset(
+            center.x.coerceAtMost(widthPx - need).coerceAtLeast(need),
+            center.y.coerceAtLeast(need),
+        )
+        return GestureMenuLayout(center, shifted, listOf(0f, -90f, 90f), radius, optionSize, buttonSize)
+    }
     val side = if (center.x < widthPx / 2f) 1f else -1f
     val near = 1.9f
     val far = 3.3f
-    val candidates: List<Pair<List<Float>, Float>> = if (kind == CB_KIND_SPEED) {
-        listOf(
-            listOf(-80f, -40f, 0f, 40f, 80f) to near,
-            listOf(10f, 50f, 90f, 130f, 170f).map { it * side } to near,
-            listOf(-100f, -140f, 180f, 140f, 100f) to near,
-            listOf(0f, 22.5f, 45f, 67.5f, 90f).map { it * side } to far,
-            listOf(90f, 112.5f, 135f, 157.5f, 180f).map { it * side } to far,
-        )
-    } else {
-        // kolejność opcji: 30, 60, 90 -> 60 po lewej, 30 na środku, 90 po prawej
-        listOf(
-            listOf(0f, -50f, 50f) to near,
-            listOf(0f, 45f, 90f).map { it * side } to near,
-            listOf(180f, -130f, 130f) to near,
-            listOf(180f, 135f, 90f).map { it * side } to near,
-        )
-    }
-    val base = maxOf(buttonSize, optionSize)
-    val layouts = candidates.map { (angles, r) -> GestureMenuLayout(center, angles, base * r, optionSize, buttonSize) }
-    val half = optionSize / 2f + marginPx
+    val candidates: List<Pair<List<Float>, Float>> = listOf(
+        listOf(-80f, -40f, 0f, 40f, 80f) to near,
+        listOf(10f, 50f, 90f, 130f, 170f).map { it * side } to near,
+        listOf(-100f, -140f, 180f, 140f, 100f) to near,
+        listOf(0f, 22.5f, 45f, 67.5f, 90f).map { it * side } to far,
+        listOf(90f, 112.5f, 135f, 157.5f, 180f).map { it * side } to far,
+    )
+    val layouts = candidates.map { (angles, r) -> GestureMenuLayout(center, center, angles, base * r, optionSize, buttonSize) }
     return layouts.firstOrNull { l ->
         l.angles.indices.all {
             val c = l.optionCenter(it)
@@ -288,8 +294,8 @@ fun Modifier.gestureButtonInput(
                     } else {
                         change.consume()
                         if (!choosing) {
-                            val up = down.position.y - last.y
-                            if ((if (current.layout.opensDown) -up else up) > slop) startChoosing()
+                            val move = last - down.position
+                            if (move.getDistance() > slop && current.layout.optionInDirection(move) >= 0) startChoosing()
                         } else {
                             select()
                         }
@@ -311,6 +317,7 @@ fun GestureMenuLayer(
     layout: GestureMenuLayout,
     heightPx: Float,
     currentSpeed: Float,
+    onTap: () -> Unit,
     onChoose: (Float) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -350,6 +357,20 @@ fun GestureMenuLayer(
                 style = Stroke(w, cap = StrokeCap.Round),
             )
         }
+    }
+
+    if (waitingSince != 0L && layout.center != layout.anchor) {
+        // Odsunięty przycisk ma działać tam, gdzie go widać
+        Box(
+            Modifier
+                .offset { (layout.center - Offset(layout.buttonSize / 2f, layout.buttonSize / 2f)).toIntOffset() }
+                .size(with(density) { layout.buttonSize.toDp() })
+                .clip(CircleShape)
+                .clickable {
+                    menu.close()
+                    onTap()
+                },
+        )
     }
 
     options.forEachIndexed { index, value ->

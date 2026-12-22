@@ -1,6 +1,8 @@
 package app.marlboroadvance.mpvex.ui.player.controls
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -464,6 +466,9 @@ fun CustomButtonsGridOverlay(
                 if (b.isReady) {
                     DisposableEffect(Unit) { onDispose { if (menu.id == b.id) menu.close() } }
                 }
+                // Przy krawędzi otwarty przycisk odsuwa się od niej, żeby opcje zmieściły się po obu stronach
+                val shift = if (b.isReady) menuLayout(i).let { it.center - it.anchor } else Offset.Zero
+                val shiftProgress by animateFloatAsState(if (menu.id == b.id) 1f else 0f, tween(130), label = "gestureShift")
                 val local = area.map { it.translate(-bounds.left, -bounds.top) }
                 Box(
                     modifier = Modifier
@@ -503,7 +508,12 @@ fun CustomButtonsGridOverlay(
                             )
                             Box(
                                 modifier = Modifier
-                                    .offset { IntOffset((own.left - bounds.left).roundToInt(), (own.top - bounds.top).roundToInt()) }
+                                    .offset {
+                                        IntOffset(
+                                            (own.left - bounds.left + shift.x * shiftProgress).roundToInt(),
+                                            (own.top - bounds.top + shift.y * shiftProgress).roundToInt(),
+                                        )
+                                    }
                                     .size(grid.cellWidthDp.dp, grid.cellHeightDp.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -530,6 +540,7 @@ fun CustomButtonsGridOverlay(
                     layout = menuLayout(openIndex),
                     heightPx = hPx,
                     currentSpeed = speed,
+                    onTap = { onGestureTap(b) },
                     onChoose = { onGestureChoose(b, it) },
                 )
             }

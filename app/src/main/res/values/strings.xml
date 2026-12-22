@@ -1363,14 +1363,14 @@ To access private space, long press on the app name at the top of the main scree
     <string name="pref_swipe_seek_power">Acceleration curve</string>
     <string name="pref_swipe_seek_power_value">Power %1$.1f (1 = linear, higher = more abrupt)</string>
     <string name="cb_ready_title">Ready-made buttons</string>
-    <string name="cb_ready_desc">Tap runs the basic action. Hold the button or swipe up on it to show more options in an arc.</string>
+    <string name="cb_ready_desc">Tap runs the basic action. Hold the button or swipe on it to show more options around it.</string>
     <string name="cb_ready_label">Ready-made button</string>
     <string name="cb_ready_add">Add</string>
     <string name="cb_ready_remove">Remove</string>
     <string name="cb_ready_seek_back">Rewind</string>
-    <string name="cb_ready_seek_back_summary">Tap: −10 s. Hold or swipe up: −30, −60 or −90 s.</string>
+    <string name="cb_ready_seek_back_summary">Tap: −10 s. Hold or swipe: up −30, left −60, right −90 s.</string>
     <string name="cb_ready_seek_forward">Fast forward</string>
-    <string name="cb_ready_seek_forward_summary">Tap: +10 s. Hold or swipe up: +30, +60 or +90 s.</string>
+    <string name="cb_ready_seek_forward_summary">Tap: +10 s. Hold or swipe: up +30, left +60, right +90 s.</string>
     <string name="cb_ready_speed">Playback speed</string>
     <string name="cb_ready_speed_summary">Tap: 1.5×, tap again: 1×. Hold or swipe up: 1, 1.25, 1.5, 1.75 or 2×.</string>
 </resources>
