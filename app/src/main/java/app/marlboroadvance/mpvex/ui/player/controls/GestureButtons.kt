@@ -62,11 +62,11 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** Gotowe przyciski z gestem: dotknięcie = czynność podstawowa, przesunięcie w górę = opcje po łuku. */
+/** Gotowe przyciski z gestem: dotknięcie = czynność podstawowa, przytrzymanie albo przesunięcie w górę = opcje po łuku. */
 
 private val GestureAccent = Color(0xFF5CC4C0)
 private const val OPEN_SLOP_DP = 8f
-private const val SPEED_LONG_PRESS_MS = 350L
+private const val LONG_PRESS_MS = 350L
 private const val OPTIONS_WAIT_MS = 3000
 private const val SCREEN_MARGIN_DP = 4f
 
@@ -239,7 +239,7 @@ fun Modifier.gestureButtonInput(
             var last = down.position
             var choosing = false
             var finished = false
-            val longPressAt = if (kind == CB_KIND_SPEED) SystemClock.uptimeMillis() + SPEED_LONG_PRESS_MS else Long.MAX_VALUE
+            val longPressAt = SystemClock.uptimeMillis() + LONG_PRESS_MS
 
             fun select() {
                 val index = current.layout.pick(last + current.areaOrigin)
@@ -258,7 +258,7 @@ fun Modifier.gestureButtonInput(
 
             try {
                 while (!finished) {
-                    val event = if (!choosing && longPressAt != Long.MAX_VALUE) {
+                    val event = if (!choosing) {
                         val left = (longPressAt - SystemClock.uptimeMillis()).coerceAtLeast(1L)
                         withTimeoutOrNull(left) { awaitPointerEvent() }
                     } else {
