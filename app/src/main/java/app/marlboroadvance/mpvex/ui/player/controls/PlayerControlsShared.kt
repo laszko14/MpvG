@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.HeadsetOff
 import androidx.compose.material.icons.filled.BlurOn
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Movie
@@ -1409,6 +1410,67 @@ fun RenderPlayerButton(
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 4.dp),
               )
             }
+          }
+        }
+      }
+    }
+
+    PlayerButton.NIGHT_FILTER -> {
+      val nightPreferences = org.koin.compose.koinInject<app.marlboroadvance.mpvex.preferences.DecoderPreferences>()
+      val nightActive by nightPreferences.nightFilterEnabled.collectAsState()
+      if (isMoreSheet) {
+        Surface(
+          shape = CircleShape,
+          color = if (nightActive) activeSurfaceColor else surfaceColor,
+          contentColor = if (nightActive) activeContentColor else contentColor,
+          border = if (nightActive) activeBorderColor else borderColor,
+          modifier = Modifier
+            .height(buttonSize)
+            .clip(CircleShape)
+            .clickable { onOpenPanel(Panels.NightFilter) },
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
+            modifier = Modifier.padding(horizontal = MaterialTheme.spacing.smaller),
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.Bedtime,
+              contentDescription = null,
+              modifier = Modifier.size(24.dp),
+            )
+            Text(
+              text = stringResource(R.string.night_filter_title),
+              style = MaterialTheme.typography.bodyMedium,
+              maxLines = 1,
+            )
+          }
+        }
+      } else {
+        Surface(
+          shape = CircleShape,
+          color = if (nightActive) activeSurfaceColor else surfaceColor,
+          contentColor = if (nightActive) activeContentColor else contentColor,
+          border = if (nightActive) activeBorderColor else borderColor,
+          modifier = Modifier
+            .size(buttonSize)
+            .clip(CircleShape)
+            .clickable(
+              interactionSource = remember { MutableInteractionSource() },
+              indication = ripple(bounded = true),
+              onClick = {
+                clickEvent()
+                onOpenPanel(Panels.NightFilter)
+              },
+            ),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = Icons.Outlined.Bedtime,
+              contentDescription = stringResource(R.string.night_filter_title),
+              tint = if (nightActive) activeContentColor else contentColor,
+              modifier = Modifier.size(24.dp),
+            )
           }
         }
       }

@@ -39,6 +39,11 @@ class DecoderPreferences(
   val hueFilter = preferenceStore.getInt("filter_hue")
   val sharpnessFilter = preferenceStore.getInt("filter_sharpness")
 
+  // Night filter (warmth = GLSL shader on the video, dim = black layer above video and controls), both 0-100
+  val nightFilterEnabled = preferenceStore.getBoolean("night_filter_enabled", false)
+  val nightFilterWarmth = preferenceStore.getInt("night_filter_warmth", 0)
+  val nightFilterDim = preferenceStore.getInt("night_filter_dim", 0)
+
   // Anime4K Preferences
   val enableAnime4K = preferenceStore.getBoolean("enable_anime4k", false)
   val anime4kMode = preferenceStore.getString("anime4k_mode", "OFF")

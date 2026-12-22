@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.outlined.Segment
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.Audiotrack
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Camera
 import androidx.compose.material.icons.outlined.LockOpen
@@ -64,6 +65,7 @@ enum class PlayerButton(
   AMBIENT_MODE(Icons.Outlined.BlurOn),
   FRAME_INTERPOLATION(Icons.Outlined.Movie),
   DIALOGUE_ENHANCE(Icons.Outlined.RecordVoiceOver),
+  NIGHT_FILTER(Icons.Outlined.Bedtime),
   NONE(Icons.Outlined.Bookmarks),
 }
 
@@ -110,5 +112,6 @@ fun getPlayerButtonLabel(button: PlayerButton): String =
     PlayerButton.AMBIENT_MODE -> stringResource(R.string.btn_label_ambient_mode)
     PlayerButton.FRAME_INTERPOLATION -> stringResource(R.string.btn_label_frame_interpolation)
     PlayerButton.DIALOGUE_ENHANCE -> stringResource(R.string.btn_label_dialogue_enhance)
+    PlayerButton.NIGHT_FILTER -> stringResource(R.string.night_filter_title)
     PlayerButton.NONE -> stringResource(R.string.btn_label_none)
   }

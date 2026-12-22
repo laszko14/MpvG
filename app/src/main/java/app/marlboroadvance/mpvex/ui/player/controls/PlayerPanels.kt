@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.marlboroadvance.mpvex.ui.player.Panels
 import app.marlboroadvance.mpvex.ui.player.controls.components.panels.AudioDelayPanel
+import app.marlboroadvance.mpvex.ui.player.controls.components.panels.NightFilterPanel
 import app.marlboroadvance.mpvex.ui.player.controls.components.panels.SubtitleDelayPanel
 import app.marlboroadvance.mpvex.ui.player.controls.components.panels.SubtitleSettingsPanel
 import app.marlboroadvance.mpvex.ui.player.controls.components.panels.VideoSettingsPanel
@@ -52,6 +53,9 @@ fun PlayerPanels(
       }
       Panels.VideoFilters -> {
         VideoSettingsPanel(onDismissRequest)
+      }
+      Panels.NightFilter -> {
+        NightFilterPanel(onDismissRequest)
       }
     }
   }

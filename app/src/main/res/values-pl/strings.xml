@@ -739,6 +739,10 @@ Uruchom aplikację ponownie, aby wszystkie zmiany zaczęły działać.</string>
     <string name="btn_label_ambient_mode">Tryb Ambient</string>
     <string name="btn_label_frame_interpolation">Interpolacja klatek</string>
     <string name="btn_label_dialogue_enhance">Wyraźne dialogi</string>
+    <string name="night_filter_title">Filtr nocny</string>
+    <string name="night_filter_warmth">Ciepło</string>
+    <string name="night_filter_dim">Przyciemnienie</string>
+    <string name="night_filter_note">Ciepło zabarwia sam film. Przyciemnienie obejmuje też napisy i przyciski.</string>
     <string name="btn_label_none">Brak</string>
     <string name="btn_preview_chapter">1:06 • Rozdział 1</string>
     <string name="cb_export_success">Przyciski zostały wyeksportowane</string>

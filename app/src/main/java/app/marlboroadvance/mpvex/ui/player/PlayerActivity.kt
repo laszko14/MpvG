@@ -2166,6 +2166,9 @@ class PlayerActivity :
 
         // Re-check ambient stretch — handles portrait videos and new content
         viewModel.updateAmbientStretch()
+
+        // applyAnime4KShaders() may have replaced the whole shader list
+        viewModel.reapplyNightFilter()
       }
     }
   }
@@ -2550,6 +2553,8 @@ class PlayerActivity :
 
     // Reset ambient mode to OFF when a new video starts
     viewModel.resetAmbientMode()
+
+    viewModel.reapplyNightFilter()
 
     if (pendingIntentExtras) {
       setIntentExtras(intent.extras)

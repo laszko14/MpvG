@@ -87,6 +87,7 @@ class PlayerViewModel(
   private val audioPreferences: AudioPreferences by inject()
   private val subtitlesPreferences: SubtitlesPreferences by inject()
   private val advancedPreferences: AdvancedPreferences by inject()
+  private val decoderPreferences: app.marlboroadvance.mpvex.preferences.DecoderPreferences by inject()
   private val json: Json by inject()
   private val playbackStateRepository: app.marlboroadvance.mpvex.domain.playbackstate.repository.PlaybackStateRepository by inject()
   private val recentlyPlayedRepository: app.marlboroadvance.mpvex.domain.recentlyplayed.repository.RecentlyPlayedRepository by inject()
@@ -367,6 +368,13 @@ class PlayerViewModel(
     onShowText = { text -> playerUpdate.value = PlayerUpdates.ShowText(text) }
   )
 
+  // Night filter: warmth shader on the video (dimming is drawn by NightDimLayer)
+  private val nightFilterManager = NightFilterManager(
+    decoderPreferences = decoderPreferences,
+    cacheDir = host.context.cacheDir,
+    scope = viewModelScope,
+  )
+
   // Expose ambient mode state through the manager
   val isAmbientEnabled: StateFlow<Boolean> = ambientModeManager.isAmbientEnabled
 
@@ -461,6 +469,7 @@ class PlayerViewModel(
 
   fun onMpvCoreInitialized() {
     _customButtonManager.onMpvInitialized()
+    nightFilterManager.onMpvInitialized()
   }
 
   // ==================== Custom Buttons ====================
@@ -1088,6 +1097,7 @@ class PlayerViewModel(
             "subtitle_delay" -> Panels.SubtitleDelay
             "audio_delay" -> Panels.AudioDelay
             "video_filters" -> Panels.VideoFilters
+            "night_filter" -> Panels.NightFilter
             else -> Panels.None
           }
       }
@@ -1907,6 +1917,9 @@ class PlayerViewModel(
 
   fun restartAmbientIfActive() = ambientModeManager.restartAmbientIfActive()
 
+  /** Puts the night filter shader back after a new file or after the shader list was replaced (Anime4K). */
+  fun reapplyNightFilter() = nightFilterManager.reapply()
+
   fun updateAmbientStretch() = ambientModeManager.updateAmbientStretch()
 
   // ==================== Dialogue clarity ====================
@@ -1943,6 +1956,7 @@ class PlayerViewModel(
     super.onCleared()
     _screenStateManager.cleanup()
     ambientModeManager.cleanup()
+    nightFilterManager.cleanup()
   }
 }
 

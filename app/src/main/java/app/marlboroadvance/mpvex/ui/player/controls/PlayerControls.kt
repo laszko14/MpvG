@@ -109,6 +109,7 @@ import app.marlboroadvance.mpvex.ui.player.PlayerViewModel
 import app.marlboroadvance.mpvex.ui.player.Sheets
 import app.marlboroadvance.mpvex.ui.player.VideoAspect
 import app.marlboroadvance.mpvex.ui.player.controls.components.BrightnessSlider
+import app.marlboroadvance.mpvex.ui.player.controls.components.NightDimLayer
 import app.marlboroadvance.mpvex.ui.player.controls.components.CompactSpeedIndicator
 import app.marlboroadvance.mpvex.ui.player.controls.components.ControlsButton
 import app.marlboroadvance.mpvex.ui.player.controls.components.LockHint
@@ -1478,6 +1479,9 @@ fun PlayerControls(
       }
      }
     }
+
+    // Above the video, subtitles and buttons, but below sheets and panels so the slider stays readable
+    NightDimLayer()
 
     val sheetShown by viewModel.sheetShown.collectAsState()
     val subtitles by viewModel.subtitleTracks.collectAsState(persistentListOf())

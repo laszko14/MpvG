@@ -760,6 +760,10 @@ Please restart the app for all changes to take effect.</string>
     <string name="btn_label_ambient_mode">Ambience Mode</string>
     <string name="btn_label_frame_interpolation">Frame Interpolation</string>
     <string name="btn_label_dialogue_enhance">Clear dialogue</string>
+    <string name="night_filter_title">Night filter</string>
+    <string name="night_filter_warmth">Warmth</string>
+    <string name="night_filter_dim">Dimming</string>
+    <string name="night_filter_note">Warmth tints the video. Dimming also covers subtitles and buttons.</string>
     <string name="btn_label_none">None</string>
     <string name="btn_preview_chapter">1:06 • Chapter 1</string>
     <string name="cb_export_success">Buttons exported successfully</string>
