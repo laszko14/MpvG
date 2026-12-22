@@ -17,8 +17,8 @@ android {
     applicationId = "io.github.laszko14.mpvg"
     minSdk = 26
     targetSdk = 36
-    versionCode = 254
-    versionName = "0.52"
+    versionCode = 255
+    versionName = "0.53"
 
     vectorDrawables {
       useSupportLibrary = true
@@ -182,6 +182,8 @@ dependencies {
   implementation(libs.media3.exoplayer.dash)
   implementation(libs.media3.exoplayer.hls)
   implementation(libs.media3.ui)
+  // Remote picture from BrowserG (RemoteVideoActivity)
+  implementation(libs.media3.session)
   implementation(libs.androidx.documentfile)
   implementation(libs.saveable)
 

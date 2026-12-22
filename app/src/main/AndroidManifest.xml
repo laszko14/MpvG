@@ -23,6 +23,11 @@
         android:name="android.hardware.usb.host"
         android:required="false" />
 
+    <queries>
+        <package android:name="io.github.laszko14.browserg" />
+        <package android:name="io.github.laszko14.browserg.debug" />
+    </queries>
+
     <application
         android:name=".App"
         android:appCategory="video"
@@ -56,6 +61,18 @@
             android:launchMode="singleTask"
             android:documentLaunchMode="never"
             android:resizeableActivity="true"
+            android:theme="@style/Theme.mpvex.Player" />
+
+        <!-- Video playing on a page in BrowserG. Own task, so Back returns to the browser. -->
+        <activity
+            android:name=".ui.player.engine.RemoteVideoActivity"
+            android:autoRemoveFromRecents="true"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:documentLaunchMode="never"
+            android:resizeableActivity="true"
+            android:taskAffinity=""
             android:theme="@style/Theme.mpvex.Player" />
 
         <activity

@@ -17,7 +17,7 @@
 - Pomijaj bez potrzeby: `website/`, `fastlane/`, `app/libs/*.aar`.
 
 ## Kontrakt z BrowserG
-- Opis: `docs/contract-browserg-mpvg.md` (CONTRACT_VERSION: 1). Przeczytaj przed zmianą extras, MIME lub intent-filter odtwarzacza.
+- Opis: `docs/contract-browserg-mpvg.md` (CONTRACT_VERSION: 2). Przeczytaj przed zmianą extras, MIME lub intent-filter odtwarzacza.
 - Zmiana kontraktu = aktualizacja pliku, podbicie CONTRACT_VERSION i pytanie do Łukasza, bo wymaga zmiany w BrowserG.
 
 ## Build
