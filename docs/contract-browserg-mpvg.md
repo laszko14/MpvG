@@ -1,4 +1,4 @@
-CONTRACT_VERSION: 2
+CONTRACT_VERSION: 3
 
 # Kontrakt BrowserG → MpvG
 
@@ -19,7 +19,7 @@ Strona odbiorcy sprawdzona w kodzie MpvG 0.46 (versionCode 248). Kolumna „Brow
 | `headers` | String[] | Cookie, User-Agent, Referer i inne | pary `[nazwa, wartość, ...]`; niepełne i puste pary są pomijane. User-Agent ustawia też `user-agent` w mpv, całość trafia do `http-header-fields`. `Referer` zastępuje automatyczny. |
 | `title` | String | tytuł | nazwa wyświetlana, przed `filename` |
 | `filename` | String | nie wysyła | nazwa wyświetlana, gdy brak `title` |
-| `position` | Int, milisekundy | nie wysyła | pozycja startu; 0 oznacza brak. Long i Double nie zadziałają. |
+| `position` | Int, milisekundy | miejsce filmu na stronie (od 0.9.64) | pozycja startu; 0 oznacza brak. Long i Double nie zadziałają. Od 0.54 ma pierwszeństwo przed zapamiętanym miejscem. |
 | `subs`, `subs.enable` | Parcelable[] (Uri) | nie wysyła | napisy do dodania i do włączenia (silnik mpv) |
 | `browserg_stream_info` | String (JSON) | metadane strumienia | patrz niżej |
 
@@ -53,6 +53,18 @@ Kod: BrowserG `remotevideo/` i `browser/delegates/MainRemoteVideoDelegate.kt`, M
 | `browserg.remote.CLEAR_SURFACE` | brak | Po odpowiedzi MpvG może zwolnić powierzchnię |
 
 Koniec: MpvG się rozłącza, a BrowserG zatrzymuje film, albo BrowserG wraca na ekran i zamyka sesję, a film gra dalej na stronie.
+
+## Most: film przez BrowserG
+
+Od wersji 3 kontraktu: BrowserG 0.9.64. Dla HLS i zwykłych plików, których serwer nie wydaje odtwarzaczowi. Włącza go „Odtwórz przez BrowserG” w menu filmu na liście multimediów, a sam tylko wtedy, gdy serwer odmówił BrowserG listy HLS poza stroną.
+
+Ten sam intent co przy wykrytym strumieniu, z różnicami:
+
+- data: `http://127.0.0.1:<port>/<losowy klucz>/film.m3u8` albo `.../film.mp4`. Adres działa tylko na tym telefonie i do końca sesji.
+- Bez `headers`; BrowserG dodaje je sam.
+- `browserg_stream_info` bez `originalUrl`, `expiresAtMillis`, `ipBoundHint` i `status`.
+
+Dane są przekazywane bez zmian i bez zapisywania; zmieniane są tylko adresy w listach HLS. Kluczem AES-128 z listy zajmuje się odtwarzacz. Serwer przyjmuje GET i HEAD, obsługuje Range, a jedno połączenie to jedno żądanie. Sesję kończy nowy film, przycisk w powiadomieniu albo 30 minut bez żądań; potem adres przestaje działać.
 
 ## Zasady
 - Nagłówki z intentu przechodzą na kolejne elementy playlisty tylko w obrębie tego samego hosta.

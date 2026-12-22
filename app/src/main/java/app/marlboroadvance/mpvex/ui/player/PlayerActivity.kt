@@ -2559,6 +2559,8 @@ class PlayerActivity :
     if (pendingIntentExtras) {
       setIntentExtras(intent.extras)
       pendingIntentExtras = false
+      // Without this the saved state, or its absence, moves the video away from the requested position
+      reopenPositionSec = intent.getIntExtra("position", 0).takeIf { it > 0 }?.div(MILLISECONDS_TO_SECONDS)
     }
     // Reset aspect ration to preferred and pan to neutral
     viewModel.resetVisualPreferences()
