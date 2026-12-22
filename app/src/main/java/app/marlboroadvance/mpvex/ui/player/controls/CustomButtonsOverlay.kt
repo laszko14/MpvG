@@ -300,8 +300,8 @@ fun customButtonCellCenter(
     widthPx: Float,
     density: Float,
 ): Pair<Float, Float> {
-    val cw = grid.cellWidthDp * density
-    val ch = grid.cellHeightDp * density
+    val cw = grid.stepXDp * density
+    val ch = grid.stepYDp * density
     val mx = grid.marginSideDp * density
     val my = grid.marginTopDp * density
     val x = if (isLeft) mx + (col + 0.5f) * cw else widthPx - mx - (col + 0.5f) * cw
@@ -319,7 +319,7 @@ fun resolveButtonCells(
     heightPx: Float,
     density: Float,
 ): List<Pair<Int, Int>> {
-    val ch = grid.cellHeightDp * density
+    val ch = grid.stepYDp * density
     val my = grid.marginTopDp * density
     val maxRow = (floor((heightPx - my) / ch).toInt() - 1).coerceAtLeast(0)
     val autoRow = floor((heightPx * 0.65f - my) / ch).toInt().coerceIn(0, maxRow)
@@ -336,8 +336,8 @@ fun resolveButtonCells(
 
 /** Prostokąt komórki siatki w pikselach (kolumna liczona od krawędzi swojej strony, rząd od góry). */
 fun customButtonCellRect(isLeft: Boolean, col: Int, row: Int, grid: CustomButtonGrid, widthPx: Float, density: Float): Rect {
-    val cw = grid.cellWidthDp * density
-    val ch = grid.cellHeightDp * density
+    val cw = grid.stepXDp * density
+    val ch = grid.stepYDp * density
     val mx = grid.marginSideDp * density
     val my = grid.marginTopDp * density
     val x0 = if (isLeft) mx + col * cw else widthPx - mx - (col + 1) * cw
@@ -514,7 +514,7 @@ fun CustomButtonsGridOverlay(
                                             (own.top - bounds.top + shift.y * shiftProgress).roundToInt(),
                                         )
                                     }
-                                    .size(grid.cellWidthDp.dp, grid.cellHeightDp.dp),
+                                    .size(grid.stepXDp.dp, grid.stepYDp.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 CustomButtonChip(
@@ -570,8 +570,8 @@ fun CustomButtonsPortraitRow(
         }
     }
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy((8 + grid.gapXDp).dp),
+        verticalArrangement = Arrangement.spacedBy((8 + grid.gapYDp).dp),
         modifier = modifier
             .heightIn(max = 150.dp)
             .verticalScroll(rememberScrollState())

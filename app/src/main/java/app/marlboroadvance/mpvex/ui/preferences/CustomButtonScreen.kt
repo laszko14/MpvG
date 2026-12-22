@@ -228,6 +228,13 @@ object CustomButtonScreen : Screen {
             grid = data.grid
         }
 
+        // Zmiana odstępu lub rozmiaru komórki: przyciski mają zostać na ekranie i nie wejść na siebie
+        fun changeSpacing(newGrid: CustomButtonGrid) {
+            val moved = fitSpacing(buttonSlots.toList(), grid, newGrid) ?: return
+            moved.forEachIndexed { i, b -> if (buttonSlots[i] != b) buttonSlots[i] = b }
+            grid = newGrid
+        }
+
         fun firstEmpty(left: Boolean): Int? {
             val range = if (left) 0 until CB_PER_SIDE else CB_PER_SIDE until CB_TOTAL
             return range.firstOrNull { buttonSlots[it] == null }
@@ -331,6 +338,13 @@ object CustomButtonScreen : Screen {
                                     buttonSlots[slotIndex]?.let { buttonSlots[slotIndex] = it.copy(col = col, row = row) }
                                 },
                             )
+                            CbSliderRow(stringResource(R.string.cb_gap_y), "${grid.gapYDp} dp", grid.gapYDp, 0..CB_MAX_GAP) { changeSpacing(grid.copy(gapYDp = it)) }
+                            CbSliderRow(stringResource(R.string.cb_gap_x), "${grid.gapXDp} dp", grid.gapXDp, 0..CB_MAX_GAP) { changeSpacing(grid.copy(gapXDp = it)) }
+                            Text(
+                                stringResource(R.string.cb_gap_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
@@ -429,8 +443,8 @@ object CustomButtonScreen : Screen {
                                     CbSliderRow(stringResource(R.string.cb_border), "${grid.borderDp} dp", grid.borderDp, 0..3) { grid = grid.copy(borderDp = it) }
                                     CbSliderRow(stringResource(R.string.cb_corner), "${grid.squareCornerDp} dp", grid.squareCornerDp, 4..24) { grid = grid.copy(squareCornerDp = it) }
                                     HorizontalDividerWithLabel(stringResource(R.string.cb_section_grid))
-                                    CbSliderRow(stringResource(R.string.cb_cell_width), "${grid.cellWidthDp} dp", grid.cellWidthDp, 36..120) { grid = grid.copy(cellWidthDp = it) }
-                                    CbSliderRow(stringResource(R.string.cb_cell_height), "${grid.cellHeightDp} dp", grid.cellHeightDp, 28..90) { grid = grid.copy(cellHeightDp = it) }
+                                    CbSliderRow(stringResource(R.string.cb_cell_width), "${grid.cellWidthDp} dp", grid.cellWidthDp, 36..120) { changeSpacing(grid.copy(cellWidthDp = it)) }
+                                    CbSliderRow(stringResource(R.string.cb_cell_height), "${grid.cellHeightDp} dp", grid.cellHeightDp, 28..90) { changeSpacing(grid.copy(cellHeightDp = it)) }
                                     CbSliderRow(stringResource(R.string.cb_margin_side), "${grid.marginSideDp} dp", grid.marginSideDp, 0..64) { grid = grid.copy(marginSideDp = it) }
                                     CbSliderRow(stringResource(R.string.cb_margin_top), "${grid.marginTopDp} dp", grid.marginTopDp, 0..120) { grid = grid.copy(marginTopDp = it) }
                                     TextButton(onClick = { grid = CustomButtonGrid(lookMigrated = true) }) { Text(stringResource(R.string.generic_reset)) }
@@ -675,13 +689,38 @@ private fun readyButton(kind: String, title: String, cell: Pair<Int, Int> = -1 t
     kind = kind,
 )
 
+/**
+ * Przyciski po zmianie kroku siatki. Gdy dolny rząd strony przestaje się mieścić, cała strona idzie w górę,
+ * z zachowaniem odstępów. Zwraca null, gdy większy krok nie mieści się już wcale (suwak wtedy staje).
+ */
+internal fun fitSpacing(slots: List<CustomButton?>, old: CustomButtonGrid, new: CustomButtonGrid): List<CustomButton?>? {
+    val width = 800f
+    val height = 360f
+    val maxRow = (floor((height - new.marginTopDp) / new.stepYDp).toInt() - 1).coerceAtLeast(0)
+    val maxCol = (floor((width - 2 * new.marginSideDp) / new.stepXDp).toInt() - 1).coerceAtLeast(0)
+    val out = slots.toMutableList()
+    for (side in listOf(0 until CB_PER_SIDE, CB_PER_SIDE until CB_TOTAL)) {
+        val placed = side.filter { i -> slots.getOrNull(i)?.let { it.col >= 0 && it.row >= 0 } == true }
+        if (placed.isEmpty()) continue
+        val top = placed.minOf { slots[it]!!.row }
+        val bottom = placed.maxOf { slots[it]!!.row }
+        if (new.stepXDp > old.stepXDp && placed.any { slots[it]!!.col > maxCol }) return null
+        val overflow = bottom - maxRow
+        if (overflow <= 0) continue
+        if (new.stepYDp > old.stepYDp && overflow > top) return null
+        val up = overflow.coerceAtMost(top)
+        placed.forEach { i -> out[i] = slots[i]!!.let { it.copy(row = it.row - up) } }
+    }
+    return out
+}
+
 /** Wolna komórka siatki najbliżej automatycznego rzędu, żeby nowy przycisk nie zakrył istniejącego. */
 private fun freeCell(slots: List<CustomButton?>, isLeft: Boolean, grid: CustomButtonGrid): Pair<Int, Int> {
     val height = 360f
     val items = slots.mapIndexedNotNull { i, b -> b?.let { it to (i < CB_PER_SIDE) } }
     val taken = items.zip(resolveButtonCells(items, grid, height, 1f)).filter { it.first.second == isLeft }.map { it.second }.toSet()
-    val maxRow = (floor((height - grid.marginTopDp) / grid.cellHeightDp).toInt() - 1).coerceAtLeast(0)
-    val autoRow = floor((height * 0.65f - grid.marginTopDp) / grid.cellHeightDp).toInt().coerceIn(0, maxRow)
+    val maxRow = (floor((height - grid.marginTopDp) / grid.stepYDp).toInt() - 1).coerceAtLeast(0)
+    val autoRow = floor((height * 0.65f - grid.marginTopDp) / grid.stepYDp).toInt().coerceIn(0, maxRow)
     val rows = (0..maxRow).sortedBy { kotlin.math.abs(it - autoRow) }
     for (col in 0..5) {
         for (row in rows) {
@@ -763,8 +802,8 @@ fun ButtonLayoutPreview(
             .background(Brush.linearGradient(listOf(Color(0xFF2B3A55), Color(0xFF55402F), Color(0xFF1E2A2A))))
             .drawBehind {
                 val k = size.width / vw
-                val cw = grid.cellWidthDp.toFloat()
-                val ch = grid.cellHeightDp.toFloat()
+                val cw = grid.stepXDp.toFloat()
+                val ch = grid.stepYDp.toFloat()
                 val mx = grid.marginSideDp.toFloat()
                 val my = grid.marginTopDp.toFloat()
                 var c = 0
@@ -782,8 +821,8 @@ fun ButtonLayoutPreview(
     ) {
         val kPx = constraints.maxWidth / vw
         val scale = kPx / density
-        val cwPx = grid.cellWidthDp * density
-        val chPx = grid.cellHeightDp * density
+        val cwPx = grid.stepXDp * density
+        val chPx = grid.stepYDp * density
 
         items.forEachIndexed { n, (slotIndex, b) ->
             key(b.id) {
@@ -801,7 +840,7 @@ fun ButtonLayoutPreview(
                                 (cy * kPx - chPx / 2f + drag.y * scale).roundToInt(),
                             )
                         }
-                        .size(grid.cellWidthDp.dp, grid.cellHeightDp.dp)
+                        .size(grid.stepXDp.dp, grid.stepYDp.dp)
                         .graphicsLayer(scaleX = scale, scaleY = scale)
                         .drawBehind {
                             val w = size.width
@@ -830,8 +869,8 @@ fun ButtonLayoutPreview(
                                     val (x0, y0, g) = latest
                                     val nx = x0 + drag.x / density
                                     val ny = y0 + drag.y / density
-                                    val cw = g.cellWidthDp.toFloat()
-                                    val ch = g.cellHeightDp.toFloat()
+                                    val cw = g.stepXDp.toFloat()
+                                    val ch = g.stepYDp.toFloat()
                                     val mx = g.marginSideDp.toFloat()
                                     val my = g.marginTopDp.toFloat()
                                     val maxCol = (floor((vw - 2 * mx) / cw).toInt() - 1).coerceAtLeast(0)
@@ -1716,7 +1755,8 @@ private fun buildXmlExport(slots: List<CustomButton?>, grid: CustomButtonGrid): 
             "marginTop=\"${grid.marginTopDp}\" border=\"${grid.borderDp}\" corner=\"${grid.squareCornerDp}\" opacity=\"${grid.globalOpacityPercent}\" " +
             "style=\"${grid.bgStyle}\" uniform=\"${if (grid.uniformSize) 1 else 0}\" " +
             "look=\"1\" edge=\"${grid.edgeOpacityPercent}\" shape=\"${grid.shape}\" size=\"${grid.sizePercent}\" lookOpacity=\"${grid.opacityPercent}\" " +
-            "font=\"${grid.fontSp}\" bold=\"${if (grid.bold) 1 else 0}\" bgColor=\"${grid.bgColor}\" textColor=\"${grid.textColor}\"/>"
+            "font=\"${grid.fontSp}\" bold=\"${if (grid.bold) 1 else 0}\" bgColor=\"${grid.bgColor}\" textColor=\"${grid.textColor}\" " +
+            "gapX=\"${grid.gapXDp}\" gapY=\"${grid.gapYDp}\"/>"
     )
 
     slots.forEachIndexed { index, button ->
@@ -1824,6 +1864,8 @@ private fun parseXmlImport(xmlContent: String): Pair<List<CustomButton?>, Custom
             bold = (attr("bold") ?: if (g.bold) 1 else 0) == 1,
             bgColor = attr("bgColor") ?: 0,
             textColor = attr("textColor") ?: 0,
+            gapXDp = (attr("gapX") ?: 0).coerceIn(0, CB_MAX_GAP),
+            gapYDp = (attr("gapY") ?: 0).coerceIn(0, CB_MAX_GAP),
         )
     }
     val migrated = grid?.let { applyLookMigration(CustomButtonSlots(slots, CB_SLOTS_VERSION, it)) }

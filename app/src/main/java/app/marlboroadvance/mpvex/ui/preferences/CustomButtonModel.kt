@@ -22,6 +22,8 @@ const val CB_KIND_SEEK_FORWARD = "seek_forward"
 const val CB_KIND_SPEED = "speed"
 val CB_READY_KINDS = listOf(CB_KIND_SEEK_BACK, CB_KIND_SEEK_FORWARD, CB_KIND_SPEED)
 
+const val CB_MAX_GAP = 60
+
 /** Styl tła (globalny). */
 const val CB_STYLE_FLAT = 0
 const val CB_STYLE_GLASS3D = 1
@@ -80,7 +82,14 @@ data class CustomButtonGrid(
     val bold: Boolean = true,
     val bgColor: Int = 0,               // 0 = domyślny
     val textColor: Int = 0,             // 0 = domyślny
-)
+    // Odstęp między przyciskami: rozsuwa komórki siatki, nie zmienia rozmiaru przycisków
+    val gapXDp: Int = 0,                // 0..CB_MAX_GAP
+    val gapYDp: Int = 0,
+) {
+    /** Odległość między środkami sąsiednich przycisków. */
+    val stepXDp: Int get() = cellWidthDp + gapXDp
+    val stepYDp: Int get() = cellHeightDp + gapYDp
+}
 
 private fun <T> mostCommon(values: List<T>, default: T): T =
     values.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: default

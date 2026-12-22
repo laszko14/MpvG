@@ -1379,4 +1379,7 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="cb_ready_speed">Prędkość odtwarzania</string>
     <string name="cb_ready_speed_summary">Dotknięcie: 1,5×, ponowne: 1×. Przytrzymanie lub przesunięcie w górę: 1, 1,25, 1,5, 1,75 lub 2×.</string>
     <string name="remote_video_failed">Nie udało się połączyć z filmem w BrowserG</string>
+    <string name="cb_gap_y">Odstęp w pionie</string>
+    <string name="cb_gap_x">Odstęp w poziomie</string>
+    <string name="cb_gap_note">Rozsuwa przyciski bez zmiany ich rozmiaru. Suwak zatrzyma się, gdy przyciski przestaną mieścić się na ekranie.</string>
 </resources>

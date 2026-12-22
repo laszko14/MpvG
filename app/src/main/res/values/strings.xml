@@ -1374,4 +1374,7 @@ To access private space, long press on the app name at the top of the main scree
     <string name="cb_ready_speed">Playback speed</string>
     <string name="cb_ready_speed_summary">Tap: 1.5×, tap again: 1×. Hold or swipe up: 1, 1.25, 1.5, 1.75 or 2×.</string>
     <string name="remote_video_failed">Couldn\u2019t connect to the video in BrowserG</string>
+    <string name="cb_gap_y">Vertical spacing</string>
+    <string name="cb_gap_x">Horizontal spacing</string>
+    <string name="cb_gap_note">Moves buttons apart without changing their size. The slider stops when the buttons no longer fit on the screen.</string>
 </resources>
