@@ -300,8 +300,8 @@ fun customButtonCellCenter(
     widthPx: Float,
     density: Float,
 ): Pair<Float, Float> {
-    val cw = grid.stepXDp * density
-    val ch = grid.stepYDp * density
+    val cw = grid.cellWidthDp * density
+    val ch = grid.cellHeightDp * density
     val mx = grid.marginSideDp * density
     val my = grid.marginTopDp * density
     val x = if (isLeft) mx + (col + 0.5f) * cw else widthPx - mx - (col + 0.5f) * cw
@@ -319,7 +319,7 @@ fun resolveButtonCells(
     heightPx: Float,
     density: Float,
 ): List<Pair<Int, Int>> {
-    val ch = grid.stepYDp * density
+    val ch = grid.cellHeightDp * density
     val my = grid.marginTopDp * density
     val maxRow = (floor((heightPx - my) / ch).toInt() - 1).coerceAtLeast(0)
     val autoRow = floor((heightPx * 0.65f - my) / ch).toInt().coerceIn(0, maxRow)
@@ -334,37 +334,63 @@ fun resolveButtonCells(
     }
 }
 
-/** Prostokąt komórki siatki w pikselach (kolumna liczona od krawędzi swojej strony, rząd od góry). */
-fun customButtonCellRect(isLeft: Boolean, col: Int, row: Int, grid: CustomButtonGrid, widthPx: Float, density: Float): Rect {
-    val cw = grid.stepXDp * density
-    val ch = grid.stepYDp * density
-    val mx = grid.marginSideDp * density
-    val my = grid.marginTopDp * density
-    val x0 = if (isLeft) mx + col * cw else widthPx - mx - (col + 1) * cw
-    val y0 = my + row * ch
-    return Rect(x0, y0, x0 + cw, y0 + ch)
+/** Rozmiar przycisku w dp. Bez jednakowego rozmiaru szerokość zależy od napisu, więc to najmniejszy rozmiar. */
+fun customButtonSizeDp(grid: CustomButtonGrid): Size {
+    val min = customButtonMinSideDp(grid)
+    if (!grid.uniformSize || grid.shape == CB_SHAPE_CIRCLE) return Size(min, min)
+    val s = grid.sizePercent.coerceIn(50, 200) / 100f
+    return Size((grid.cellWidthDp - 4).coerceAtLeast(16) * s, (grid.cellHeightDp - 4).coerceAtLeast(16) * s)
 }
 
 /**
- * Obszar kliknięcia każdego przycisku jako lista komórek siatki: od komórki przycisku w stronę środka
- * ekranu (hitCols) i w dół (hitRows). Gdy obszary się nakładają, komórka należy do najbliższego przycisku.
+ * Środek każdego przycisku w pikselach: własna pozycja (posX/posY) albo komórka siatki.
+ * Własna pozycja jest ograniczona do ekranu, bo mogła powstać na większym.
  */
-fun resolveHitCells(
+fun resolveButtonCenters(
     items: List<Pair<CustomButton, Boolean>>,
-    cells: List<Pair<Int, Int>>,
     grid: CustomButtonGrid,
     widthPx: Float,
     heightPx: Float,
     density: Float,
-): List<List<Rect>> {
-    val own = items.mapIndexed { i, (_, isLeft) ->
-        customButtonCellRect(isLeft, cells[i].first, cells[i].second, grid, widthPx, density)
+): List<Offset> {
+    val cells = resolveButtonCells(items, grid, heightPx, density)
+    val size = customButtonSizeDp(grid) * density
+    return items.mapIndexed { i, (b, isLeft) ->
+        if (b.isFree) {
+            val x = if (isLeft) b.posX * density else widthPx - b.posX * density
+            Offset(
+                x.coerceIn(size.width / 2f, (widthPx - size.width / 2f).coerceAtLeast(size.width / 2f)),
+                (b.posY * density).coerceIn(size.height / 2f, (heightPx - size.height / 2f).coerceAtLeast(size.height / 2f)),
+            )
+        } else {
+            val (x, y) = customButtonCellCenter(isLeft, cells[i].first, cells[i].second, grid, widthPx, density)
+            Offset(x, y)
+        }
     }
+}
+
+/** Obszar przycisku w pikselach: prostokąt wielkości komórki siatki wokół jego środka. */
+fun customButtonRect(center: Offset, grid: CustomButtonGrid, density: Float): Rect {
+    val w = grid.cellWidthDp * density
+    val h = grid.cellHeightDp * density
+    return Rect(center.x - w / 2f, center.y - h / 2f, center.x + w / 2f, center.y + h / 2f)
+}
+
+/**
+ * Obszar kliknięcia każdego przycisku jako lista prostokątów wielkości komórki: od przycisku w stronę środka
+ * ekranu (hitCols) i w dół (hitRows). Gdy obszary się nakładają, miejsce należy do najbliższego przycisku.
+ */
+fun resolveHitCells(
+    items: List<Pair<CustomButton, Boolean>>,
+    own: List<Rect>,
+    widthPx: Float,
+    heightPx: Float,
+): List<List<Rect>> {
     val all = items.mapIndexed { i, (b, isLeft) ->
         val list = ArrayList<Rect>()
         for (dc in 0 until b.hitCols.coerceIn(1, 6)) {
             for (dr in 0 until b.hitRows.coerceIn(1, 6)) {
-                val r = customButtonCellRect(isLeft, cells[i].first + dc, cells[i].second + dr, grid, widthPx, density)
+                val r = own[i].translate(own[i].width * if (isLeft) dc else -dc, own[i].height * dr)
                 val c = r.center
                 if (c.x in 0f..widthPx && c.y in 0f..heightPx) list.add(r)
             }
@@ -373,7 +399,7 @@ fun resolveHitCells(
         list as List<Rect>
     }
     fun dist(a: Offset, b: Offset) = (a - b).getDistance()
-    return items.indices.map { i ->
+    val nearest = items.indices.map { i ->
         all[i].filter { cell ->
             val q = cell.center
             var best = i
@@ -389,6 +415,32 @@ fun resolveHitCells(
             best == i
         }.ifEmpty { listOf(own[i]) }
     }
+    // Przyciski poza siatką mogą stać bliżej niż jedna komórka: granicą jest wtedy środek między nimi
+    return items.indices.map { i ->
+        nearest[i].mapNotNull { rect ->
+            var r: Rect = rect
+            for (j in items.indices) {
+                if (j == i) continue
+                for (o in nearest[j]) r = trimHitRect(r, rect == own[i], o, o == own[j])
+            }
+            r.takeIf { it.width > 1f && it.height > 1f }
+        }.ifEmpty { listOf(own[i]) }
+    }
+}
+
+/** Część [r] po odjęciu nakładania z [o]. Obszar samego przycisku ma pierwszeństwo przed powiększeniem sąsiada. */
+private fun trimHitRect(r: Rect, rIsButton: Boolean, o: Rect, oIsButton: Boolean): Rect {
+    val overlap = r.intersect(o)
+    if (overlap.width <= 0.5f || overlap.height <= 0.5f) return r
+    if (rIsButton && !oIsButton) return r
+    val share = if (oIsButton && !rIsButton) 1f else 0.5f
+    return if (overlap.width / r.width <= overlap.height / r.height) {
+        val cut = overlap.width * share
+        if (r.center.x < o.center.x) r.copy(right = r.right - cut) else r.copy(left = r.left + cut)
+    } else {
+        val cut = overlap.height * share
+        if (r.center.y < o.center.y) r.copy(bottom = r.bottom - cut) else r.copy(top = r.top + cut)
+    }
 }
 
 private class CellsShape(private val rects: List<Rect>) : Shape {
@@ -396,7 +448,7 @@ private class CellsShape(private val rects: List<Rect>) : Shape {
         Outline.Generic(Path().apply { rects.forEach { addRect(it) } })
 }
 
-/** Przyciski na siatce (poziomo). Dotyk w obszar kliknięcia (komórki siatki) uruchamia przycisk. */
+/** Własne przyciski na ekranie (poziomo). Dotyk w obszar kliknięcia uruchamia przycisk. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CustomButtonsGridOverlay(
@@ -425,13 +477,14 @@ fun CustomButtonsGridOverlay(
         val wPx = constraints.maxWidth.toFloat()
         val hPx = constraints.maxHeight.toFloat()
         val items = buttons.map { it.button to it.isLeft }
-        val cells = resolveButtonCells(items, grid, hPx, d)
-        val hits = resolveHitCells(items, cells, grid, wPx, hPx, d)
+        val centers = resolveButtonCenters(items, grid, wPx, hPx, d)
+        val rects = centers.map { customButtonRect(it, grid, d) }
+        val hits = resolveHitCells(items, rects, wPx, hPx)
         val buttonPx = customButtonMinSideDp(grid) * d
         val optionPx = gestureOptionSizeDp(grid) * d
         fun menuLayout(i: Int): GestureMenuLayout = gestureMenuLayout(
             kind = buttons[i].button.kind,
-            center = customButtonCellRect(buttons[i].isLeft, cells[i].first, cells[i].second, grid, wPx, d).center,
+            center = centers[i],
             buttonSize = buttonPx,
             optionSize = optionPx,
             widthPx = wPx,
@@ -444,7 +497,7 @@ fun CustomButtonsGridOverlay(
         }
         buttons.forEachIndexed { i, st ->
             val b = st.button
-            val own = customButtonCellRect(st.isLeft, cells[i].first, cells[i].second, grid, wPx, d)
+            val own = rects[i]
             val area = hits[i]
             val bounds = Rect(area.minOf { it.left }, area.minOf { it.top }, area.maxOf { it.right }, area.maxOf { it.bottom })
             key(b.id) {
@@ -514,7 +567,7 @@ fun CustomButtonsGridOverlay(
                                             (own.top - bounds.top + shift.y * shiftProgress).roundToInt(),
                                         )
                                     }
-                                    .size(grid.stepXDp.dp, grid.stepYDp.dp),
+                                    .size(grid.cellWidthDp.dp, grid.cellHeightDp.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 CustomButtonChip(
@@ -570,8 +623,8 @@ fun CustomButtonsPortraitRow(
         }
     }
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy((8 + grid.gapXDp).dp),
-        verticalArrangement = Arrangement.spacedBy((8 + grid.gapYDp).dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
             .heightIn(max = 150.dp)
             .verticalScroll(rememberScrollState())

@@ -1303,7 +1303,7 @@ To access private space, long press on the app name at the top of the main scree
     <string name="cb_profile_delete">Delete profile</string>
     <string name="cb_profile_delete_confirm">Delete profile “%1$s”?</string>
     <string name="cb_preview_title">Layout preview</string>
-    <string name="cb_preview_hint">Drag buttons to set their position. They snap to the grid.</string>
+    <string name="cb_preview_hint">Tap a button and drag it anywhere. The other buttons stay put and sizes don\'t change.</string>
     <string name="cb_grid_title">Grid and look</string>
     <string name="cb_cell_width">Cell width</string>
     <string name="cb_cell_height">Cell height</string>
@@ -1323,6 +1323,16 @@ To access private space, long press on the app name at the top of the main scree
     <string name="cb_position">Position</string>
     <string name="cb_position_auto">Automatic</string>
     <string name="cb_position_cell">Column %1$d, row %2$d</string>
+    <string name="cb_position_free">%1$d dp from the edge, %2$d dp from the top</string>
+    <string name="cb_move_selected">Selected: %1$s</string>
+    <string name="cb_move_vertical">Vertical</string>
+    <string name="cb_move_horizontal">Horizontal</string>
+    <string name="cb_move_btn_up">Move up</string>
+    <string name="cb_move_btn_down">Move down</string>
+    <string name="cb_move_btn_left">Move left</string>
+    <string name="cb_move_btn_right">Move right</string>
+    <string name="cb_move_undo">Undo</string>
+    <string name="cb_move_reset">Starting layout</string>
     <string name="cb_position_reset">Set automatic</string>
     <string name="cb_section_look">Look</string>
     <string name="cb_size">Size</string>
@@ -1374,7 +1384,4 @@ To access private space, long press on the app name at the top of the main scree
     <string name="cb_ready_speed">Playback speed</string>
     <string name="cb_ready_speed_summary">Tap: 1.5×, tap again: 1×. Hold or swipe up: 1, 1.25, 1.5, 1.75 or 2×.</string>
     <string name="remote_video_failed">Couldn\u2019t connect to the video in BrowserG</string>
-    <string name="cb_gap_y">Vertical spacing</string>
-    <string name="cb_gap_x">Horizontal spacing</string>
-    <string name="cb_gap_note">Moves buttons apart without changing their size. The slider stops when the buttons no longer fit on the screen.</string>
 </resources>

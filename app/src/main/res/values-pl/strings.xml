@@ -1308,7 +1308,7 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="cb_profile_delete">Usuń profil</string>
     <string name="cb_profile_delete_confirm">Usunąć profil „%1$s”?</string>
     <string name="cb_preview_title">Podgląd układu</string>
-    <string name="cb_preview_hint">Przeciągaj przyciski, aby ustawić ich pozycję. Przyciągają się do siatki.</string>
+    <string name="cb_preview_hint">Dotknij przycisku i przeciągnij go w dowolne miejsce. Pozostałe przyciski się nie ruszają, a rozmiar się nie zmienia.</string>
     <string name="cb_grid_title">Siatka i wygląd</string>
     <string name="cb_cell_width">Szerokość komórki</string>
     <string name="cb_cell_height">Wysokość komórki</string>
@@ -1328,6 +1328,16 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="cb_position">Pozycja</string>
     <string name="cb_position_auto">Automatyczna</string>
     <string name="cb_position_cell">Kolumna %1$d, rząd %2$d</string>
+    <string name="cb_position_free">%1$d dp od krawędzi, %2$d dp od góry</string>
+    <string name="cb_move_selected">Wybrany: %1$s</string>
+    <string name="cb_move_vertical">W pionie</string>
+    <string name="cb_move_horizontal">W poziomie</string>
+    <string name="cb_move_btn_up">Przesuń w górę</string>
+    <string name="cb_move_btn_down">Przesuń w dół</string>
+    <string name="cb_move_btn_left">Przesuń w lewo</string>
+    <string name="cb_move_btn_right">Przesuń w prawo</string>
+    <string name="cb_move_undo">Cofnij</string>
+    <string name="cb_move_reset">Układ początkowy</string>
     <string name="cb_position_reset">Ustaw automatycznie</string>
     <string name="cb_section_look">Wygląd</string>
     <string name="cb_size">Rozmiar</string>
@@ -1379,7 +1389,4 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="cb_ready_speed">Prędkość odtwarzania</string>
     <string name="cb_ready_speed_summary">Dotknięcie: 1,5×, ponowne: 1×. Przytrzymanie lub przesunięcie w górę: 1, 1,25, 1,5, 1,75 lub 2×.</string>
     <string name="remote_video_failed">Nie udało się połączyć z filmem w BrowserG</string>
-    <string name="cb_gap_y">Odstęp w pionie</string>
-    <string name="cb_gap_x">Odstęp w poziomie</string>
-    <string name="cb_gap_note">Rozsuwa przyciski bez zmiany ich rozmiaru. Suwak zatrzyma się, gdy przyciski przestaną mieścić się na ekranie.</string>
 </resources>

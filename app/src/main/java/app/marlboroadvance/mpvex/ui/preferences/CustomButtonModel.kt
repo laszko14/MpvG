@@ -22,8 +22,6 @@ const val CB_KIND_SEEK_FORWARD = "seek_forward"
 const val CB_KIND_SPEED = "speed"
 val CB_READY_KINDS = listOf(CB_KIND_SEEK_BACK, CB_KIND_SEEK_FORWARD, CB_KIND_SPEED)
 
-const val CB_MAX_GAP = 60
-
 /** Styl tła (globalny). */
 const val CB_STYLE_FLAT = 0
 const val CB_STYLE_GLASS3D = 1
@@ -40,6 +38,9 @@ data class CustomButton(
     // Pozycja w siatce (kolumna liczona od krawędzi swojej strony, rząd od góry). -1 = automatycznie.
     val col: Int = -1,
     val row: Int = -1,
+    // Dowolna pozycja środka w dp: od krawędzi swojej strony i od góry. -1 = według siatki (col/row).
+    val posX: Int = -1,
+    val posY: Int = -1,
     // Wygląd
     val sizePercent: Int = 100,      // 50..200
     val opacityPercent: Int = 55,    // przezroczystość tła 0..100 (100 = nieprzezroczyste)
@@ -57,6 +58,7 @@ data class CustomButton(
     val kind: String = CB_KIND_LUA,  // CB_KIND_*; gotowe przyciski nie używają kodu Lua
 ) {
     val isReady: Boolean get() = kind in CB_READY_KINDS
+    val isFree: Boolean get() = posX >= 0 && posY >= 0
 }
 
 /** Ustawienia całej siatki (wspólne dla wszystkich przycisków profilu). */
@@ -82,14 +84,7 @@ data class CustomButtonGrid(
     val bold: Boolean = true,
     val bgColor: Int = 0,               // 0 = domyślny
     val textColor: Int = 0,             // 0 = domyślny
-    // Odstęp między przyciskami: rozsuwa komórki siatki, nie zmienia rozmiaru przycisków
-    val gapXDp: Int = 0,                // 0..CB_MAX_GAP
-    val gapYDp: Int = 0,
-) {
-    /** Odległość między środkami sąsiednich przycisków. */
-    val stepXDp: Int get() = cellWidthDp + gapXDp
-    val stepYDp: Int get() = cellHeightDp + gapYDp
-}
+)
 
 private fun <T> mostCommon(values: List<T>, default: T): T =
     values.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: default
