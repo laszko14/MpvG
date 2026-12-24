@@ -44,12 +44,14 @@ import kotlin.math.roundToInt
  * 
  * @param modifier Modifier for the panel
  * @param header Optional composable for the fixed header that stays constant during scroll
+ * @param scrollable False when the content scrolls by itself (a lazy list)
  * @param content The scrollable content of the panel
  */
 @Composable
 fun DraggablePanel(
     modifier: Modifier = Modifier,
     header: (@Composable () -> Unit)? = null,
+    scrollable: Boolean = true,
     content: @Composable () -> Unit
 ) {
     var offsetX by remember { mutableFloatStateOf(0f) }
@@ -118,9 +120,13 @@ fun DraggablePanel(
                 }
                 
                 // Scrollable content
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState())
-                ) {
+                if (scrollable) {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState())
+                    ) {
+                        content()
+                    }
+                } else {
                     content()
                 }
             }

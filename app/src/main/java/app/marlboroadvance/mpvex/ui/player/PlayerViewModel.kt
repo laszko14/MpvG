@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -460,10 +461,10 @@ class PlayerViewModel(
     
     // Refresh custom buttons when Lua scripts are enabled/disabled or configuration changes
     viewModelScope.launch {
-      combine(
+      merge(
         advancedPreferences.enableLuaScripts.changes().drop(1),
-        playerPreferences.customButtons.changes().drop(1)
-      ) { _, _ -> }.collect {
+        playerPreferences.customButtons.changes().drop(1),
+      ).collect {
         _customButtonManager.setup()
       }
     }
@@ -506,6 +507,21 @@ class PlayerViewModel(
         }
         if (kind != CB_KIND_SPEED && playerPreferences.showSeekBarWhenSeeking.get()) showSeekBar()
         playerUpdate.value = PlayerUpdates.ShowText(gestureValueLabel(kind, value))
+    }
+
+    /** Pole potrójnego przycisku: przewinięcie o podaną liczbę sekund. */
+    fun tripleButtonTap(forward: Boolean, seconds: Int) =
+        gestureButtonChoose(if (forward) CB_KIND_SEEK_FORWARD else CB_KIND_SEEK_BACK, seconds.toFloat())
+
+    /** Długie naciśnięcie pola −10 s: cofa ostatnie przewinięcie i jeszcze 2 s. */
+    fun tripleButtonLongPress() {
+        viewModelScope.launch(Dispatchers.IO) {
+            // Bez wcześniejszego przewinięcia revert-seek nic nie robi
+            runCatching { MPVLib.command("revert-seek") }
+            runCatching { MPVLib.command("seek", "-2") }
+        }
+        if (playerPreferences.showSeekBarWhenSeeking.get()) showSeekBar()
+        playerUpdate.value = PlayerUpdates.ShowText(host.context.getString(R.string.cb_triple_reverted))
     }
 
   // Cached values
@@ -1125,6 +1141,7 @@ class PlayerViewModel(
             "audio_delay" -> Panels.AudioDelay
             "video_filters" -> Panels.VideoFilters
             "night_filter" -> Panels.NightFilter
+            "custom_buttons" -> Panels.CustomButtons
             else -> Panels.None
           }
       }

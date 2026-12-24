@@ -150,6 +150,10 @@ fun CustomButtonChip(
     interactionSource: androidx.compose.foundation.interaction.MutableInteractionSource? = null,
     speed: Float = 1f,
 ) {
+    if (button.isTriple) {
+        TripleSeekPill(button, modifier)
+        return
+    }
     val s = grid.sizePercent.coerceIn(50, 200) / 100f
     val a = grid.opacityPercent.coerceIn(0, 100) / 100f
     val fontSp = grid.fontSp.coerceIn(8, 32) * s
@@ -335,7 +339,8 @@ fun resolveButtonCells(
 }
 
 /** Rozmiar przycisku w dp. Bez jednakowego rozmiaru szerokość zależy od napisu, więc to najmniejszy rozmiar. */
-fun customButtonSizeDp(grid: CustomButtonGrid): Size {
+fun customButtonSizeDp(grid: CustomButtonGrid, button: CustomButton): Size {
+    if (button.isTriple) return tripleSizeDp(button)
     val min = customButtonMinSideDp(grid)
     if (!grid.uniformSize || grid.shape == CB_SHAPE_CIRCLE) return Size(min, min)
     val s = grid.sizePercent.coerceIn(50, 200) / 100f
@@ -354,25 +359,29 @@ fun resolveButtonCenters(
     density: Float,
 ): List<Offset> {
     val cells = resolveButtonCells(items, grid, heightPx, density)
-    val size = customButtonSizeDp(grid) * density
     return items.mapIndexed { i, (b, isLeft) ->
-        if (b.isFree) {
-            val x = if (isLeft) b.posX * density else widthPx - b.posX * density
+        val size = customButtonSizeDp(grid, b) * density
+        val (x, y) = if (b.isFree) {
+            (if (isLeft) b.posX * density else widthPx - b.posX * density) to b.posY * density
+        } else {
+            customButtonCellCenter(isLeft, cells[i].first, cells[i].second, grid, widthPx, density)
+        }
+        if (b.isFree || b.isTriple) {
             Offset(
                 x.coerceIn(size.width / 2f, (widthPx - size.width / 2f).coerceAtLeast(size.width / 2f)),
-                (b.posY * density).coerceIn(size.height / 2f, (heightPx - size.height / 2f).coerceAtLeast(size.height / 2f)),
+                y.coerceIn(size.height / 2f, (heightPx - size.height / 2f).coerceAtLeast(size.height / 2f)),
             )
         } else {
-            val (x, y) = customButtonCellCenter(isLeft, cells[i].first, cells[i].second, grid, widthPx, density)
             Offset(x, y)
         }
     }
 }
 
-/** Obszar przycisku w pikselach: prostokąt wielkości komórki siatki wokół jego środka. */
-fun customButtonRect(center: Offset, grid: CustomButtonGrid, density: Float): Rect {
-    val w = grid.cellWidthDp * density
-    val h = grid.cellHeightDp * density
+/** Obszar przycisku w pikselach: prostokąt wokół jego środka, wielkości komórki siatki albo potrójnego przycisku. */
+fun customButtonRect(center: Offset, button: CustomButton, grid: CustomButtonGrid, density: Float): Rect {
+    val triple = if (button.isTriple) tripleSizeDp(button) else null
+    val w = (triple?.width ?: grid.cellWidthDp.toFloat()) * density
+    val h = (triple?.height?.coerceAtLeast(TRIPLE_MIN_TOUCH_DP) ?: grid.cellHeightDp.toFloat()) * density
     return Rect(center.x - w / 2f, center.y - h / 2f, center.x + w / 2f, center.y + h / 2f)
 }
 
@@ -388,8 +397,8 @@ fun resolveHitCells(
 ): List<List<Rect>> {
     val all = items.mapIndexed { i, (b, isLeft) ->
         val list = ArrayList<Rect>()
-        for (dc in 0 until b.hitCols.coerceIn(1, 6)) {
-            for (dr in 0 until b.hitRows.coerceIn(1, 6)) {
+        for (dc in 0 until if (b.isTriple) 1 else b.hitCols.coerceIn(1, 6)) {
+            for (dr in 0 until if (b.isTriple) 1 else b.hitRows.coerceIn(1, 6)) {
                 val r = own[i].translate(own[i].width * if (isLeft) dc else -dc, own[i].height * dr)
                 val c = r.center
                 if (c.x in 0f..widthPx && c.y in 0f..heightPx) list.add(r)
@@ -463,6 +472,8 @@ fun CustomButtonsGridOverlay(
     onGestureTap: (CustomButton) -> Unit,
     onGestureChoose: (CustomButton, Float) -> Unit,
     onMenuOpenChange: (Boolean) -> Unit,
+    onTripleTap: (CustomButton, Int) -> Unit,
+    onTripleLongPress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -478,7 +489,7 @@ fun CustomButtonsGridOverlay(
         val hPx = constraints.maxHeight.toFloat()
         val items = buttons.map { it.button to it.isLeft }
         val centers = resolveButtonCenters(items, grid, wPx, hPx, d)
-        val rects = centers.map { customButtonRect(it, grid, d) }
+        val rects = centers.mapIndexed { i, c -> customButtonRect(c, buttons[i].button, grid, d) }
         val hits = resolveHitCells(items, rects, wPx, hPx)
         val buttonPx = customButtonMinSideDp(grid) * d
         val optionPx = gestureOptionSizeDp(grid) * d
@@ -516,12 +527,13 @@ fun CustomButtonsGridOverlay(
                     else -> !expired
                 }
                 val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                if (b.isReady) {
+                if (b.hasGestureMenu) {
                     DisposableEffect(Unit) { onDispose { if (menu.id == b.id) menu.close() } }
                 }
                 // Przy krawędzi otwarty przycisk odsuwa się od niej, żeby opcje zmieściły się po obu stronach
-                val shift = if (b.isReady) menuLayout(i).let { it.center - it.anchor } else Offset.Zero
+                val shift = if (b.hasGestureMenu) menuLayout(i).let { it.center - it.anchor } else Offset.Zero
                 val shiftProgress by animateFloatAsState(if (menu.id == b.id) 1f else 0f, tween(130), label = "gestureShift")
+                val flash = rememberTripleFlash()
                 val local = area.map { it.translate(-bounds.left, -bounds.top) }
                 Box(
                     modifier = Modifier
@@ -538,7 +550,16 @@ fun CustomButtonsGridOverlay(
                                         shape = CellsShape(local)
                                     }
                                     .then(
-                                        if (b.isReady) {
+                                        if (b.isTriple) {
+                                            Modifier.tripleSeekInput(
+                                                button = b,
+                                                left = own.left - bounds.left,
+                                                width = own.width,
+                                                flash = flash,
+                                                onTap = { onTripleTap(b, it) },
+                                                onLongPress = onTripleLongPress,
+                                            )
+                                        } else if (b.hasGestureMenu) {
                                             Modifier.gestureButtonInput(
                                                 buttonId = b.id,
                                                 kind = b.kind,
@@ -567,16 +588,20 @@ fun CustomButtonsGridOverlay(
                                             (own.top - bounds.top + shift.y * shiftProgress).roundToInt(),
                                         )
                                     }
-                                    .size(grid.cellWidthDp.dp, grid.cellHeightDp.dp),
+                                    .size(with(density) { own.width.toDp() }, with(density) { own.height.toDp() }),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                CustomButtonChip(
-                                    button = b,
-                                    grid = grid,
-                                    modifier = Modifier.wrapContentSize(unbounded = true),
-                                    interactionSource = src,
-                                    speed = speed,
-                                )
+                                if (b.isTriple) {
+                                    TripleSeekPill(b, lit = flash.lit)
+                                } else {
+                                    CustomButtonChip(
+                                        button = b,
+                                        grid = grid,
+                                        modifier = Modifier.wrapContentSize(unbounded = true),
+                                        interactionSource = src,
+                                        speed = speed,
+                                    )
+                                }
                             }
                         }
                     }
@@ -612,6 +637,8 @@ fun CustomButtonsPortraitRow(
     speed: Float,
     onGestureTap: (CustomButton) -> Unit,
     onGestureChoose: (CustomButton, Float) -> Unit,
+    onTripleTap: (CustomButton, Int) -> Unit,
+    onTripleLongPress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // W pionie nie ma miejsca na łuk: długie naciśnięcie pokazuje opcje w rzędzie, zaraz za przyciskiem.
@@ -632,32 +659,36 @@ fun CustomButtonsPortraitRow(
     ) {
         buttons.forEach { st ->
             key(st.button.id) {
-                CustomButtonChip(
-                    button = st.button,
-                    grid = grid,
-                    onClick = {
-                        if (st.button.isReady) {
-                            expandedId = null
-                            onGestureTap(st.button)
-                        } else {
-                            onClick(st.button.id)
-                        }
-                    },
-                    onLongClick = {
-                        if (st.button.isReady) expandedId = st.button.id else onLongClick(st.button.id)
-                    },
-                    speed = speed,
-                )
-                if (expandedId == st.button.id) {
-                    gestureOptions(st.button.kind).forEach { value ->
-                        CustomButtonChip(
-                            button = CustomButton(id = "option", title = gestureValueLabel(st.button.kind, value), content = ""),
-                            grid = grid,
-                            onClick = {
+                if (st.button.isTriple) {
+                    TripleSeekButton(st.button, onTap = { onTripleTap(st.button, it) }, onLongPress = onTripleLongPress)
+                } else {
+                    CustomButtonChip(
+                        button = st.button,
+                        grid = grid,
+                        onClick = {
+                            if (st.button.hasGestureMenu) {
                                 expandedId = null
-                                onGestureChoose(st.button, value)
-                            },
-                        )
+                                onGestureTap(st.button)
+                            } else {
+                                onClick(st.button.id)
+                            }
+                        },
+                        onLongClick = {
+                            if (st.button.hasGestureMenu) expandedId = st.button.id else onLongClick(st.button.id)
+                        },
+                        speed = speed,
+                    )
+                    if (expandedId == st.button.id) {
+                        gestureOptions(st.button.kind).forEach { value ->
+                            CustomButtonChip(
+                                button = CustomButton(id = "option", title = gestureValueLabel(st.button.kind, value), content = ""),
+                                grid = grid,
+                                onClick = {
+                                    expandedId = null
+                                    onGestureChoose(st.button, value)
+                                },
+                            )
+                        }
                     }
                 }
             }

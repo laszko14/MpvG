@@ -33,6 +33,7 @@ class CustomButtonManager(
     companion object {
         private const val TAG = "CustomButtonManager"
         private const val CUSTOM_BUTTONS_LOADED_FLAG = "user-data/mpvex/custombuttons_loaded"
+        private const val UNLOAD_MESSAGE = "custombuttons_unload"
     }
 
     data class CustomButtonState(
@@ -54,66 +55,72 @@ class CustomButtonManager(
     private val loadMutex = Mutex()
     private var isMpvReady = false
     private var scriptPath: String? = null
+    private var loadedScript: String? = null
 
     fun onMpvInitialized() {
         isMpvReady = true
         reloadScript("mpv_initialized")
     }
 
+    /** Wczytuje przyciski z ustawień. Wołane też przy każdej zmianie podczas filmu. */
     fun setup() {
         setupJob?.cancel()
         setupJob = scope.launch(Dispatchers.IO) {
-            try {
-                val uiButtons = mutableListOf<CustomButtonState>()
-                if (!advancedPreferences.enableLuaScripts.get()) {
-                    _customButtons.value = uiButtons
-                    scriptPath = null
-                    runCatching { MPVLib.setPropertyString(CUSTOM_BUTTONS_LOADED_FLAG, "0") }
-                    return@launch
+            loadMutex.withLock {
+                try {
+                    update()
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error setting up custom buttons", e)
                 }
-
-                val scriptContent = buildString {
-                    val jsonString = playerPreferences.customButtons.get()
-                    if (jsonString.isNotBlank()) {
-                        val data = parseCustomButtons(jsonString)
-                        _grid.value = data.grid
-                        data.slots.forEachIndexed { index, btn ->
-                            if (btn != null && btn.enabled) {
-                                val safeId = btn.id.replace("-", "_")
-                                processButton(btn, safeId, index < CB_PER_SIDE, uiButtons)
-                            }
-                        }
-                    }
-
-                    if (uiButtons.isNotEmpty()) {
-                        append("mp.set_property_native('$CUSTOM_BUTTONS_LOADED_FLAG', '1')\n")
-                    }
-                }
-
-                _customButtons.value = uiButtons
-
-                if (scriptContent.isNotEmpty()) {
-                    val scriptsDir = File(context.filesDir, "scripts")
-                    if (!scriptsDir.exists()) scriptsDir.mkdirs()
-
-                    val file = File(scriptsDir, "custombuttons.lua")
-                    file.writeText(scriptContent)
-                    scriptPath = file.absolutePath
-
-                    if (isMpvReady) {
-                        if (!loadScript(file)) {
-                            Log.w(TAG, "Failed to load custombuttons.lua")
-                        }
-                    } else {
-                        Log.d(TAG, "Deferring custombuttons.lua load until MPV is ready")
-                    }
-                } else {
-                    scriptPath = null
-                    runCatching { MPVLib.setPropertyString(CUSTOM_BUTTONS_LOADED_FLAG, "0") }
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Error setting up custom buttons", e)
             }
+        }
+    }
+
+    private fun update() {
+        val uiButtons = mutableListOf<CustomButtonState>()
+        val scriptContent = buildString {
+            val jsonString = playerPreferences.customButtons.get()
+            if (advancedPreferences.enableLuaScripts.get() && jsonString.isNotBlank()) {
+                val data = parseCustomButtons(jsonString)
+                _grid.value = data.grid
+                data.slots.forEachIndexed { index, btn ->
+                    if (btn != null && btn.enabled) {
+                        val safeId = btn.id.replace("-", "_")
+                        processButton(btn, safeId, index < CB_PER_SIDE, uiButtons)
+                    }
+                }
+            }
+
+            if (uiButtons.isNotEmpty()) {
+                append("mp.register_script_message('$UNLOAD_MESSAGE', function() mp.keep_running = false end)\n")
+                append("mp.set_property_native('$CUSTOM_BUTTONS_LOADED_FLAG', '1')\n")
+            }
+        }
+
+        _customButtons.value = uiButtons
+
+        // Zmiana samego wyglądu nie dotyczy skryptu: nie uruchamiaj go wtedy od nowa
+        if (scriptContent == loadedScript) return
+
+        if (scriptContent.isEmpty()) {
+            scriptPath = null
+            unloadScript()
+            return
+        }
+
+        val scriptsDir = File(context.filesDir, "scripts")
+        if (!scriptsDir.exists()) scriptsDir.mkdirs()
+
+        val file = File(scriptsDir, "custombuttons.lua")
+        file.writeText(scriptContent)
+        scriptPath = file.absolutePath
+
+        if (isMpvReady) {
+            if (!loadScript(file)) {
+                Log.w(TAG, "Failed to load custombuttons.lua")
+            }
+        } else {
+            Log.d(TAG, "Deferring custombuttons.lua load until MPV is ready")
         }
     }
 
@@ -145,10 +152,18 @@ class CustomButtonManager(
         runCatching { MPVLib.getPropertyString(CUSTOM_BUTTONS_LOADED_FLAG) == "1" }
             .getOrDefault(false)
 
-    private fun loadScript(file: File): Boolean {
+    /** Kończy poprzednią wersję skryptu: dwie naraz wykonywałyby każde dotknięcie podwójnie. */
+    private fun unloadScript() {
+        if (loadedScript != null) runCatching { MPVLib.command("script-message", UNLOAD_MESSAGE) }
+        loadedScript = null
         runCatching { MPVLib.setPropertyString(CUSTOM_BUTTONS_LOADED_FLAG, "0") }
+    }
+
+    private fun loadScript(file: File): Boolean {
+        unloadScript()
         return runCatching {
             MPVLib.command("load-script", file.absolutePath)
+            loadedScript = file.readText()
             true
         }.getOrElse {
             Log.w(TAG, "load-script failed: ${it.message}")

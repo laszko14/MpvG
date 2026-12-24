@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -60,9 +61,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -118,7 +117,11 @@ import androidx.compose.ui.platform.LocalDensity
 import app.marlboroadvance.mpvex.ui.player.controls.CustomButtonChip
 import app.marlboroadvance.mpvex.ui.player.controls.customButtonCellCenter
 import app.marlboroadvance.mpvex.ui.player.controls.customButtonIcons
+import app.marlboroadvance.mpvex.ui.player.controls.TripleSeekPill
+import app.marlboroadvance.mpvex.ui.player.controls.customButtonRect
 import app.marlboroadvance.mpvex.ui.player.controls.resolveButtonCenters
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalWindowInfo
 import kotlin.math.abs
@@ -129,117 +132,14 @@ import kotlin.math.roundToInt
 // Main Screen
 // ─────────────────────────────────────────────────────────────────────────────
 
-private fun loadProfiles(preferences: PlayerPreferences, current: String): CustomButtonProfiles {
-    var p = parseProfiles(preferences.customButtonProfiles.get())
-    if (p.profiles.isEmpty()) {
-        p = CustomButtonProfiles(CustomButtonProfiles.DEFAULT_PROFILE, mapOf(CustomButtonProfiles.DEFAULT_PROFILE to current))
-    } else if (p.active !in p.profiles) {
-        p = p.copy(profiles = p.profiles + (p.active to current))
-    }
-    return p
-}
-
 @Serializable
 object CustomButtonScreen : Screen {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val context = LocalContext.current
         val backstack = LocalBackStack.current
         val preferences = koinInject<PlayerPreferences>()
-
-        val initial = remember { parseCustomButtons(preferences.customButtons.get()) }
-        // 24 miejsc: 0-11 lewa strona, 12-23 prawa strona
-        val buttonSlots = remember { mutableStateListOf<CustomButton?>().apply { addAll(initial.slots) } }
-        var grid by remember { mutableStateOf(initial.grid) }
-        var profiles by remember {
-            mutableStateOf(loadProfiles(preferences, preferences.customButtons.get().ifBlank { encodeCustomButtons(initial) }))
-        }
-
-        // Import dialog state
-        var showImportDialog by remember { mutableStateOf(false) }
-        var importedSlots by remember { mutableStateOf<List<CustomButton?>>(emptyList()) }
-        var importedGrid by remember { mutableStateOf<CustomButtonGrid?>(null) }
-        var selectedImportSlots by remember { mutableStateOf<Set<Int>>(emptySet()) }
-
-        // Profile dialogs
-        var showNewProfile by remember { mutableStateOf(false) }
-        var showDeleteProfile by remember { mutableStateOf(false) }
-        var gridExpanded by remember { mutableStateOf(true) }
-
-        val exportLauncher = rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.CreateDocument("text/xml")
-        ) { uri ->
-            uri?.let {
-                runCatching {
-                    val xmlContent = buildXmlExport(buttonSlots.toList(), grid)
-                    context.contentResolver.openOutputStream(it)?.use { output ->
-                        output.write(xmlContent.toByteArray())
-                    }
-                    Toast.makeText(context, context.getString(R.string.cb_export_success), Toast.LENGTH_SHORT).show()
-                }.onFailure { e ->
-                    Toast.makeText(context, context.getString(R.string.advanced_export_failed, e.message.orEmpty()), Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-
-        val importLauncher = rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.OpenDocument()
-        ) { uri ->
-            uri?.let {
-                runCatching {
-                    val xmlContent = context.contentResolver.openInputStream(it)?.use { input ->
-                        input.bufferedReader().readText()
-                    } ?: ""
-                    val (parsed, parsedGrid) = parseXmlImport(xmlContent)
-                    importedSlots = parsed
-                    importedGrid = parsedGrid
-                    selectedImportSlots = parsed.indices.filter { index -> parsed[index] != null }.toSet()
-                    showImportDialog = true
-                }.onFailure { e ->
-                    Toast.makeText(context, context.getString(R.string.cb_read_failed, e.message.orEmpty()), Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-
-        // Zapis przy każdej zmianie (aktywny profil + ustawienia odtwarzacza)
-        LaunchedEffect(buttonSlots.toList(), grid) {
-            val json = encodeCustomButtons(CustomButtonSlots(buttonSlots.toList(), grid = grid))
-            preferences.customButtons.set(json)
-            profiles = profiles.copy(profiles = profiles.profiles + (profiles.active to json))
-            preferences.customButtonProfiles.set(encodeProfiles(profiles))
-        }
-
-        fun switchProfile(name: String) {
-            val json = profiles.profiles[name] ?: return
-            val data = parseCustomButtons(json)
-            profiles = profiles.copy(active = name)
-            buttonSlots.clear()
-            buttonSlots.addAll(data.slots)
-            grid = data.grid
-        }
-
-        val screen = landscapeScreenDp()
-
-        // Rozmiar komórki zmienia też rozmiar przycisków: suwak staje, gdy ustawione przyciski zaczęłyby na siebie nachodzić
-        fun changeCell(newGrid: CustomButtonGrid) {
-            if (cellChangeFits(buttonSlots.toList(), grid, newGrid, screen)) grid = newGrid
-        }
-
-        // Komórka dla nowego przycisku, gdy pozostałe są już rozstawione ręcznie
-        fun CustomButton.inFreeCell(left: Boolean): CustomButton {
-            val (col, row) = if (buttonSlots.any { it?.isFree == true }) {
-                freeCell(buttonSlots.toList(), left, grid, screen)
-            } else {
-                -1 to -1
-            }
-            return copy(col = col, row = row, posX = -1, posY = -1)
-        }
-
-        fun firstEmpty(left: Boolean): Int? {
-            val range = if (left) 0 until CB_PER_SIDE else CB_PER_SIDE until CB_TOTAL
-            return range.firstOrNull { buttonSlots[it] == null }
-        }
+        val editor = remember { CustomButtonsEditor(preferences) }
 
         Scaffold(
             topBar = {
@@ -274,348 +174,466 @@ object CustomButtonScreen : Screen {
                 )
             },
         ) { padding ->
-            LazyColumn(
-                contentPadding = padding,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            CustomButtonSettings(editor, contentPadding = padding)
+        }
+    }
+}
+
+/** Wszystkie ustawienia własnych przycisków. Z [inPlayer] w panelu podczas filmu, bez importu i eksportu pliku. */
+@Composable
+fun CustomButtonSettings(
+    editor: CustomButtonsEditor,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+    inPlayer: Boolean = false,
+) {
+    val context = LocalContext.current
+    val buttonSlots = editor.slots
+    var grid by editor::grid
+    var profiles by editor::profiles
+
+    // Import dialog state
+    var showImportDialog by remember { mutableStateOf(false) }
+    var importedSlots by remember { mutableStateOf<List<CustomButton?>>(emptyList()) }
+    var importedGrid by remember { mutableStateOf<CustomButtonGrid?>(null) }
+    var selectedImportSlots by remember { mutableStateOf<Set<Int>>(emptySet()) }
+
+    // Profile dialogs
+    var showNewProfile by remember { mutableStateOf(false) }
+    var showDeleteProfile by remember { mutableStateOf(false) }
+    var gridExpanded by remember { mutableStateOf(!inPlayer) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/xml")
+    ) { uri ->
+        uri?.let {
+            runCatching {
+                val xmlContent = buildXmlExport(buttonSlots.toList(), grid)
+                context.contentResolver.openOutputStream(it)?.use { output ->
+                    output.write(xmlContent.toByteArray())
+                }
+                Toast.makeText(context, context.getString(R.string.cb_export_success), Toast.LENGTH_SHORT).show()
+            }.onFailure { e ->
+                Toast.makeText(context, context.getString(R.string.advanced_export_failed, e.message.orEmpty()), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let {
+            runCatching {
+                val xmlContent = context.contentResolver.openInputStream(it)?.use { input ->
+                    input.bufferedReader().readText()
+                } ?: ""
+                val (parsed, parsedGrid) = parseXmlImport(xmlContent)
+                importedSlots = parsed
+                importedGrid = parsedGrid
+                selectedImportSlots = parsed.indices.filter { index -> parsed[index] != null }.toSet()
+                showImportDialog = true
+            }.onFailure { e ->
+                Toast.makeText(context, context.getString(R.string.cb_read_failed, e.message.orEmpty()), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    editor.AutoSave()
+
+    val screen = landscapeScreenDp()
+
+    // Rozmiar komórki zmienia też rozmiar przycisków: suwak staje, gdy ustawione przyciski zaczęłyby na siebie nachodzić
+    fun changeCell(newGrid: CustomButtonGrid) {
+        if (cellChangeFits(buttonSlots.toList(), grid, newGrid, screen)) grid = newGrid
+    }
+
+    // Miejsce dla nowego przycisku, gdy pozostałe są już rozstawione ręcznie
+    fun CustomButton.inFreePlace(left: Boolean): CustomButton {
+        val b = copy(col = -1, row = -1, posX = -1, posY = -1)
+        if (b.isTriple) return freeSpot(buttonSlots.toList(), b, left, grid, screen).let { (x, y) -> b.copy(posX = x, posY = y) }
+        if (buttonSlots.none { it?.isFree == true }) return b
+        return freeCell(buttonSlots.toList(), left, grid, screen).let { (col, row) -> b.copy(col = col, row = row) }
+    }
+
+    fun saveButton(index: Int, updated: CustomButton) {
+        val isNew = buttonSlots[index] == null
+        // Potrójny przycisk nie pasuje do komórki siatki, więc "automatycznie" znaczy dla niego: wolne miejsce
+        val needsPlace = updated.isTriple && !updated.isFree
+        if (needsPlace) buttonSlots[index] = null
+        buttonSlots[index] = if (isNew || needsPlace) updated.inFreePlace(index < CB_PER_SIDE) else updated
+    }
+
+    fun noFreeSlot() = Toast.makeText(context, context.getString(R.string.cb_no_free_slot), Toast.LENGTH_SHORT).show()
+
+    fun duplicate(index: Int) {
+        val left = index < CB_PER_SIDE
+        val b = buttonSlots[index]
+        val target = editor.firstEmpty(left)
+        if (b == null || target == null) {
+            noFreeSlot()
+            return
+        }
+        buttonSlots[target] = b.copy(
+            id = UUID.randomUUID().toString(),
+            title = context.getString(R.string.cb_copy_title, b.title),
+        ).inFreePlace(left)
+    }
+
+    fun moveSide(index: Int) {
+        val left = index < CB_PER_SIDE
+        val b = buttonSlots[index]
+        val target = editor.firstEmpty(!left)
+        if (b == null || target == null) {
+            noFreeSlot()
+            return
+        }
+        buttonSlots[index] = null
+        buttonSlots[target] = b.inFreePlace(!left)
+    }
+
+    val profilesItem: LazyListScope.() -> Unit = {
+        item(key = "profiles") {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             ) {
-                item { Spacer(Modifier.height(8.dp)) }
-
-                // ── Profile ──────────────────────────────────────────────
-                item(key = "profiles") {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(stringResource(R.string.cb_profiles), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text(
-                                stringResource(R.string.cb_profiles_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                profiles.profiles.keys.forEach { name ->
-                                    FilterChip(
-                                        selected = name == profiles.active,
-                                        onClick = { if (name != profiles.active) switchProfile(name) },
-                                        label = { Text(name) },
-                                    )
-                                }
-                                AssistChip(onClick = { showNewProfile = true }, label = { Text("+ " + stringResource(R.string.cb_profile_new)) })
-                                if (profiles.profiles.size > 1) {
-                                    AssistChip(onClick = { showDeleteProfile = true }, label = { Text(stringResource(R.string.cb_profile_delete)) })
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // ── Podgląd układu ───────────────────────────────────────
-                item(key = "preview") {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(stringResource(R.string.cb_preview_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            key(profiles.active) {
-                                ButtonLayoutEditor(
-                                    slots = buttonSlots.toList(),
-                                    grid = grid,
-                                    screen = screen,
-                                    onChange = { changed -> changed.forEach { (i, b) -> buttonSlots[i] = b } },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // ── Gotowe przyciski ─────────────────────────────────────
-                item(key = "ready") {
-                    ReadyButtonsCard(
-                        slots = buttonSlots.toList(),
-                        grid = grid,
-                        onAdd = { kind ->
-                            val target = firstEmpty(true) ?: firstEmpty(false)
-                            if (target != null) {
-                                buttonSlots[target] = readyButton(
-                                    kind = kind,
-                                    title = context.getString(readyButtonTitle(kind)),
-                                    cell = freeCell(buttonSlots.toList(), target < CB_PER_SIDE, grid, screen),
-                                )
-                            } else {
-                                Toast.makeText(context, context.getString(R.string.cb_no_free_slot), Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        onRemove = { kind ->
-                            buttonSlots.indices.forEach { if (buttonSlots[it]?.kind == kind) buttonSlots[it] = null }
-                        },
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.cb_profiles), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        stringResource(R.string.cb_profiles_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                }
-
-                // ── Siatka i wygląd ──────────────────────────────────────
-                item(key = "grid") {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                        onClick = { gridExpanded = !gridExpanded },
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    stringResource(R.string.cb_grid_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Icon(
-                                    Icons.Default.ExpandMore,
-                                    contentDescription = null,
-                                    modifier = Modifier.rotate(if (gridExpanded) 180f else 0f),
-                                )
-                            }
-                            AnimatedVisibility(visible = gridExpanded) {
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
-                                        CustomButtonChip(
-                                            button = CustomButton(title = "1,5", content = ""),
-                                            grid = grid,
-                                        )
-                                    }
-                                    Text(stringResource(R.string.cb_bg_style), style = MaterialTheme.typography.bodyLarge)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        listOf(CB_STYLE_FLAT to R.string.cb_style_flat, CB_STYLE_GLASS3D to R.string.cb_style_glass3d).forEach { (v, label) ->
-                                            FilterChip(
-                                                selected = grid.bgStyle == v,
-                                                onClick = { grid = grid.copy(bgStyle = v) },
-                                                label = { Text(stringResource(label)) },
-                                            )
-                                        }
-                                    }
-                                    Text(stringResource(R.string.cb_shape), style = MaterialTheme.typography.bodyLarge)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        listOf(
-                                            CB_SHAPE_PILL to R.string.cb_shape_pill,
-                                            CB_SHAPE_SQUARE to R.string.cb_shape_square,
-                                            CB_SHAPE_CIRCLE to R.string.cb_shape_circle,
-                                        ).forEach { (v, label) ->
-                                            FilterChip(
-                                                selected = grid.shape == v,
-                                                onClick = { grid = grid.copy(shape = v) },
-                                                label = { Text(stringResource(label)) },
-                                            )
-                                        }
-                                    }
-                                    CbSliderRow(stringResource(R.string.cb_size), "${grid.sizePercent}%", grid.sizePercent, 50..200) { grid = grid.copy(sizePercent = it) }
-                                    CbSwitchRow(
-                                        stringResource(R.string.cb_uniform_size),
-                                        stringResource(R.string.cb_uniform_size_summary),
-                                        grid.uniformSize,
-                                    ) { grid = grid.copy(uniformSize = it) }
-                                    CbSliderRow(stringResource(R.string.cb_opacity), "${grid.opacityPercent}%", grid.opacityPercent, 0..100) { grid = grid.copy(opacityPercent = it) }
-                                    if (grid.bgStyle == CB_STYLE_GLASS3D) {
-                                        CbSliderRow(stringResource(R.string.cb_edge_opacity), "${grid.edgeOpacityPercent}%", grid.edgeOpacityPercent, 0..100) { grid = grid.copy(edgeOpacityPercent = it) }
-                                    }
-                                    CbSliderRow(stringResource(R.string.cb_font_size), "${grid.fontSp} sp", grid.fontSp, 9..28) { grid = grid.copy(fontSp = it) }
-                                    CbSwitchRow(stringResource(R.string.cb_bold), null, grid.bold) { grid = grid.copy(bold = it) }
-                                    CbColorRow(stringResource(R.string.cb_bg_color), grid.bgColor) { grid = grid.copy(bgColor = it) }
-                                    CbColorRow(stringResource(R.string.cb_text_color), grid.textColor) { grid = grid.copy(textColor = it) }
-                                    CbSliderRow(stringResource(R.string.cb_border), "${grid.borderDp} dp", grid.borderDp, 0..3) { grid = grid.copy(borderDp = it) }
-                                    CbSliderRow(stringResource(R.string.cb_corner), "${grid.squareCornerDp} dp", grid.squareCornerDp, 4..24) { grid = grid.copy(squareCornerDp = it) }
-                                    HorizontalDividerWithLabel(stringResource(R.string.cb_section_grid))
-                                    CbSliderRow(stringResource(R.string.cb_cell_width), "${grid.cellWidthDp} dp", grid.cellWidthDp, 36..120) { changeCell(grid.copy(cellWidthDp = it)) }
-                                    CbSliderRow(stringResource(R.string.cb_cell_height), "${grid.cellHeightDp} dp", grid.cellHeightDp, 28..90) { changeCell(grid.copy(cellHeightDp = it)) }
-                                    CbSliderRow(stringResource(R.string.cb_margin_side), "${grid.marginSideDp} dp", grid.marginSideDp, 0..64) { grid = grid.copy(marginSideDp = it) }
-                                    CbSliderRow(stringResource(R.string.cb_margin_top), "${grid.marginTopDp} dp", grid.marginTopDp, 0..120) { grid = grid.copy(marginTopDp = it) }
-                                    TextButton(onClick = { grid = CustomButtonGrid(lookMigrated = true) }) { Text(stringResource(R.string.generic_reset)) }
-                                }
-                            }
+                        profiles.profiles.keys.forEach { name ->
+                            FilterChip(
+                                selected = name == profiles.active,
+                                onClick = { if (name != profiles.active) editor.switchProfile(name) },
+                                label = { Text(name) },
+                            )
+                        }
+                        AssistChip(onClick = { showNewProfile = true }, label = { Text("+ " + stringResource(R.string.cb_profile_new)) })
+                        if (profiles.profiles.size > 1) {
+                            AssistChip(onClick = { showDeleteProfile = true }, label = { Text(stringResource(R.string.cb_profile_delete)) })
                         }
                     }
                 }
+            }
+        }
+    }
 
-                // ── Lewa i prawa strona ──────────────────────────────────
-                for (left in listOf(true, false)) {
-                    val range = if (left) 0 until CB_PER_SIDE else CB_PER_SIDE until CB_TOTAL
-                    val filled = range.filter { buttonSlots[it] != null }
-                    val shown = filled + listOfNotNull(firstEmpty(left))
-                    item(key = if (left) "header_left" else "header_right") {
-                        Text(
-                            text = stringResource(if (left) R.string.cb_left_side else R.string.cb_right_side, filled.size),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (left) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.padding(top = 8.dp, start = 4.dp),
-                        )
-                    }
-                    items(items = shown, key = { buttonSlots[it]?.id ?: if (left) "empty_left" else "empty_right" }) { index ->
-                        ButtonSlotCard(
-                            slotLabel = sideLabel(index),
-                            isLeft = left,
-                            button = buttonSlots[index],
-                            grid = grid,
-                            onSave = { updated -> buttonSlots[index] = if (buttonSlots[index] == null) updated.inFreeCell(left) else updated },
-                            onDelete = { buttonSlots[index] = null },
-                            onDuplicate = {
-                                val b = buttonSlots[index]
-                                val target = firstEmpty(left)
-                                if (b != null && target != null) {
-                                    buttonSlots[target] = b.copy(
-                                        id = UUID.randomUUID().toString(),
-                                        title = context.getString(R.string.cb_copy_title, b.title),
-                                    ).inFreeCell(left)
-                                } else {
-                                    Toast.makeText(context, context.getString(R.string.cb_no_free_slot), Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            onMoveSide = {
-                                val b = buttonSlots[index]
-                                val target = firstEmpty(!left)
-                                if (b != null && target != null) {
-                                    buttonSlots[index] = null
-                                    buttonSlots[target] = b.inFreeCell(!left)
-                                } else {
-                                    Toast.makeText(context, context.getString(R.string.cb_no_free_slot), Toast.LENGTH_SHORT).show()
-                                }
-                            },
+    LazyColumn(
+        contentPadding = contentPadding,
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = if (inPlayer) 4.dp else 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item { Spacer(Modifier.height(8.dp)) }
+
+        // Podczas filmu najważniejszy jest układ, więc idzie na górę
+        if (!inPlayer) profilesItem()
+
+        // ── Podgląd układu ───────────────────────────────────────
+        item(key = "preview") {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.cb_preview_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    ButtonLayoutEditor(editor, screen)
+                    val selected = editor.shown(screen).let { shown -> shown.getOrNull(editor.selectedIndex(shown)) }
+                    if (selected != null) {
+                        ButtonLookSettings(
+                            button = selected.button,
+                            isLeft = selected.slot < CB_PER_SIDE,
+                            showAlwaysOnTop = true,
+                            onStyleChange = { saveButton(selected.slot, it) },
+                            onApplySizeToAll = { editor.applyTripleSizeToAll(it) },
+                            onDuplicate = { duplicate(selected.slot) },
+                            onMoveSide = { moveSide(selected.slot) },
                         )
                     }
                 }
-
-                // ── Import / eksport ─────────────────────────────────────
-                item { Spacer(Modifier.height(8.dp)) }
-
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        ),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.cb_import_export),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = stringResource(R.string.cb_import_export_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = { importLauncher.launch(arrayOf("text/xml", "application/xml")) },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp),
-                                ) {
-                                    Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(stringResource(R.string.action_import))
-                                }
-                                Button(
-                                    onClick = { exportLauncher.launch("custom_buttons_${System.currentTimeMillis()}.xml") },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp),
-                                ) {
-                                    Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(stringResource(R.string.action_export))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                item { Spacer(Modifier.height(16.dp)) }
             }
         }
 
-        // Nowy profil
-        if (showNewProfile) {
-            var name by remember { mutableStateOf("") }
-            val clean = name.trim()
-            val taken = clean in profiles.profiles
-            AlertDialog(
-                onDismissRequest = { showNewProfile = false },
-                title = { Text(stringResource(R.string.cb_profile_new)) },
-                text = {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it.take(30) },
-                        label = { Text(stringResource(R.string.cb_profile_name)) },
-                        singleLine = true,
-                        isError = taken,
-                    )
-                },
-                confirmButton = {
-                    Row {
-                        TextButton(
-                            enabled = clean.isNotEmpty() && !taken,
-                            onClick = {
-                                val emptyJson = encodeCustomButtons(CustomButtonSlots(grid = grid))
-                                profiles = profiles.copy(profiles = profiles.profiles + (clean to emptyJson))
-                                showNewProfile = false
-                                switchProfile(clean)
-                            },
-                        ) { Text(stringResource(R.string.cb_profile_empty)) }
-                        TextButton(
-                            enabled = clean.isNotEmpty() && !taken,
-                            onClick = {
-                                val curJson = encodeCustomButtons(CustomButtonSlots(buttonSlots.toList(), grid = grid))
-                                profiles = profiles.copy(profiles = profiles.profiles + (clean to curJson))
-                                showNewProfile = false
-                                switchProfile(clean)
-                            },
-                        ) { Text(stringResource(R.string.cb_profile_copy)) }
+        if (inPlayer) profilesItem()
+
+        // ── Gotowe przyciski ─────────────────────────────────────
+        item(key = "ready") {
+            ReadyButtonsCard(
+                slots = buttonSlots.toList(),
+                grid = grid,
+                onAdd = { kind ->
+                    val b = readyButton(kind, context.getString(readyButtonTitle(kind)))
+                    // Do przodu pod prawą ręką, reszta po lewej
+                    val preferLeft = !b.isTripleForward
+                    val target = editor.firstEmpty(preferLeft) ?: editor.firstEmpty(!preferLeft)
+                    if (target == null) {
+                        noFreeSlot()
+                    } else {
+                        val left = target < CB_PER_SIDE
+                        buttonSlots[target] = if (b.isTriple) {
+                            b.inFreePlace(left)
+                        } else {
+                            freeCell(buttonSlots.toList(), left, grid, screen).let { (col, row) -> b.copy(col = col, row = row) }
+                        }
                     }
                 },
-                dismissButton = { TextButton(onClick = { showNewProfile = false }) { Text(stringResource(R.string.generic_cancel)) } },
-            )
-        }
-
-        // Usuwanie profilu
-        if (showDeleteProfile) {
-            AlertDialog(
-                onDismissRequest = { showDeleteProfile = false },
-                title = { Text(stringResource(R.string.cb_profile_delete)) },
-                text = { Text(stringResource(R.string.cb_profile_delete_confirm, profiles.active)) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        val removed = profiles.active
-                        val rest = profiles.profiles - removed
-                        val next = rest.keys.first()
-                        profiles = profiles.copy(profiles = rest, active = next)
-                        showDeleteProfile = false
-                        switchProfile(next)
-                    }) { Text(stringResource(R.string.delete)) }
+                onRemove = { kind ->
+                    buttonSlots.indices.forEach { if (buttonSlots[it]?.kind == kind) buttonSlots[it] = null }
                 },
-                dismissButton = { TextButton(onClick = { showDeleteProfile = false }) { Text(stringResource(R.string.generic_cancel)) } },
             )
         }
 
-        // Import selection dialog
-        if (showImportDialog) {
+        // ── Siatka i wygląd ──────────────────────────────────────
+        item(key = "grid") {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                onClick = { gridExpanded = !gridExpanded },
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.cb_grid_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            Icons.Default.ExpandMore,
+                            contentDescription = null,
+                            modifier = Modifier.rotate(if (gridExpanded) 180f else 0f),
+                        )
+                    }
+                    AnimatedVisibility(visible = gridExpanded) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                                CustomButtonChip(
+                                    button = CustomButton(title = "1,5", content = ""),
+                                    grid = grid,
+                                )
+                            }
+                            Text(stringResource(R.string.cb_bg_style), style = MaterialTheme.typography.bodyLarge)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(CB_STYLE_FLAT to R.string.cb_style_flat, CB_STYLE_GLASS3D to R.string.cb_style_glass3d).forEach { (v, label) ->
+                                    FilterChip(
+                                        selected = grid.bgStyle == v,
+                                        onClick = { grid = grid.copy(bgStyle = v) },
+                                        label = { Text(stringResource(label)) },
+                                    )
+                                }
+                            }
+                            Text(stringResource(R.string.cb_shape), style = MaterialTheme.typography.bodyLarge)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    CB_SHAPE_PILL to R.string.cb_shape_pill,
+                                    CB_SHAPE_SQUARE to R.string.cb_shape_square,
+                                    CB_SHAPE_CIRCLE to R.string.cb_shape_circle,
+                                ).forEach { (v, label) ->
+                                    FilterChip(
+                                        selected = grid.shape == v,
+                                        onClick = { grid = grid.copy(shape = v) },
+                                        label = { Text(stringResource(label)) },
+                                    )
+                                }
+                            }
+                            CbSliderRow(stringResource(R.string.cb_size), "${grid.sizePercent}%", grid.sizePercent, 50..200) { grid = grid.copy(sizePercent = it) }
+                            CbSwitchRow(
+                                stringResource(R.string.cb_uniform_size),
+                                stringResource(R.string.cb_uniform_size_summary),
+                                grid.uniformSize,
+                            ) { grid = grid.copy(uniformSize = it) }
+                            CbSliderRow(stringResource(R.string.cb_opacity), "${grid.opacityPercent}%", grid.opacityPercent, 0..100) { grid = grid.copy(opacityPercent = it) }
+                            if (grid.bgStyle == CB_STYLE_GLASS3D) {
+                                CbSliderRow(stringResource(R.string.cb_edge_opacity), "${grid.edgeOpacityPercent}%", grid.edgeOpacityPercent, 0..100) { grid = grid.copy(edgeOpacityPercent = it) }
+                            }
+                            CbSliderRow(stringResource(R.string.cb_font_size), "${grid.fontSp} sp", grid.fontSp, 9..28) { grid = grid.copy(fontSp = it) }
+                            CbSwitchRow(stringResource(R.string.cb_bold), null, grid.bold) { grid = grid.copy(bold = it) }
+                            CbColorRow(stringResource(R.string.cb_bg_color), grid.bgColor) { grid = grid.copy(bgColor = it) }
+                            CbColorRow(stringResource(R.string.cb_text_color), grid.textColor) { grid = grid.copy(textColor = it) }
+                            CbSliderRow(stringResource(R.string.cb_border), "${grid.borderDp} dp", grid.borderDp, 0..3) { grid = grid.copy(borderDp = it) }
+                            CbSliderRow(stringResource(R.string.cb_corner), "${grid.squareCornerDp} dp", grid.squareCornerDp, 4..24) { grid = grid.copy(squareCornerDp = it) }
+                            HorizontalDividerWithLabel(stringResource(R.string.cb_section_grid))
+                            CbSliderRow(stringResource(R.string.cb_cell_width), "${grid.cellWidthDp} dp", grid.cellWidthDp, 36..120) { changeCell(grid.copy(cellWidthDp = it)) }
+                            CbSliderRow(stringResource(R.string.cb_cell_height), "${grid.cellHeightDp} dp", grid.cellHeightDp, 28..90) { changeCell(grid.copy(cellHeightDp = it)) }
+                            CbSliderRow(stringResource(R.string.cb_margin_side), "${grid.marginSideDp} dp", grid.marginSideDp, 0..64) { grid = grid.copy(marginSideDp = it) }
+                            CbSliderRow(stringResource(R.string.cb_margin_top), "${grid.marginTopDp} dp", grid.marginTopDp, 0..120) { grid = grid.copy(marginTopDp = it) }
+                            TextButton(onClick = { grid = CustomButtonGrid(lookMigrated = true) }) { Text(stringResource(R.string.generic_reset)) }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── Lewa i prawa strona ──────────────────────────────────
+        for (left in listOf(true, false)) {
+            val range = if (left) 0 until CB_PER_SIDE else CB_PER_SIDE until CB_TOTAL
+            val filled = range.filter { buttonSlots[it] != null }
+            val shown = filled + listOfNotNull(editor.firstEmpty(left))
+            item(key = if (left) "header_left" else "header_right") {
+                Text(
+                    text = stringResource(if (left) R.string.cb_left_side else R.string.cb_right_side, filled.size),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (left) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.padding(top = 8.dp, start = 4.dp),
+                )
+            }
+            items(items = shown, key = { buttonSlots[it]?.id ?: if (left) "empty_left" else "empty_right" }) { index ->
+                ButtonSlotCard(
+                    slotLabel = sideLabel(index),
+                    isLeft = left,
+                    button = buttonSlots[index],
+                    grid = grid,
+                    onSave = { saveButton(index, it) },
+                    onDelete = { buttonSlots[index] = null },
+                    onDuplicate = { duplicate(index) },
+                    onMoveSide = { moveSide(index) },
+                    onApplySizeToAll = { editor.applyTripleSizeToAll(it) },
+                )
+            }
+        }
+
+        // ── Import / eksport ─────────────────────────────────────
+        if (!inPlayer) {
+            item { Spacer(Modifier.height(8.dp)) }
+
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    ),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cb_import_export),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.cb_import_export_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { importLauncher.launch(arrayOf("text/xml", "application/xml")) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.action_import))
+                            }
+                            Button(
+                                onClick = { exportLauncher.launch("custom_buttons_${System.currentTimeMillis()}.xml") },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.action_export))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item { Spacer(Modifier.height(16.dp)) }
+    }
+
+    // Nowy profil
+    if (showNewProfile) {
+        var name by remember { mutableStateOf("") }
+        val clean = name.trim()
+        val taken = clean in profiles.profiles
+        AlertDialog(
+            onDismissRequest = { showNewProfile = false },
+            title = { Text(stringResource(R.string.cb_profile_new)) },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(30) },
+                    label = { Text(stringResource(R.string.cb_profile_name)) },
+                    singleLine = true,
+                    isError = taken,
+                )
+            },
+            confirmButton = {
+                Row {
+                    TextButton(
+                        enabled = clean.isNotEmpty() && !taken,
+                        onClick = {
+                            val emptyJson = encodeCustomButtons(CustomButtonSlots(grid = grid))
+                            profiles = profiles.copy(profiles = profiles.profiles + (clean to emptyJson))
+                            showNewProfile = false
+                            editor.switchProfile(clean)
+                        },
+                    ) { Text(stringResource(R.string.cb_profile_empty)) }
+                    TextButton(
+                        enabled = clean.isNotEmpty() && !taken,
+                        onClick = {
+                            val curJson = encodeCustomButtons(CustomButtonSlots(buttonSlots.toList(), grid = grid))
+                            profiles = profiles.copy(profiles = profiles.profiles + (clean to curJson))
+                            showNewProfile = false
+                            editor.switchProfile(clean)
+                        },
+                    ) { Text(stringResource(R.string.cb_profile_copy)) }
+                }
+            },
+            dismissButton = { TextButton(onClick = { showNewProfile = false }) { Text(stringResource(R.string.generic_cancel)) } },
+        )
+    }
+
+    // Usuwanie profilu
+    if (showDeleteProfile) {
+        AlertDialog(
+            onDismissRequest = { showDeleteProfile = false },
+            title = { Text(stringResource(R.string.cb_profile_delete)) },
+            text = { Text(stringResource(R.string.cb_profile_delete_confirm, profiles.active)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val removed = profiles.active
+                    val rest = profiles.profiles - removed
+                    val next = rest.keys.first()
+                    profiles = profiles.copy(profiles = rest, active = next)
+                    showDeleteProfile = false
+                    editor.switchProfile(next)
+                }) { Text(stringResource(R.string.delete)) }
+            },
+            dismissButton = { TextButton(onClick = { showDeleteProfile = false }) { Text(stringResource(R.string.generic_cancel)) } },
+        )
+    }
+
+    // Import selection dialog
+    if (showImportDialog) {
+        Dialog(
+            onDismissRequest = { showImportDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
             ImportSelectionScreen(
                 importedSlots = importedSlots,
                 currentSlots = buttonSlots.toList(),
@@ -654,44 +672,78 @@ object CustomButtonScreen : Screen {
 private fun readyButtonTitle(kind: String): Int = when (kind) {
     CB_KIND_SEEK_BACK -> R.string.cb_ready_seek_back
     CB_KIND_SEEK_FORWARD -> R.string.cb_ready_seek_forward
+    CB_KIND_TRIPLE_BACK_LIGHT -> R.string.cb_triple_back_light
+    CB_KIND_TRIPLE_BACK_DARK -> R.string.cb_triple_back_dark
+    CB_KIND_TRIPLE_FORWARD_LIGHT -> R.string.cb_triple_forward_light
+    CB_KIND_TRIPLE_FORWARD_DARK -> R.string.cb_triple_forward_dark
     else -> R.string.cb_ready_speed
 }
 
 private fun readyButtonSummary(kind: String): Int = when (kind) {
     CB_KIND_SEEK_BACK -> R.string.cb_ready_seek_back_summary
     CB_KIND_SEEK_FORWARD -> R.string.cb_ready_seek_forward_summary
+    CB_KIND_TRIPLE_BACK_LIGHT, CB_KIND_TRIPLE_BACK_DARK -> R.string.cb_triple_back_summary
+    CB_KIND_TRIPLE_FORWARD_LIGHT, CB_KIND_TRIPLE_FORWARD_DARK -> R.string.cb_triple_forward_summary
     else -> R.string.cb_ready_speed_summary
 }
 
-private fun readyButton(kind: String, title: String, cell: Pair<Int, Int> = -1 to -1): CustomButton = CustomButton(
-    title = title,
-    content = "",
-    icon = when (kind) {
-        CB_KIND_SEEK_BACK -> "rewind"
-        CB_KIND_SEEK_FORWARD -> "forward"
-        else -> "speed"
-    },
-    iconOnly = true,
-    col = cell.first,
-    row = cell.second,
-    kind = kind,
-)
+private fun readyButton(kind: String, title: String): CustomButton {
+    val b = CustomButton(title = title, content = "", kind = kind)
+    return when (kind) {
+        in CB_TRIPLE_KINDS -> b.copy(opacityPercent = 100)
+        CB_KIND_SEEK_BACK -> b.copy(icon = "rewind", iconOnly = true)
+        CB_KIND_SEEK_FORWARD -> b.copy(icon = "forward", iconOnly = true)
+        else -> b.copy(icon = "speed", iconOnly = true)
+    }
+}
 
 /** Wolna komórka siatki najbliżej automatycznego rzędu, żeby nowy przycisk nie zakrył istniejącego. */
 private fun freeCell(slots: List<CustomButton?>, isLeft: Boolean, grid: CustomButtonGrid, screen: Size): Pair<Int, Int> {
     val height = screen.height
     val items = slots.mapIndexedNotNull { i, b -> b?.let { it to (i < CB_PER_SIDE) } }
-    val taken = resolveButtonCenters(items, grid, screen.width, height, 1f)
+    val taken = takenRects(items, grid, screen)
     val maxRow = (floor((height - grid.marginTopDp) / grid.cellHeightDp).toInt() - 1).coerceAtLeast(0)
     val autoRow = floor((height * 0.65f - grid.marginTopDp) / grid.cellHeightDp).toInt().coerceIn(0, maxRow)
     val rows = (0..maxRow).sortedBy { abs(it - autoRow) }
     for (col in 0..5) {
         for (row in rows) {
             val (x, y) = customButtonCellCenter(isLeft, col, row, grid, screen.width, 1f)
-            if (taken.none { abs(it.x - x) < grid.cellWidthDp - 0.5f && abs(it.y - y) < grid.cellHeightDp - 0.5f }) return col to row
+            val cell = customButtonRect(Offset(x, y), CustomButton(title = "", content = ""), grid, 1f).deflate(0.5f)
+            if (taken.none { it.overlaps(cell) }) return col to row
         }
     }
     return -1 to -1
+}
+
+/** Miejsca zajęte przez przyciski na ekranie (dp). */
+private fun takenRects(items: List<Pair<CustomButton, Boolean>>, grid: CustomButtonGrid, screen: Size): List<Rect> =
+    resolveButtonCenters(items, grid, screen.width, screen.height, 1f)
+        .mapIndexed { i, center -> customButtonRect(center, items[i].first, grid, 1f) }
+
+/** Wolne miejsce dla potrójnego przycisku (posX, posY), najbliżej 65% wysokości i krawędzi swojej strony. */
+private fun freeSpot(
+    slots: List<CustomButton?>,
+    button: CustomButton,
+    isLeft: Boolean,
+    grid: CustomButtonGrid,
+    screen: Size,
+): Pair<Int, Int> {
+    val taken = takenRects(slots.mapIndexedNotNull { i, b -> b?.let { it to (i < CB_PER_SIDE) } }, grid, screen)
+    val size = customButtonRect(Offset.Zero, button, grid, 1f).size
+    val preferredY = screen.height * 0.65f
+    val minX = grid.marginSideDp + size.width / 2f
+    val minY = size.height / 2f
+    val rows = generateSequence(minY) { it + 8f }.takeWhile { it <= screen.height - size.height / 2f }.sortedBy { abs(it - preferredY) }.toList()
+    var x = minX
+    while (x <= screen.width - size.width / 2f) {
+        val centerX = if (isLeft) x else screen.width - x
+        for (y in rows) {
+            val rect = Rect(Offset(centerX - size.width / 2f, y - size.height / 2f), size)
+            if (taken.none { it.overlaps(rect) }) return x.roundToInt() to y.roundToInt()
+        }
+        x += 16f
+    }
+    return minX.roundToInt() to preferredY.roundToInt()
 }
 
 /** Ekran odtwarzacza (poziomo) w dp. */
@@ -729,9 +781,11 @@ private fun ReadyButtonsCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    CustomButtonChip(button = readyButton(kind, ""), grid = grid, speed = 1.5f)
+                    val sample = readyButton(kind, "")
+                    if (!sample.isTriple) CustomButtonChip(button = sample, grid = grid, speed = 1.5f)
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(readyButtonTitle(kind)), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        if (sample.isTriple) TripleSeekPill(sample, Modifier.padding(vertical = 6.dp))
                         Text(
                             stringResource(readyButtonSummary(kind)),
                             style = MaterialTheme.typography.bodySmall,
@@ -821,6 +875,7 @@ fun ButtonSlotCard(
     onDelete: () -> Unit,
     onDuplicate: () -> Unit,
     onMoveSide: () -> Unit,
+    onApplySizeToAll: (CustomButton) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val buttonId  = button?.id ?: remember { java.util.UUID.randomUUID().toString() }
@@ -829,7 +884,7 @@ fun ButtonSlotCard(
     var draftLongPress by remember(button?.id) { mutableStateOf(button?.longPressContent ?: "") }
     var draftStartup   by remember(button?.id) { mutableStateOf(button?.onStartup ?: "") }
     var draftEnabled   by remember(button?.id) { mutableStateOf(button?.enabled ?: true) }
-    var draftAlwaysOnTop by remember(button?.id) { mutableStateOf(button?.alwaysOnTop ?: false) }
+    var draftAlwaysOnTop by remember(button?.id, button?.alwaysOnTop) { mutableStateOf(button?.alwaysOnTop ?: false) }
 
     var activeLuaField by remember { mutableStateOf<String?>(null) }
 
@@ -963,6 +1018,7 @@ fun ButtonSlotCard(
                     onStyleChange   = { onSave(it) },
                     onDuplicate     = onDuplicate,
                     onMoveSide      = onMoveSide,
+                    onApplySizeToAll = onApplySizeToAll,
                 )
             }
         }
@@ -1088,6 +1144,7 @@ fun ButtonExpandedContent(
     onStyleChange: (CustomButton) -> Unit,
     onDuplicate: () -> Unit,
     onMoveSide: () -> Unit,
+    onApplySizeToAll: (CustomButton) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -1171,6 +1228,41 @@ fun ButtonExpandedContent(
                 CustomButtonChip(button = button.copy(title = draftTitle.ifBlank { button.title }), grid = grid)
             }
 
+            ButtonLookSettings(
+                button = button,
+                isLeft = isLeft,
+                alwaysOnTop = draftAlwaysOnTop,
+                onStyleChange = onStyleChange,
+                onApplySizeToAll = onApplySizeToAll,
+                onDuplicate = onDuplicate,
+                onMoveSide = onMoveSide,
+            )
+        } else {
+            Text(
+                stringResource(R.string.cb_style_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** Wygląd i pozycja jednego przycisku. Zmiany zapisują się od razu. */
+@Composable
+private fun ButtonLookSettings(
+    button: CustomButton,
+    isLeft: Boolean,
+    onStyleChange: (CustomButton) -> Unit,
+    onApplySizeToAll: (CustomButton) -> Unit,
+    onDuplicate: () -> Unit,
+    onMoveSide: () -> Unit,
+    alwaysOnTop: Boolean = button.alwaysOnTop,
+    showAlwaysOnTop: Boolean = false,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (button.isTriple) {
+            TripleLookSettings(button, onStyleChange, onApplySizeToAll)
+        } else {
             CbSliderRow(stringResource(R.string.cb_hit_cols), "${button.hitCols}", button.hitCols, 1..6) {
                 onStyleChange(button.copy(hitCols = it))
             }
@@ -1227,51 +1319,77 @@ fun ButtonExpandedContent(
                     )
                 }
             }
+        }
 
-            if (draftAlwaysOnTop) {
-                CbSliderRow(
-                    stringResource(R.string.cb_auto_hide),
-                    if (button.autoHideSec == 0) stringResource(R.string.cb_auto_hide_off) else stringResource(R.string.cb_auto_hide_sec, button.autoHideSec),
-                    button.autoHideSec,
-                    0..30,
-                ) { onStyleChange(button.copy(autoHideSec = it)) }
-                Text(
-                    stringResource(R.string.cb_auto_hide_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            HorizontalDividerWithLabel(stringResource(R.string.cb_position))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = when {
-                        button.isFree -> stringResource(R.string.cb_position_free, button.posX, button.posY)
-                        button.col >= 0 && button.row >= 0 -> stringResource(R.string.cb_position_cell, button.col + 1, button.row + 1)
-                        else -> stringResource(R.string.cb_position_auto)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                if (button.isFree || (button.col >= 0 && button.row >= 0)) {
-                    TextButton(onClick = { onStyleChange(button.copy(col = -1, row = -1, posX = -1, posY = -1)) }) {
-                        Text(stringResource(R.string.cb_position_reset))
-                    }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onDuplicate, shape = RoundedCornerShape(12.dp)) { Text(stringResource(R.string.cb_duplicate)) }
-                OutlinedButton(onClick = onMoveSide, shape = RoundedCornerShape(12.dp)) {
-                    Text(stringResource(if (isLeft) R.string.cb_move_right else R.string.cb_move_left))
-                }
-            }
-        } else {
+        if (showAlwaysOnTop) {
+            CbSwitchRow(
+                title = stringResource(R.string.cb_always_on_top),
+                summary = stringResource(R.string.cb_always_on_top_summary),
+                checked = button.alwaysOnTop,
+                onChange = { onStyleChange(button.copy(alwaysOnTop = it)) },
+            )
+        }
+        if (alwaysOnTop) {
+            CbSliderRow(
+                stringResource(R.string.cb_auto_hide),
+                if (button.autoHideSec == 0) stringResource(R.string.cb_auto_hide_off) else stringResource(R.string.cb_auto_hide_sec, button.autoHideSec),
+                button.autoHideSec,
+                0..30,
+            ) { onStyleChange(button.copy(autoHideSec = it)) }
             Text(
-                stringResource(R.string.cb_style_hint),
+                stringResource(R.string.cb_auto_hide_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+
+        HorizontalDividerWithLabel(stringResource(R.string.cb_position))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = when {
+                    button.isFree -> stringResource(R.string.cb_position_free, button.posX, button.posY)
+                    button.col >= 0 && button.row >= 0 -> stringResource(R.string.cb_position_cell, button.col + 1, button.row + 1)
+                    else -> stringResource(R.string.cb_position_auto)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            if (button.isFree || (button.col >= 0 && button.row >= 0)) {
+                TextButton(onClick = { onStyleChange(button.copy(col = -1, row = -1, posX = -1, posY = -1)) }) {
+                    Text(stringResource(R.string.cb_position_reset))
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onDuplicate, shape = RoundedCornerShape(12.dp)) { Text(stringResource(R.string.cb_duplicate)) }
+            OutlinedButton(onClick = onMoveSide, shape = RoundedCornerShape(12.dp)) {
+                Text(stringResource(if (isLeft) R.string.cb_move_right else R.string.cb_move_left))
+            }
+        }
+    }
+}
+
+/** Rozmiar, krycie i kolory potrójnego przycisku. */
+@Composable
+private fun TripleLookSettings(button: CustomButton, onStyleChange: (CustomButton) -> Unit, onApplySizeToAll: (CustomButton) -> Unit) {
+    CbSliderRow(stringResource(R.string.cb_triple_width), "${button.widthDp} dp", button.widthDp, CB_TRIPLE_WIDTH) {
+        onStyleChange(button.copy(widthDp = it))
+    }
+    CbSliderRow(stringResource(R.string.cb_triple_height), "${button.heightDp} dp", button.heightDp, CB_TRIPLE_HEIGHT) {
+        onStyleChange(button.copy(heightDp = it))
+    }
+    CbSliderRow(stringResource(R.string.cb_opacity), "${button.opacityPercent}%", button.opacityPercent, 0..100) {
+        onStyleChange(button.copy(opacityPercent = it))
+    }
+    CbSliderRow(stringResource(R.string.cb_triple_text_opacity), "${button.textOpacityPercent}%", button.textOpacityPercent, 20..100) {
+        onStyleChange(button.copy(textOpacityPercent = it))
+    }
+    CbColorRow(stringResource(R.string.cb_bg_color), button.bgColor) { onStyleChange(button.copy(bgColor = it)) }
+    CbColorRow(stringResource(R.string.cb_triple_flash_color), button.flashColor) { onStyleChange(button.copy(flashColor = it)) }
+    CbColorRow(stringResource(R.string.cb_triple_arrow_color), button.arrowColor) { onStyleChange(button.copy(arrowColor = it)) }
+    CbColorRow(stringResource(R.string.cb_text_color), button.textColor) { onStyleChange(button.copy(textColor = it)) }
+    OutlinedButton(onClick = { onApplySizeToAll(button) }, shape = RoundedCornerShape(12.dp)) {
+        Text(stringResource(R.string.cb_triple_apply_all))
     }
 }
 
@@ -1626,6 +1744,11 @@ private fun buildXmlExport(slots: List<CustomButton?>, grid: CustomButtonGrid): 
             sb.appendLine("    <row>${button.row}</row>")
             sb.appendLine("    <posX>${button.posX}</posX>")
             sb.appendLine("    <posY>${button.posY}</posY>")
+            sb.appendLine("    <width>${button.widthDp}</width>")
+            sb.appendLine("    <height>${button.heightDp}</height>")
+            sb.appendLine("    <textOpacity>${button.textOpacityPercent}</textOpacity>")
+            sb.appendLine("    <arrowColor>${button.arrowColor}</arrowColor>")
+            sb.appendLine("    <flashColor>${button.flashColor}</flashColor>")
             sb.appendLine("    <sizePercent>${button.sizePercent}</sizePercent>")
             sb.appendLine("    <opacityPercent>${button.opacityPercent}</opacityPercent>")
             sb.appendLine("    <shape>${button.shape}</shape>")
@@ -1686,6 +1809,11 @@ private fun parseXmlImport(xmlContent: String): Pair<List<CustomButton?>, Custom
             row = tag(x, "row")?.toIntOrNull() ?: d.row,
             posX = (tag(x, "posX")?.toIntOrNull() ?: d.posX).coerceIn(-1, 4000),
             posY = (tag(x, "posY")?.toIntOrNull() ?: d.posY).coerceIn(-1, 4000),
+            widthDp = (tag(x, "width")?.toIntOrNull() ?: d.widthDp).coerceIn(CB_TRIPLE_WIDTH),
+            heightDp = (tag(x, "height")?.toIntOrNull() ?: d.heightDp).coerceIn(CB_TRIPLE_HEIGHT),
+            textOpacityPercent = (tag(x, "textOpacity")?.toIntOrNull() ?: d.textOpacityPercent).coerceIn(20, 100),
+            arrowColor = tag(x, "arrowColor")?.toIntOrNull() ?: 0,
+            flashColor = tag(x, "flashColor")?.toIntOrNull() ?: 0,
             sizePercent = (tag(x, "sizePercent")?.toIntOrNull() ?: d.sizePercent).coerceIn(50, 200),
             opacityPercent = (tag(x, "opacityPercent")?.toIntOrNull() ?: d.opacityPercent).coerceIn(0, 100),
             shape = (tag(x, "shape")?.toIntOrNull() ?: d.shape).coerceIn(0, 2),

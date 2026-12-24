@@ -1383,5 +1383,18 @@ To access private space, long press on the app name at the top of the main scree
     <string name="cb_ready_seek_forward_summary">Tap: +10 s. Hold or swipe: up +30, left +60, right +90 s.</string>
     <string name="cb_ready_speed">Playback speed</string>
     <string name="cb_ready_speed_summary">Tap: 1.5×, tap again: 1×. Hold or swipe up: 1, 1.25, 1.5, 1.75 or 2×.</string>
+    <string name="cb_triple_back_light">Triple rewind (light)</string>
+    <string name="cb_triple_back_dark">Triple rewind (dark)</string>
+    <string name="cb_triple_forward_light">Triple forward (light)</string>
+    <string name="cb_triple_forward_dark">Triple forward (dark)</string>
+    <string name="cb_triple_back_summary">10 s, 30 s and 1 min in one button. Holding 10 s undoes the last seek and goes back 2 s more.</string>
+    <string name="cb_triple_forward_summary">10 s, 30 s and 1 min in one button.</string>
+    <string name="cb_triple_reverted">Seek undone, −2 s</string>
+    <string name="cb_triple_width">Width</string>
+    <string name="cb_triple_height">Height</string>
+    <string name="cb_triple_text_opacity">Label and arrow opacity</string>
+    <string name="cb_triple_flash_color">Highlight color</string>
+    <string name="cb_triple_arrow_color">Arrow color</string>
+    <string name="cb_triple_apply_all">Size and opacity for all triple buttons</string>
     <string name="remote_video_failed">Couldn\u2019t connect to the video in BrowserG</string>
 </resources>

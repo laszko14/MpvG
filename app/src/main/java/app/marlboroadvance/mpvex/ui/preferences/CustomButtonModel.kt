@@ -20,7 +20,24 @@ const val CB_KIND_LUA = ""
 const val CB_KIND_SEEK_BACK = "seek_back"
 const val CB_KIND_SEEK_FORWARD = "seek_forward"
 const val CB_KIND_SPEED = "speed"
-val CB_READY_KINDS = listOf(CB_KIND_SEEK_BACK, CB_KIND_SEEK_FORWARD, CB_KIND_SPEED)
+
+/** Potrójny przycisk przewijania: 10 s, 30 s i 1 min w jednym. */
+const val CB_KIND_TRIPLE_BACK_LIGHT = "triple_back_light"
+const val CB_KIND_TRIPLE_BACK_DARK = "triple_back_dark"
+const val CB_KIND_TRIPLE_FORWARD_LIGHT = "triple_forward_light"
+const val CB_KIND_TRIPLE_FORWARD_DARK = "triple_forward_dark"
+val CB_TRIPLE_KINDS = listOf(
+    CB_KIND_TRIPLE_BACK_LIGHT,
+    CB_KIND_TRIPLE_FORWARD_LIGHT,
+    CB_KIND_TRIPLE_BACK_DARK,
+    CB_KIND_TRIPLE_FORWARD_DARK,
+)
+val CB_TRIPLE_WIDTH = 60..340
+val CB_TRIPLE_HEIGHT = 18..90
+
+/** Przyciski z opcjami rozkładanymi po przytrzymaniu. */
+val CB_GESTURE_KINDS = listOf(CB_KIND_SEEK_BACK, CB_KIND_SEEK_FORWARD, CB_KIND_SPEED)
+val CB_READY_KINDS = CB_GESTURE_KINDS + CB_TRIPLE_KINDS
 
 /** Styl tła (globalny). */
 const val CB_STYLE_FLAT = 0
@@ -56,8 +73,18 @@ data class CustomButton(
     val hitRows: Int = 1,
     val autoHideSec: Int = 0,        // 0 = wyłączone; działa z "Zawsze na wierzchu"
     val kind: String = CB_KIND_LUA,  // CB_KIND_*; gotowe przyciski nie używają kodu Lua
+    // Tylko potrójny przycisk (razem z opacityPercent, bgColor i textColor); kolor 0 = domyślny
+    val widthDp: Int = 170,
+    val heightDp: Int = 36,
+    val textOpacityPercent: Int = 100,
+    val arrowColor: Int = 0,
+    val flashColor: Int = 0,
 ) {
     val isReady: Boolean get() = kind in CB_READY_KINDS
+    val hasGestureMenu: Boolean get() = kind in CB_GESTURE_KINDS
+    val isTriple: Boolean get() = kind in CB_TRIPLE_KINDS
+    val isTripleLight: Boolean get() = kind == CB_KIND_TRIPLE_BACK_LIGHT || kind == CB_KIND_TRIPLE_FORWARD_LIGHT
+    val isTripleForward: Boolean get() = kind == CB_KIND_TRIPLE_FORWARD_LIGHT || kind == CB_KIND_TRIPLE_FORWARD_DARK
     val isFree: Boolean get() = posX >= 0 && posY >= 0
 }
 

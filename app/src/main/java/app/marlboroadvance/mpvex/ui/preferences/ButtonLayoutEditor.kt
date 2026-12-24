@@ -6,12 +6,14 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -29,7 +31,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,23 +76,18 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private const val NUDGE_DP = 2f
 private const val PICK_RADIUS_DP = 30f
-private const val MAX_UNDO = 50
-
-private data class ButtonPlace(val col: Int, val row: Int, val posX: Int, val posY: Int)
-
-private fun places(slots: List<CustomButton?>): Map<String, ButtonPlace> =
-    slots.filterNotNull().associate { it.id to ButtonPlace(it.col, it.row, it.posX, it.posY) }
 
 /** Czy po zmianie rozmiaru komórki przyciski, które na siebie nie nachodziły, nadal nie nachodzą. */
 internal fun cellChangeFits(slots: List<CustomButton?>, old: CustomButtonGrid, new: CustomButtonGrid, screen: Size): Boolean {
     if (!old.uniformSize || slots.none { it?.isFree == true }) return true
     val items = slots.mapIndexedNotNull { i, b -> b?.takeIf { it.enabled && it.title.isNotBlank() }?.let { it to (i < CB_PER_SIDE) } }
     fun placed(grid: CustomButtonGrid): List<PlacedButton> {
-        val size = customButtonSizeDp(grid)
-        return resolveButtonCenters(items, grid, screen.width, screen.height, 1f)
-            .map { PlacedButton(it.x, it.y, size.width, size.height, grid.shape == CB_SHAPE_CIRCLE) }
+        return resolveButtonCenters(items, grid, screen.width, screen.height, 1f).mapIndexed { i, c ->
+            val b = items[i].first
+            val size = customButtonSizeDp(grid, b)
+            PlacedButton(c.x, c.y, size.width, size.height, !b.isTriple && grid.shape == CB_SHAPE_CIRCLE)
+        }
     }
     val before = placed(old)
     val after = placed(new)
@@ -105,173 +101,27 @@ internal fun cellChangeFits(slots: List<CustomButton?>, old: CustomButtonGrid, n
 
 /** Podgląd ekranu odtwarzacza, na którym każdy przycisk przesuwa się osobno: palcem albo strzałkami. */
 @Composable
-internal fun ButtonLayoutEditor(
-    slots: List<CustomButton?>,
-    grid: CustomButtonGrid,
-    screen: Size,
-    onChange: (Map<Int, CustomButton>) -> Unit,
-) {
-    val density = LocalDensity.current.density
-    val shown = slots.mapIndexedNotNull { i, b -> if (b != null && b.enabled && b.title.isNotBlank()) i to b else null }
-    val centers = resolveButtonCenters(shown.map { it.second to (it.first < CB_PER_SIDE) }, grid, screen.width, screen.height, 1f)
-    // Prawdziwe rozmiary (dp): bez jednakowego rozmiaru szerokość zależy od napisu
-    val sizes = remember { mutableStateMapOf<String, Size>() }
-    val placed = shown.mapIndexed { n, (_, b) ->
-        val s = sizes[b.id] ?: customButtonSizeDp(grid)
-        PlacedButton(centers[n].x, centers[n].y, s.width, s.height, grid.shape == CB_SHAPE_CIRCLE && abs(s.width - s.height) < 1f)
-    }
-
-    var selectedId by remember { mutableStateOf<String?>(null) }
-    // Przesuwany przycisk; do ustawień trafia dopiero po puszczeniu palca
-    var live by remember { mutableStateOf<Pair<String, ButtonMove>?>(null) }
-    val undo = remember { mutableStateOf<List<Map<String, ButtonPlace>>>(emptyList()) }
-    val initial = remember { places(slots) }
-
-    val selected = shown.indexOfFirst { it.second.id == selectedId }.takeIf { it >= 0 } ?: if (shown.isEmpty()) -1 else 0
-    val current = placed.mapIndexed { n, p ->
-        live?.takeIf { it.first == shown[n].second.id }?.second?.let { p.copy(x = it.x, y = it.y) } ?: p
-    }
-
-    fun restore(saved: Map<String, ButtonPlace>) {
-        onChange(
-            slots.mapIndexedNotNull { i, b ->
-                val p = b?.let { saved[it.id] } ?: return@mapIndexedNotNull null
-                i to b.copy(col = p.col, row = p.row, posX = p.posX, posY = p.posY)
-            }.toMap(),
-        )
-    }
-
-    fun commit() {
-        val (id, move) = live ?: return
-        live = null
-        val n = shown.indexOfFirst { it.second.id == id }
-        if (n < 0 || (move.x == placed[n].x && move.y == placed[n].y)) return
-        undo.value = (undo.value + places(slots)).takeLast(MAX_UNDO)
-        // Pozostałe przyciski dostają na stałe miejsce, w którym stoją: inaczej automatyczne by się przesunęły
-        onChange(
-            shown.mapIndexed { k, (slot, b) ->
-                val x = if (k == n) move.x else placed[k].x
-                val y = if (k == n) move.y else placed[k].y
-                slot to if (k != n && b.isFree) {
-                    b
-                } else {
-                    b.copy(posX = (if (slot < CB_PER_SIDE) x else screen.width - x).roundToInt(), posY = y.roundToInt())
-                }
-            }.toMap(),
-        )
-    }
-
-    fun nudge(dx: Float, dy: Float) {
-        if (selected < 0) return
-        val c = current[selected]
-        val id = shown[selected].second.id
-        val m = moveButton(current, selected, c.x + dx * NUDGE_DP, c.y + dy * NUDGE_DP, screen.width, screen.height, align = false)
-        // Strzałka przesuwa tylko w swojej osi: przy sąsiedzie staje, zamiast go obchodzić
-        if ((dx == 0f && m.x != c.x) || (dy == 0f && m.y != c.y)) return
-        live = id to m
-    }
-
-    val latestPlaced by rememberUpdatedState(placed)
-    val latestShown by rememberUpdatedState(shown)
-    // Lambda, nie ::commit: referencje do tej samej funkcji są równe, więc stan zostałby przy starej wersji
-    val latestCommit by rememberUpdatedState({ commit() })
-    val accent = MaterialTheme.colorScheme.primary
-    val measurer = rememberTextMeasurer()
-
+internal fun ButtonLayoutEditor(editor: CustomButtonsEditor, screen: Size) {
+    val shown = editor.shown(screen)
+    val selected = editor.selectedIndex(shown)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             stringResource(R.string.cb_preview_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        BoxWithConstraints(
+        ButtonLayoutSurface(
+            editor = editor,
+            screen = screen,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(screen.width / screen.height)
                 .clip(RoundedCornerShape(16.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF2B3A55), Color(0xFF55402F), Color(0xFF1E2A2A))))
-                .pointerInput(screen) {
-                    val k = size.width / screen.width
-                    awaitEachGesture {
-                        val down = awaitFirstDown()
-                        val at = down.position / k
-                        val all = latestPlaced
-                        val n = all.indices.minByOrNull { (Offset(all[it].x, all[it].y) - at).getDistance() } ?: return@awaitEachGesture
-                        val p = all[n]
-                        val reach = PICK_RADIUS_DP * density / k
-                        if (abs(at.x - p.x) > maxOf(p.w / 2f, reach) || abs(at.y - p.y) > maxOf(p.h / 2f, reach)) return@awaitEachGesture
-                        val id = latestShown[n].second.id
-                        selectedId = id
-                        val grab = Offset(p.x, p.y) - at
-                        fun moveTo(position: Offset) {
-                            val to = position / k + grab
-                            val i = latestShown.indexOfFirst { it.second.id == id }
-                            if (i < 0) return
-                            val from = live?.takeIf { it.first == id }?.second
-                            val list = latestPlaced.toMutableList()
-                            if (from != null) list[i] = list[i].copy(x = from.x, y = from.y)
-                            live = id to moveButton(list, i, to.x, to.y, screen.width, screen.height, align = true)
-                        }
-                        val start = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
-                        try {
-                            moveTo(start.position)
-                            drag(start.id) { change ->
-                                change.consume()
-                                moveTo(change.position)
-                            }
-                        } finally {
-                            latestCommit()
-                        }
-                    }
-                }
-                .drawWithContent {
-                    val k = size.width / screen.width
-                    val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))
-                    live?.second?.let { m ->
-                        m.guideX?.let { drawLine(accent, Offset(it * k, 0f), Offset(it * k, size.height), 1.dp.toPx(), pathEffect = dash) }
-                        m.guideY?.let { drawLine(accent, Offset(0f, it * k), Offset(size.width, it * k), 1.dp.toPx(), pathEffect = dash) }
-                    }
-                    drawContent()
-                    if (selected >= 0) {
-                        val s = current[selected]
-                        val pad = 1.dp.toPx()
-                        val w = s.w * k + 2 * pad
-                        val h = s.h * k + 2 * pad
-                        val r = if (grid.shape == CB_SHAPE_SQUARE) 6.dp.toPx() else h / 2f
-                        drawRoundRect(accent, Offset(s.x * k - w / 2f, s.y * k - h / 2f), Size(w, h), CornerRadius(r, r), Stroke(1.5.dp.toPx()))
-                        drawDistances(current, selected, k, measurer)
-                    }
-                },
-        ) {
-            val kPx = constraints.maxWidth / screen.width
-            val scale = kPx / density
-            val boxW = grid.cellWidthDp * density
-            val boxH = grid.cellHeightDp * density
-            shown.forEachIndexed { n, (slot, b) ->
-                key(b.id) {
-                    val p = current[n]
-                    Box(
-                        modifier = Modifier
-                            .offset { IntOffset((p.x * kPx - boxW / 2f).roundToInt(), (p.y * kPx - boxH / 2f).roundToInt()) }
-                            .size(grid.cellWidthDp.dp, grid.cellHeightDp.dp)
-                            .graphicsLayer(scaleX = scale, scaleY = scale)
-                            .drawBehind { if (b.hitCols > 1 || b.hitRows > 1) drawHitArea(b, slot < CB_PER_SIDE) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            Modifier
-                                .wrapContentSize(unbounded = true)
-                                .onSizeChanged { sizes[b.id] = Size(it.width / density, it.height / density) },
-                        ) {
-                            CustomButtonChip(button = b, grid = grid)
-                        }
-                    }
-                }
-            }
-        }
+                .background(Brush.linearGradient(listOf(Color(0xFF2B3A55), Color(0xFF55402F), Color(0xFF1E2A2A)))),
+        )
         if (selected >= 0) {
             Text(
-                stringResource(R.string.cb_move_selected, shown[selected].second.title),
+                stringResource(R.string.cb_move_selected, shown[selected].button.title),
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
             )
@@ -279,31 +129,127 @@ internal fun ButtonLayoutEditor(
                 label = stringResource(R.string.cb_move_vertical),
                 first = Icons.Filled.KeyboardArrowUp to stringResource(R.string.cb_move_btn_up),
                 second = Icons.Filled.KeyboardArrowDown to stringResource(R.string.cb_move_btn_down),
-                onMove = { nudge(0f, it) },
-                onDone = { commit() },
+                onMove = { editor.nudge(0f, it, screen) },
+                onDone = { editor.commitMove(screen) },
             )
             MoveRow(
                 label = stringResource(R.string.cb_move_horizontal),
                 first = Icons.AutoMirrored.Filled.KeyboardArrowLeft to stringResource(R.string.cb_move_btn_left),
                 second = Icons.AutoMirrored.Filled.KeyboardArrowRight to stringResource(R.string.cb_move_btn_right),
-                onMove = { nudge(it, 0f) },
-                onDone = { commit() },
+                onMove = { editor.nudge(it, 0f, screen) },
+                onDone = { editor.commitMove(screen) },
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    enabled = undo.value.isNotEmpty(),
-                    onClick = {
-                        restore(undo.value.last())
-                        undo.value = undo.value.dropLast(1)
-                    },
-                ) { Text(stringResource(R.string.cb_move_undo)) }
-                OutlinedButton(
-                    enabled = places(slots).any { (id, p) -> initial[id] != null && initial[id] != p },
-                    onClick = {
-                        undo.value = (undo.value + places(slots)).takeLast(MAX_UNDO)
-                        restore(initial)
-                    },
-                ) { Text(stringResource(R.string.cb_move_reset)) }
+                OutlinedButton(enabled = editor.canUndo, onClick = { editor.undoMove() }) { Text(stringResource(R.string.cb_move_undo)) }
+                OutlinedButton(enabled = editor.canResetPlaces, onClick = { editor.resetPlaces() }) { Text(stringResource(R.string.cb_move_reset)) }
+            }
+        }
+    }
+}
+
+/** Te same przyciski w prawdziwym rozmiarze na filmie, gdy otwarty jest panel ich ustawień. */
+@Composable
+fun ButtonLayoutOnVideo(editor: CustomButtonsEditor, speed: Float, onEmptyTap: () -> Unit, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier) {
+        val density = LocalDensity.current.density
+        val screen = Size(constraints.maxWidth / density, constraints.maxHeight / density)
+        ButtonLayoutSurface(editor, screen, Modifier.fillMaxSize(), speed, onEmptyTap)
+    }
+}
+
+/** Ekran [screen] (dp) przeskalowany do szerokości tego elementu, z przyciskami do przeciągania. */
+@Composable
+private fun ButtonLayoutSurface(
+    editor: CustomButtonsEditor,
+    screen: Size,
+    modifier: Modifier,
+    speed: Float = 1f,
+    onEmptyTap: (() -> Unit)? = null,
+) {
+    val density = LocalDensity.current.density
+    val grid = editor.grid
+    val shown = editor.shown(screen)
+    val current = shown.map { it.place }
+    val selected = editor.selectedIndex(shown)
+    val accent = MaterialTheme.colorScheme.primary
+    val measurer = rememberTextMeasurer()
+    val emptyTap by rememberUpdatedState(onEmptyTap)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .pointerInput(editor, screen) {
+                val k = size.width / screen.width
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val at = down.position / k
+                    val reach = PICK_RADIUS_DP * density / k
+                    // Odległość od brzegu przycisku, bo potrójny jest dużo szerszy niż wyższy
+                    fun gap(p: PlacedButton) =
+                        Offset((abs(at.x - p.x) - p.w / 2f).coerceAtLeast(0f), (abs(at.y - p.y) - p.h / 2f).coerceAtLeast(0f)).getDistance()
+                    val hit = editor.shown(screen)
+                        .filter { abs(at.x - it.place.x) <= maxOf(it.place.w / 2f, reach) && abs(at.y - it.place.y) <= maxOf(it.place.h / 2f, reach) }
+                        .minByOrNull { gap(it.place) }
+                    if (hit == null) {
+                        if (emptyTap != null && waitForUpOrCancellation() != null) emptyTap?.invoke()
+                        return@awaitEachGesture
+                    }
+                    val id = hit.button.id
+                    editor.selectedId = id
+                    val grab = Offset(hit.place.x, hit.place.y) - at
+                    fun moveTo(position: Offset) = (position / k + grab).let { editor.drag(id, it.x, it.y, screen) }
+                    val start = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
+                    try {
+                        moveTo(start.position)
+                        drag(start.id) { change ->
+                            change.consume()
+                            moveTo(change.position)
+                        }
+                    } finally {
+                        editor.commitMove(screen)
+                    }
+                }
+            }
+            .drawWithContent {
+                val k = size.width / screen.width
+                val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))
+                editor.live?.second?.let { m ->
+                    m.guideX?.let { drawLine(accent, Offset(it * k, 0f), Offset(it * k, size.height), 1.dp.toPx(), pathEffect = dash) }
+                    m.guideY?.let { drawLine(accent, Offset(0f, it * k), Offset(size.width, it * k), 1.dp.toPx(), pathEffect = dash) }
+                }
+                drawContent()
+                if (selected >= 0) {
+                    val s = current[selected]
+                    val pad = 1.dp.toPx()
+                    val w = s.w * k + 2 * pad
+                    val h = s.h * k + 2 * pad
+                    val r = if (grid.shape == CB_SHAPE_SQUARE && !shown[selected].button.isTriple) 6.dp.toPx() else h / 2f
+                    drawRoundRect(accent, Offset(s.x * k - w / 2f, s.y * k - h / 2f), Size(w, h), CornerRadius(r, r), Stroke(1.5.dp.toPx()))
+                    drawDistances(current, selected, k, measurer)
+                }
+            },
+    ) {
+        val kPx = constraints.maxWidth / screen.width
+        val scale = kPx / density
+        val boxW = grid.cellWidthDp * density
+        val boxH = grid.cellHeightDp * density
+        shown.forEach { (slot, b, p) ->
+            key(b.id) {
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset((p.x * kPx - boxW / 2f).roundToInt(), (p.y * kPx - boxH / 2f).roundToInt()) }
+                        .size(grid.cellWidthDp.dp, grid.cellHeightDp.dp)
+                        .graphicsLayer(scaleX = scale, scaleY = scale)
+                        .drawBehind { if (!b.isTriple && (b.hitCols > 1 || b.hitRows > 1)) drawHitArea(b, slot < CB_PER_SIDE) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .wrapContentSize(unbounded = true)
+                            .onSizeChanged { editor.sizes[b.id] = Size(it.width / density, it.height / density) },
+                    ) {
+                        CustomButtonChip(button = b, grid = grid, speed = speed)
+                    }
+                }
             }
         }
     }

@@ -7,6 +7,7 @@ import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.Audiotrack
 import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.SmartButton
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Camera
 import androidx.compose.material.icons.outlined.LockOpen
@@ -66,6 +67,7 @@ enum class PlayerButton(
   FRAME_INTERPOLATION(Icons.Outlined.Movie),
   DIALOGUE_ENHANCE(Icons.Outlined.RecordVoiceOver),
   NIGHT_FILTER(Icons.Outlined.Bedtime),
+  CUSTOM_BUTTONS(Icons.Outlined.SmartButton),
   NONE(Icons.Outlined.Bookmarks),
 }
 
@@ -113,5 +115,6 @@ fun getPlayerButtonLabel(button: PlayerButton): String =
     PlayerButton.FRAME_INTERPOLATION -> stringResource(R.string.btn_label_frame_interpolation)
     PlayerButton.DIALOGUE_ENHANCE -> stringResource(R.string.btn_label_dialogue_enhance)
     PlayerButton.NIGHT_FILTER -> stringResource(R.string.night_filter_title)
+    PlayerButton.CUSTOM_BUTTONS -> stringResource(R.string.cb_title)
     PlayerButton.NONE -> stringResource(R.string.btn_label_none)
   }

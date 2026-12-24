@@ -104,6 +104,8 @@ import app.marlboroadvance.mpvex.preferences.preference.plusAssign
 import app.marlboroadvance.mpvex.preferences.preference.minusAssign
 import app.marlboroadvance.mpvex.ui.player.Decoder.Companion.getDecoderFromValue
 import app.marlboroadvance.mpvex.ui.player.Panels
+import app.marlboroadvance.mpvex.ui.preferences.ButtonLayoutOnVideo
+import app.marlboroadvance.mpvex.ui.preferences.CustomButtonsEditor
 import app.marlboroadvance.mpvex.ui.player.PlayerActivity
 import app.marlboroadvance.mpvex.ui.player.PlayerUpdates
 import app.marlboroadvance.mpvex.ui.player.PlayerViewModel
@@ -209,6 +211,9 @@ fun PlayerControls(
 
   val customButtons by viewModel.customButtons.collectAsState()
   val customButtonsGrid by viewModel.customButtonsGrid.collectAsState()
+  val shownPanel by viewModel.panelShown.collectAsState()
+  val editingCustomButtons = shownPanel == Panels.CustomButtons
+  val customButtonsEditor = remember(editingCustomButtons) { CustomButtonsEditor(playerPreferences) }
     
   val abLoopA by viewModel.abLoopA.collectAsState()
   val abLoopB by viewModel.abLoopB.collectAsState()
@@ -391,7 +396,7 @@ fun PlayerControls(
         val areButtonsVisible = controlsShown && !areControlsLocked && !areSlidersShown
         // Buttons marked "always on top" stay visible after the other controls hide
         val shownCustomButtons = when {
-          areButtonsVisible -> customButtons
+          areButtonsVisible || editingCustomButtons -> customButtons
           !areControlsLocked && !areSlidersShown -> customButtons.filter { it.alwaysOnTop }
           else -> emptyList()
         }
@@ -653,7 +658,22 @@ fun PlayerControls(
 
         // Otwarte opcje przycisku z gestem mają być nad pozostałymi kontrolkami
         var gestureMenuOpen by remember { mutableStateOf(false) }
-        if (!isPortrait && customButtons.isNotEmpty()) {
+        if (!isPortrait && editingCustomButtons) {
+            // Otwarty panel przycisków: na filmie widać je wszystkie i można je przeciągać
+            ButtonLayoutOnVideo(
+                editor = customButtonsEditor,
+                speed = playbackSpeed ?: 1f,
+                onEmptyTap = { onOpenPanel(Panels.None) },
+                modifier = Modifier.constrainAs(customLeftButtonsRef) {
+                    top.linkTo(parent.top)
+                    bottom.linkTo(parent.bottom)
+                    start.linkTo(parent.start)
+                    end.linkTo(parent.end)
+                    width = Dimension.fillToConstraints
+                    height = Dimension.fillToConstraints
+                }.zIndex(1f),
+            )
+        } else if (!isPortrait && customButtons.isNotEmpty()) {
             CustomButtonsGridOverlay(
                 buttons = customButtons,
                 grid = customButtonsGrid,
@@ -681,6 +701,15 @@ fun PlayerControls(
                 onMenuOpenChange = { open ->
                     gestureMenuOpen = open
                     resetControlsTimestamp = System.currentTimeMillis()
+                },
+                onTripleTap = { button, field ->
+                    resetControlsTimestamp = System.currentTimeMillis()
+                    viewModel.tripleButtonTap(button.isTripleForward, TRIPLE_SECONDS[field])
+                },
+                onTripleLongPress = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    resetControlsTimestamp = System.currentTimeMillis()
+                    viewModel.tripleButtonLongPress()
                 },
                 modifier = Modifier.constrainAs(customLeftButtonsRef) {
                     top.linkTo(parent.top)
@@ -725,6 +754,15 @@ fun PlayerControls(
                 onGestureChoose = { button, value ->
                     resetControlsTimestamp = System.currentTimeMillis()
                     viewModel.gestureButtonChoose(button.kind, value)
+                },
+                onTripleTap = { button, field ->
+                    resetControlsTimestamp = System.currentTimeMillis()
+                    viewModel.tripleButtonTap(button.isTripleForward, TRIPLE_SECONDS[field])
+                },
+                onTripleLongPress = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    resetControlsTimestamp = System.currentTimeMillis()
+                    viewModel.tripleButtonLongPress()
                 },
             )
         }
@@ -1556,10 +1594,10 @@ fun PlayerControls(
       onDismissRequest = { onOpenSheet(Sheets.None) },
     )
 
-    val panel by viewModel.panelShown.collectAsState()
     PlayerPanels(
-      panelShown = panel,
+      panelShown = shownPanel,
       onDismissRequest = { onOpenPanel(Panels.None) },
+      customButtonsEditor = customButtonsEditor,
     )
   }
 }

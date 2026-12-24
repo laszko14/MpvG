@@ -1476,6 +1476,41 @@ fun RenderPlayerButton(
       }
     }
 
+    PlayerButton.CUSTOM_BUTTONS -> {
+      if (isMoreSheet) {
+        Surface(
+          shape = CircleShape,
+          color = surfaceColor,
+          contentColor = contentColor,
+          border = borderColor,
+          modifier = Modifier
+            .height(buttonSize)
+            .clip(CircleShape)
+            .clickable { onOpenPanel(Panels.CustomButtons) },
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
+            modifier = Modifier.padding(horizontal = MaterialTheme.spacing.smaller),
+          ) {
+            Icon(PlayerButton.CUSTOM_BUTTONS.icon, contentDescription = null, modifier = Modifier.size(24.dp))
+            Text(
+              text = stringResource(R.string.cb_title),
+              style = MaterialTheme.typography.bodyMedium,
+              maxLines = 1,
+            )
+          }
+        }
+      } else {
+        ControlsButton(
+          PlayerButton.CUSTOM_BUTTONS.icon,
+          onClick = { onOpenPanel(Panels.CustomButtons) },
+          title = stringResource(R.string.cb_title),
+          modifier = Modifier.size(buttonSize),
+        )
+      }
+    }
+
     PlayerButton.NONE -> { /* Do nothing */
     }
   }

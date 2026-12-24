@@ -1388,5 +1388,18 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="cb_ready_seek_forward_summary">Dotknięcie: +10 s. Przytrzymanie lub przesunięcie: w górę +30, w lewo +60, w prawo +90 s.</string>
     <string name="cb_ready_speed">Prędkość odtwarzania</string>
     <string name="cb_ready_speed_summary">Dotknięcie: 1,5×, ponowne: 1×. Przytrzymanie lub przesunięcie w górę: 1, 1,25, 1,5, 1,75 lub 2×.</string>
+    <string name="cb_triple_back_light">Potrójny do tyłu (jasny)</string>
+    <string name="cb_triple_back_dark">Potrójny do tyłu (ciemny)</string>
+    <string name="cb_triple_forward_light">Potrójny do przodu (jasny)</string>
+    <string name="cb_triple_forward_dark">Potrójny do przodu (ciemny)</string>
+    <string name="cb_triple_back_summary">10 s, 30 s i 1 min w jednym przycisku. Przytrzymanie 10 s cofa ostatnie przewinięcie i jeszcze 2 s.</string>
+    <string name="cb_triple_forward_summary">10 s, 30 s i 1 min w jednym przycisku.</string>
+    <string name="cb_triple_reverted">Cofnięte przewinięcie, −2 s</string>
+    <string name="cb_triple_width">Szerokość</string>
+    <string name="cb_triple_height">Wysokość</string>
+    <string name="cb_triple_text_opacity">Krycie napisów i strzałek</string>
+    <string name="cb_triple_flash_color">Kolor podświetlenia</string>
+    <string name="cb_triple_arrow_color">Kolor strzałek</string>
+    <string name="cb_triple_apply_all">Rozmiar i krycie dla wszystkich potrójnych</string>
     <string name="remote_video_failed">Nie udało się połączyć z filmem w BrowserG</string>
 </resources>
