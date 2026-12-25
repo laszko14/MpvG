@@ -117,6 +117,7 @@ enum class Panels {
   VideoFilters,
   NightFilter,
   CustomButtons,
+  Hud,
 }
 
 sealed class PlayerUpdates {

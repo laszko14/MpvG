@@ -487,22 +487,6 @@ object AdvancedPreferencesScreen : Screen {
                 },
                 enabled = mpvConfStorageLocation.isNotBlank() && enableLuaScripts,
               )
-
-              PreferenceDivider()
-
-              Preference(
-                title = { Text(stringResource(R.string.advanced_custom_lua_title)) },
-                summary = {
-                  Text(
-                    stringResource(R.string.advanced_custom_lua_summary),
-                    color = MaterialTheme.colorScheme.outline
-                  )
-                },
-                onClick = {
-                  backStack.add(app.marlboroadvance.mpvex.ui.preferences.CustomButtonScreen)
-                },
-                enabled = enableLuaScripts,
-              )
             }
           }
           

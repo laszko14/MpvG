@@ -16,6 +16,7 @@ import kotlin.math.roundToInt
 
 private const val NUDGE_DP = 2f
 private const val MAX_UNDO = 50
+private const val BUTTON_PAGE = "button:"
 
 private data class ButtonPlace(val col: Int, val row: Int, val posX: Int, val posY: Int)
 
@@ -39,7 +40,22 @@ class CustomButtonsEditor(internal val preferences: PlayerPreferences) {
     var grid by mutableStateOf(CustomButtonGrid())
     var profiles by mutableStateOf(CustomButtonProfiles())
 
+    /** Otwarte ustawienia; dotknięcie przycisku na podglądzie albo na filmie otwiera jego stronę. */
+    val pages = SettingsPages()
+
+    val openButtonId: String? get() = pages.current.takeIf { it.startsWith(BUTTON_PAGE) }?.removePrefix(BUTTON_PAGE)
+
     var selectedId by mutableStateOf<String?>(null)
+
+    fun openButton(id: String) {
+        selectedId = id
+        if (openButtonId == null) pages.open(BUTTON_PAGE + id) else pages.replace(BUTTON_PAGE + id)
+    }
+
+    /** Chwycenie przycisku: gdy otwarte są ustawienia innego, przechodzą na ten chwycony. */
+    internal fun grab(id: String) {
+        if (openButtonId == null) selectedId = id else openButton(id)
+    }
 
     /** Przesuwany przycisk; do [slots] trafia dopiero po puszczeniu palca. */
     internal var live by mutableStateOf<Pair<String, ButtonMove>?>(null)
@@ -114,7 +130,7 @@ class CustomButtonsEditor(internal val preferences: PlayerPreferences) {
     }
 
     internal fun selectedIndex(shown: List<ShownButton>): Int =
-        shown.indexOfFirst { it.button.id == selectedId }.takeIf { it >= 0 } ?: if (shown.isEmpty()) -1 else 0
+        shown.indexOfFirst { it.button.id == selectedId }
 
     internal fun drag(id: String, toX: Float, toY: Float, screen: Size) {
         val shown = shown(screen)

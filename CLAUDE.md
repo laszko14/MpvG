@@ -10,7 +10,7 @@
 ## Mapa (J = app/src/main/java/app/marlboroadvance/mpvex)
 - Odtwarzacz: `J/ui/player/`: `PlayerActivity.kt` (ok. 4200 linii), `PlayerViewModel.kt` (ok. 2000), `MPVView.kt`, `MediaPlaybackService.kt`, `DialogueEnhancer.kt`, `controls/PlayerControls.kt` (ok. 1500), `proxy/`.
 - Silnik Media3: `J/ui/player/engine/` (`Media3PlayerActivity.kt`, wybór silnika w `PlaybackEngine.kt`).
-- Przyciski Lua: `J/ui/player/CustomButtonManager.kt`, `J/ui/preferences/CustomButtonScreen.kt` (ok. 1700).
+- Przyciski Lua: `J/ui/player/CustomButtonManager.kt`, `J/ui/preferences/CustomButtonScreen.kt` (ok. 1400), `CustomButtonPage.kt`; foldery ustawień: `SettingsFolders.kt`.
 - Flagi funkcji: `J/config/FeatureFlags.kt`. `JELLYFIN` i `WEB_SHARE` niczego nie bramkują.
 - Baza Room: `J/database/MpvExDatabase.kt` (wersja 13), schematy w `app/schemas/`, migracje w `J/di/DatabaseModule.kt`. Zmiana schematu = podbicie wersji, nowa migracja i nowy plik schematu.
 - Teksty: każdy nowy tekst w `res/values` (EN) i `res/values-pl` (PL).

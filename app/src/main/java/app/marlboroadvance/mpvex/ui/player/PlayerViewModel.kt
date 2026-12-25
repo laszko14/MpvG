@@ -1150,6 +1150,7 @@ class PlayerViewModel(
             "video_filters" -> Panels.VideoFilters
             "night_filter" -> Panels.NightFilter
             "custom_buttons" -> Panels.CustomButtons
+            "hud" -> Panels.Hud
             else -> Panels.None
           }
       }

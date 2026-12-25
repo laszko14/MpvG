@@ -17,7 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.marlboroadvance.mpvex.ui.player.Panels
 import app.marlboroadvance.mpvex.ui.player.controls.components.panels.AudioDelayPanel
+import app.marlboroadvance.mpvex.ui.player.controls.components.HudTimes
 import app.marlboroadvance.mpvex.ui.player.controls.components.panels.CustomButtonsPanel
+import app.marlboroadvance.mpvex.ui.player.controls.components.panels.HudPanel
 import app.marlboroadvance.mpvex.ui.player.controls.components.panels.NightFilterPanel
 import app.marlboroadvance.mpvex.ui.player.controls.components.panels.SubtitleDelayPanel
 import app.marlboroadvance.mpvex.ui.player.controls.components.panels.SubtitleSettingsPanel
@@ -29,6 +31,7 @@ fun PlayerPanels(
   panelShown: Panels,
   onDismissRequest: () -> Unit,
   customButtonsEditor: CustomButtonsEditor,
+  hudTimes: HudTimes,
   modifier: Modifier = Modifier,
 ) {
   AnimatedContent(
@@ -62,6 +65,9 @@ fun PlayerPanels(
       }
       Panels.CustomButtons -> {
         CustomButtonsPanel(customButtonsEditor, onDismissRequest)
+      }
+      Panels.Hud -> {
+        HudPanel(hudTimes, onDismissRequest)
       }
     }
   }

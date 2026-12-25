@@ -45,6 +45,7 @@ import kotlin.math.roundToInt
  * @param modifier Modifier for the panel
  * @param header Optional composable for the fixed header that stays constant during scroll
  * @param scrollable False when the content scrolls by itself (a lazy list)
+ * @param startLeft True to open at the left edge in landscape instead of the right one
  * @param content The scrollable content of the panel
  */
 @Composable
@@ -52,6 +53,7 @@ fun DraggablePanel(
     modifier: Modifier = Modifier,
     header: (@Composable () -> Unit)? = null,
     scrollable: Boolean = true,
+    startLeft: Boolean = false,
     content: @Composable () -> Unit
 ) {
     var offsetX by remember { mutableFloatStateOf(0f) }
@@ -62,16 +64,21 @@ fun DraggablePanel(
     
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
-        contentAlignment = if (isPortrait) Alignment.Center else Alignment.CenterEnd
+        contentAlignment = when {
+            isPortrait -> Alignment.Center
+            startLeft -> Alignment.CenterStart
+            else -> Alignment.CenterEnd
+        }
     ) {
         val density = LocalDensity.current
         val parentWidthPx = with(density) { maxWidth.toPx() }
         
         // Calculate bounds for horizontal drag
-        // Panel is aligned to CenterEnd (Right), so offset 0 is the default rightmost position.
+        // Offset 0 is the edge the panel is aligned to: right by default, left with startLeft.
         val freeSpace = (parentWidthPx - panelWidth).coerceAtLeast(0f)
-        val maxOffset = 0f
-        val minOffset = -freeSpace
+        val fromLeft = startLeft && !isPortrait
+        val maxOffset = if (fromLeft) freeSpace else 0f
+        val minOffset = if (fromLeft) 0f else -freeSpace
 
         // In portrait, cap panel height to 50% of available height
         val panelMaxHeight = if (isPortrait) maxHeight * 0.5f else maxHeight

@@ -102,30 +102,22 @@ internal fun cellChangeFits(slots: List<CustomButton?>, old: CustomButtonGrid, n
 
 /** Podgląd ekranu odtwarzacza, na którym każdy przycisk przesuwa się osobno: palcem albo strzałkami. */
 @Composable
-internal fun ButtonLayoutEditor(editor: CustomButtonsEditor, screen: Size) {
-    val shown = editor.shown(screen)
-    val selected = editor.selectedIndex(shown)
+internal fun ButtonLayoutPreview(editor: CustomButtonsEditor, screen: Size) {
+    ButtonLayoutSurface(editor = editor, screen = screen, modifier = Modifier.filmPreview(screen))
+}
+
+/** Tło podglądu udające kadr filmu w proporcjach ekranu [screen]. */
+internal fun Modifier.filmPreview(screen: Size): Modifier = this
+    .fillMaxWidth()
+    .aspectRatio(screen.width / screen.height)
+    .clip(RoundedCornerShape(16.dp))
+    .background(Brush.linearGradient(listOf(Color(0xFF2B3A55), Color(0xFF55402F), Color(0xFF1E2A2A))))
+
+/** Strzałki przesuwające wybrany przycisk oraz cofanie przesunięć. */
+@Composable
+internal fun ButtonMoveControls(editor: CustomButtonsEditor, screen: Size) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            stringResource(R.string.cb_preview_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        ButtonLayoutSurface(
-            editor = editor,
-            screen = screen,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(screen.width / screen.height)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF2B3A55), Color(0xFF55402F), Color(0xFF1E2A2A)))),
-        )
-        if (selected >= 0) {
-            Text(
-                stringResource(R.string.cb_move_selected, shown[selected].button.title),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-            )
+        if (editor.selectedIndex(editor.shown(screen)) >= 0) {
             MoveRow(
                 label = stringResource(R.string.cb_move_vertical),
                 first = Icons.Filled.KeyboardArrowUp to stringResource(R.string.cb_move_btn_up),
@@ -140,10 +132,10 @@ internal fun ButtonLayoutEditor(editor: CustomButtonsEditor, screen: Size) {
                 onMove = { editor.nudge(it, 0f, screen) },
                 onDone = { editor.commitMove(screen) },
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = editor.canUndo, onClick = { editor.undoMove() }) { Text(stringResource(R.string.cb_move_undo)) }
-                OutlinedButton(enabled = editor.canResetPlaces, onClick = { editor.resetPlaces() }) { Text(stringResource(R.string.cb_move_reset)) }
-            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(enabled = editor.canUndo, onClick = { editor.undoMove() }) { Text(stringResource(R.string.cb_move_undo)) }
+            OutlinedButton(enabled = editor.canResetPlaces, onClick = { editor.resetPlaces() }) { Text(stringResource(R.string.cb_move_reset)) }
         }
     }
 }
@@ -195,10 +187,14 @@ private fun ButtonLayoutSurface(
                         return@awaitEachGesture
                     }
                     val id = hit.button.id
-                    editor.selectedId = id
                     val grab = Offset(hit.place.x, hit.place.y) - at
                     fun moveTo(position: Offset) = (position / k + grab).let { editor.drag(id, it.x, it.y, screen) }
-                    val start = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
+                    val start = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: run {
+                        // Palec puszczony bez przesunięcia: dotknięcie otwiera ustawienia przycisku
+                        if (currentEvent.changes.none { it.pressed || it.isConsumed }) editor.openButton(id)
+                        return@awaitEachGesture
+                    }
+                    editor.grab(id)
                     try {
                         moveTo(start.position)
                         drag(start.id) { change ->

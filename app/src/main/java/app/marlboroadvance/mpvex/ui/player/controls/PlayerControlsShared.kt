@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.marlboroadvance.mpvex.preferences.PlayerButton
+import app.marlboroadvance.mpvex.preferences.getPlayerButtonLabel
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.ui.player.Panels
 import app.marlboroadvance.mpvex.ui.player.PlayerActivity
@@ -1476,7 +1477,8 @@ fun RenderPlayerButton(
       }
     }
 
-    PlayerButton.CUSTOM_BUTTONS -> {
+    PlayerButton.CUSTOM_BUTTONS, PlayerButton.HUD -> {
+      val panel = if (button == PlayerButton.HUD) Panels.Hud else Panels.CustomButtons
       if (isMoreSheet) {
         Surface(
           shape = CircleShape,
@@ -1486,16 +1488,16 @@ fun RenderPlayerButton(
           modifier = Modifier
             .height(buttonSize)
             .clip(CircleShape)
-            .clickable { onOpenPanel(Panels.CustomButtons) },
+            .clickable { onOpenPanel(panel) },
         ) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
             modifier = Modifier.padding(horizontal = MaterialTheme.spacing.smaller),
           ) {
-            Icon(PlayerButton.CUSTOM_BUTTONS.icon, contentDescription = null, modifier = Modifier.size(24.dp))
+            Icon(button.icon, contentDescription = null, modifier = Modifier.size(24.dp))
             Text(
-              text = stringResource(R.string.cb_title),
+              text = getPlayerButtonLabel(button),
               style = MaterialTheme.typography.bodyMedium,
               maxLines = 1,
             )
@@ -1503,9 +1505,9 @@ fun RenderPlayerButton(
         }
       } else {
         ControlsButton(
-          PlayerButton.CUSTOM_BUTTONS.icon,
-          onClick = { onOpenPanel(Panels.CustomButtons) },
-          title = stringResource(R.string.cb_title),
+          button.icon,
+          onClick = { onOpenPanel(panel) },
+          title = getPlayerButtonLabel(button),
           modifier = Modifier.size(buttonSize),
         )
       }
