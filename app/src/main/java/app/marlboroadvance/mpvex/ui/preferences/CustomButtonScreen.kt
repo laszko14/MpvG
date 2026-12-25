@@ -87,6 +87,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import java.io.File
 import app.marlboroadvance.mpvex.preferences.PlayerPreferences
+import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.presentation.Screen
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
@@ -421,6 +422,38 @@ fun CustomButtonSettings(
                     buttonSlots.indices.forEach { if (buttonSlots[it]?.kind == kind) buttonSlots[it] = null }
                 },
             )
+        }
+
+        // ── Dymki ────────────────────────────────────────────────
+        item(key = "bubbles") {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val bubbleOpacity by editor.preferences.bubbleOpacityPercent.collectAsState()
+                    val showButtonBubbles by editor.preferences.showButtonBubbles.collectAsState()
+                    CbSwitchRow(
+                        title = stringResource(R.string.cb_button_bubbles),
+                        summary = stringResource(R.string.cb_button_bubbles_summary),
+                        checked = showButtonBubbles,
+                        onChange = editor.preferences.showButtonBubbles::set,
+                    )
+                    CbSliderRow(
+                        stringResource(R.string.cb_bubble_opacity),
+                        "$bubbleOpacity%",
+                        bubbleOpacity,
+                        10..100,
+                        editor.preferences.bubbleOpacityPercent::set,
+                    )
+                    Text(
+                        stringResource(R.string.cb_bubble_opacity_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
 
         // ── Siatka i wygląd ──────────────────────────────────────

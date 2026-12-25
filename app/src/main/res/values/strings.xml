@@ -1405,6 +1405,10 @@ To access private space, long press on the app name at the top of the main scree
     <string name="cb_quad_label_size">Label size</string>
     <string name="cb_quad_text_opacity">Label opacity</string>
     <string name="cb_quad_bar_opacity">Visibility of the bar shown on hold</string>
+    <string name="cb_button_bubbles">Bubbles after pressing buttons</string>
+    <string name="cb_button_bubbles_summary">Show seek and speed at the top of the screen after using ready-made buttons</string>
+    <string name="cb_bubble_opacity">Bubble opacity</string>
+    <string name="cb_bubble_opacity_note">Also applies to the speed shown while holding the video</string>
     <string name="cb_quad_current_color">Current speed color</string>
     <string name="remote_video_failed">Couldn\u2019t connect to the video in BrowserG</string>
 </resources>

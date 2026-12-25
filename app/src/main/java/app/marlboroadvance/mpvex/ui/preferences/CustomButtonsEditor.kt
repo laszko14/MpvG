@@ -33,7 +33,7 @@ private fun loadProfiles(preferences: PlayerPreferences, current: String): Custo
 internal data class ShownButton(val slot: Int, val button: CustomButton, val place: PlacedButton)
 
 /** Edytowane własne przyciski. Wspólne dla ekranu ustawień oraz panelu i podglądu w odtwarzaczu. */
-class CustomButtonsEditor(private val preferences: PlayerPreferences) {
+class CustomButtonsEditor(internal val preferences: PlayerPreferences) {
     /** 24 miejsca: 0-11 lewa strona, 12-23 prawa strona. */
     val slots = mutableStateListOf<CustomButton?>()
     var grid by mutableStateOf(CustomButtonGrid())

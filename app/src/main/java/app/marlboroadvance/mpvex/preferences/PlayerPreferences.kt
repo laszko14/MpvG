@@ -16,6 +16,12 @@ class PlayerPreferences(
   val invertDuration = preferenceStore.getBoolean("invert_duration")
   val holdForMultipleSpeed = preferenceStore.getFloat("hold_for_multiple_speed", 2f)
   val showDynamicSpeedOverlay = preferenceStore.getBoolean("show_dynamic_speed_overlay", true)
+
+  /** Dymki u góry ekranu po naciśnięciu gotowych przycisków (przewinięcie, prędkość). */
+  val showButtonBubbles = preferenceStore.getBoolean("show_button_bubbles", false)
+
+  /** Krycie dymków w odtwarzaczu (prędkość, przewinięcie i pozostałe komunikaty), 10..100%. */
+  val bubbleOpacityPercent = preferenceStore.getInt("bubble_opacity_percent", 100)
   val showDoubleTapOvals = preferenceStore.getBoolean("show_double_tap_ovals", true)
   val showSeekTimeWhileSeeking = preferenceStore.getBoolean("show_seek_time_while_seeking", true)
   val usePreciseSeeking = preferenceStore.getBoolean("use_precise_seeking", false)

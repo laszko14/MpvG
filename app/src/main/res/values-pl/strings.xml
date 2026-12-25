@@ -1410,6 +1410,10 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="cb_quad_label_size">Wielkość napisów</string>
     <string name="cb_quad_text_opacity">Krycie napisów</string>
     <string name="cb_quad_bar_opacity">Widoczność paska po przytrzymaniu</string>
+    <string name="cb_button_bubbles">Dymki po naciśnięciu guzików</string>
+    <string name="cb_button_bubbles_summary">Pokazuj u góry ekranu przewinięcie i prędkość po użyciu gotowych przycisków</string>
+    <string name="cb_bubble_opacity">Krycie dymków</string>
+    <string name="cb_bubble_opacity_note">Działa też na prędkość widoczną przy przytrzymaniu filmu</string>
     <string name="cb_quad_current_color">Kolor bieżącej prędkości</string>
     <string name="remote_video_failed">Nie udało się połączyć z filmem w BrowserG</string>
 </resources>

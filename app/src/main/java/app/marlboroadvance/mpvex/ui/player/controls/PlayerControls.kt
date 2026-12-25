@@ -77,6 +77,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -492,6 +493,8 @@ fun PlayerControls(
         LaunchedEffect(currentPlayerUpdate, aspectRatio, videoZoom) {
           if (currentPlayerUpdate is PlayerUpdates.MultipleSpeed ||
             currentPlayerUpdate is PlayerUpdates.DynamicSpeedControl ||
+            // Znika razem z puszczeniem palca; wcześniejsze zerowanie pokazywałoby ją od nowa przy każdym ruchu
+            currentPlayerUpdate is PlayerUpdates.SpeedLockHint ||
             currentPlayerUpdate is PlayerUpdates.None
           ) {
             return@LaunchedEffect
@@ -502,8 +505,14 @@ fun PlayerControls(
 
         val isSpeedLocked by viewModel.isSpeedLocked.collectAsState()
 
+        // Prędkość przy przytrzymaniu filmu tylko mignie; samo przyspieszenie trwa, dopóki palec jest na ekranie
+        val holdSpeed = holdSpeedKey(currentPlayerUpdate)
+        val isHoldSpeedShown = isShownBriefly(holdSpeed)
+        val bubbleOpacity by playerPreferences.bubbleOpacityPercent.collectAsState()
+        val bubbleAlpha = bubbleOpacity.coerceIn(10, 100) / 100f
+
         AnimatedVisibility(
-          currentPlayerUpdate !is PlayerUpdates.None || isSpeedLocked,
+          (if (holdSpeed != null) isHoldSpeedShown else currentPlayerUpdate !is PlayerUpdates.None) || isSpeedLocked,
           enter = fadeIn(playerControlsEnterAnimationSpec()),
           exit = fadeOut(playerControlsExitAnimationSpec()),
           modifier =
@@ -518,7 +527,8 @@ fun PlayerControls(
               .constrainAs(playerUpdates) {
                 linkTo(parent.start, parent.end)
                 top.linkTo(parent.top, margin = osdTopMargin)
-              },
+              }
+              .alpha(bubbleAlpha),
         ) {
           val currentPlaybackSpeed = playbackSpeed ?: 1f
           if (isSpeedLocked && currentPlayerUpdate is PlayerUpdates.None && abs(currentPlaybackSpeed - 1f) > 0.01f) {
@@ -1447,13 +1457,13 @@ fun PlayerControls(
         }
 
         AnimatedVisibility(
-          visible = currentPlayerUpdate is PlayerUpdates.SpeedLockHint,
+          visible = isShownBriefly((currentPlayerUpdate as? PlayerUpdates.SpeedLockHint)?.isLocked),
           enter = fadeIn(playerControlsEnterAnimationSpec()),
           exit = fadeOut(playerControlsExitAnimationSpec()),
           modifier = Modifier.constrainAs(playerLockHint) {
             bottom.linkTo(parent.bottom, if (isPortrait) 64.dp else 32.dp)
             linkTo(parent.start, parent.end)
-          }
+          }.alpha(bubbleAlpha)
         ) {
           if (currentPlayerUpdate is PlayerUpdates.SpeedLockHint) {
             val update = currentPlayerUpdate as PlayerUpdates.SpeedLockHint

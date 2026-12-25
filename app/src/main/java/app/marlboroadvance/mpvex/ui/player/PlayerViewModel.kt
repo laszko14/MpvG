@@ -506,7 +506,7 @@ class PlayerViewModel(
             else -> return
         }
         if (kind != CB_KIND_SPEED && playerPreferences.showSeekBarWhenSeeking.get()) showSeekBar()
-        playerUpdate.value = PlayerUpdates.ShowText(gestureValueLabel(kind, value))
+        showButtonBubble(gestureValueLabel(kind, value))
     }
 
     /** Pole potrójnego przycisku: przewinięcie o podaną liczbę sekund. */
@@ -525,7 +525,11 @@ class PlayerViewModel(
             runCatching { MPVLib.command("seek", "-2") }
         }
         if (playerPreferences.showSeekBarWhenSeeking.get()) showSeekBar()
-        playerUpdate.value = PlayerUpdates.ShowText(host.context.getString(R.string.cb_triple_reverted))
+        showButtonBubble(host.context.getString(R.string.cb_triple_reverted))
+    }
+
+    private fun showButtonBubble(text: String) {
+        if (playerPreferences.showButtonBubbles.get()) playerUpdate.value = PlayerUpdates.ShowText(text)
     }
 
   // Cached values
