@@ -74,6 +74,7 @@ internal fun CustomButtonPage(
     onDelete: () -> Unit,
 ) {
     val pages = editor.pages
+    val portrait = screen.isPortrait
 
     // Pusta nazwa ukryłaby przycisk w odtwarzaczu, więc zapisuje się dopiero niepusta
     var title by remember(button.id) { mutableStateOf(button.title) }
@@ -139,6 +140,8 @@ internal fun CustomButtonPage(
         Icons.Outlined.OpenWith,
         stringResource(R.string.cb_position),
         when {
+            portrait && button.isFreeInPortrait -> stringResource(R.string.cb_position_free, button.portraitX, button.portraitY)
+            portrait -> stringResource(R.string.cb_position_from_landscape)
             button.isFree -> stringResource(R.string.cb_position_free, button.posX, button.posY)
             button.col >= 0 && button.row >= 0 -> stringResource(R.string.cb_position_cell, button.col + 1, button.row + 1)
             else -> stringResource(R.string.cb_position_auto)
@@ -147,7 +150,11 @@ internal fun CustomButtonPage(
         ButtonMoveControls(editor, screen)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onMoveSide) { Text(stringResource(if (isLeft) R.string.cb_move_right else R.string.cb_move_left)) }
-            if (button.isFree || (button.col >= 0 && button.row >= 0)) {
+            if (portrait) {
+                if (button.isFreeInPortrait) {
+                    TextButton(onClick = { onChange(button.placedOn(portrait = true, -1, -1)) }) { Text(stringResource(R.string.cb_position_reset)) }
+                }
+            } else if (button.isFree || (button.col >= 0 && button.row >= 0)) {
                 TextButton(onClick = { onChange(button.copy(col = -1, row = -1, posX = -1, posY = -1)) }) {
                     Text(stringResource(R.string.cb_position_reset))
                 }

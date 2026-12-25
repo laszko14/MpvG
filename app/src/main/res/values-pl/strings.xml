@@ -1488,4 +1488,8 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="cb_long_bar">Pasek prędkości</string>
     <string name="cb_long_speed">Ustaw prędkość</string>
     <string name="cb_long_lua">Skrypt Lua</string>
+    <string name="cb_screen_landscape">Ekran w poziomie</string>
+    <string name="cb_screen_portrait">Ekran w pionie</string>
+    <string name="cb_position_from_landscape">Według układu w poziomie</string>
+    <string name="cb_portrait_hint">Układ w pionie jest osobny, ten w poziomie się nie zmieni. Gdy panel zasłania guzik, przesuń panel za kreskę u góry.</string>
 </resources>

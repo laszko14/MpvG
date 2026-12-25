@@ -214,10 +214,13 @@ fun CustomButtonSettings(
     editor.AutoSave()
 
     val screen = landscapeScreenDp()
+    val portraitScreen = Size(screen.height, screen.width)
+    // Układ, który widać i który przesuwa się teraz na podglądzie albo na filmie
+    val editedScreen = if (if (inPlayer) !isLandscape() else editor.previewPortrait) portraitScreen else screen
 
     // Rozmiar komórki zmienia też rozmiar przycisków: suwak staje, gdy ustawione przyciski zaczęłyby na siebie nachodzić
     fun changeCell(newGrid: CustomButtonGrid) {
-        if (cellChangeFits(buttonSlots.toList(), grid, newGrid, screen)) grid = newGrid
+        if (listOf(screen, portraitScreen).all { cellChangeFits(buttonSlots.toList(), grid, newGrid, it) }) grid = newGrid
     }
 
     // Miejsce dla nowego przycisku, gdy pozostałe są już rozstawione ręcznie
@@ -229,7 +232,7 @@ fun CustomButtonSettings(
     }
 
     // Po zmianie ułożenia przycisk zajmuje inne miejsce i mógłby zakryć sąsiada
-    fun turnedOntoOther(index: Int, updated: CustomButton): Boolean {
+    fun turnedOntoOther(index: Int, updated: CustomButton, screen: Size): Boolean {
         val old = buttonSlots[index] ?: return false
         if (!old.isTriple || old.vertical == updated.vertical) return false
         val others = editor.shown(screen).filter { it.slot != index }.map { it.place }
@@ -241,9 +244,10 @@ fun CustomButtonSettings(
     fun saveButton(index: Int, updated: CustomButton) {
         val isNew = buttonSlots[index] == null
         // Potrójny i poczwórny nie pasują do komórki siatki, więc "automatycznie" znaczy dla nich: wolne miejsce
-        val needsPlace = updated.isPill && !updated.isFree || turnedOntoOther(index, updated)
+        val needsPlace = updated.isPill && !updated.isFree || turnedOntoOther(index, updated, screen)
+        val button = if (updated.isFreeInPortrait && turnedOntoOther(index, updated, portraitScreen)) updated.placedOn(portrait = true, -1, -1) else updated
         if (needsPlace) buttonSlots[index] = null
-        buttonSlots[index] = if (isNew || needsPlace) updated.inFreePlace(index < CB_PER_SIDE) else updated
+        buttonSlots[index] = if (isNew || needsPlace) button.inFreePlace(index < CB_PER_SIDE) else button
     }
 
     /** Ułożenie, rozmiar i krycie jednego potrójnego przycisku dla wszystkich potrójnych. */
@@ -278,6 +282,8 @@ fun CustomButtonSettings(
         val copy = b.copy(
             id = UUID.randomUUID().toString(),
             title = context.getString(R.string.cb_copy_title, b.title),
+            portraitX = -1,
+            portraitY = -1,
         ).inFreePlace(left)
         buttonSlots[target] = copy
         editor.openButton(copy.id)
@@ -292,7 +298,7 @@ fun CustomButtonSettings(
             return
         }
         buttonSlots[index] = null
-        buttonSlots[target] = b.inFreePlace(!left)
+        buttonSlots[target] = b.placedOn(portrait = true, -1, -1).inFreePlace(!left)
     }
 
     // Strona przycisku zostaje przy tym samym przycisku, a po jego zniknięciu (np. zmiana profilu) wraca do listy
@@ -322,11 +328,11 @@ fun CustomButtonSettings(
         pages = pages,
         modifier = modifier,
         contentPadding = contentPadding,
-        // Podczas filmu poziomo podglądem jest sam film
-        preview = if (inPlayer && isLandscape()) null else ({ ButtonLayoutPreview(editor, screen) }),
+        // Podczas filmu podglądem jest sam film
+        preview = if (inPlayer) null else ({ ButtonLayoutPreview(editor, editedScreen) }),
     ) {
         when (pages.current) {
-            "" -> FolderList(editor)
+            "" -> FolderList(editor, portraitFilm = inPlayer && editedScreen.isPortrait)
             PAGE_MINE -> ButtonList(editor)
             PAGE_ADD -> AddButtonPage(
                 slots = buttonSlots.toList(),
@@ -359,7 +365,7 @@ fun CustomButtonSettings(
                     editor = editor,
                     button = button,
                     isLeft = openSlot < CB_PER_SIDE,
-                    screen = screen,
+                    screen = editedScreen,
                     onChange = { saveButton(openSlot, it) },
                     onApplySizeToAll = { applyTripleSizeToAll(button) },
                     onDuplicate = { duplicate(openSlot) },
@@ -598,7 +604,7 @@ private fun shapeName(shape: Int): String = stringResource(
 private fun styleName(style: Int): String = stringResource(if (style == CB_STYLE_GLASS3D) R.string.cb_style_glass3d else R.string.cb_style_flat)
 
 @Composable
-private fun FolderList(editor: CustomButtonsEditor) {
+private fun FolderList(editor: CustomButtonsEditor, portraitFilm: Boolean) {
     val pages = editor.pages
     val grid = editor.grid
     val bubbles by editor.preferences.showButtonBubbles.collectAsState()
@@ -606,6 +612,7 @@ private fun FolderList(editor: CustomButtonsEditor) {
     val luaEnabled by koinInject<AdvancedPreferences>().enableLuaScripts.collectAsState()
     if (!luaEnabled) Text(stringResource(R.string.cb_lua_off_note), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
     SettingsNote(stringResource(R.string.cb_preview_hint))
+    if (portraitFilm) SettingsNote(stringResource(R.string.cb_portrait_hint))
     FolderRow(
         Icons.AutoMirrored.Outlined.FormatListBulleted,
         stringResource(R.string.cb_folder_mine),
@@ -1248,6 +1255,8 @@ private fun buildXmlExport(slots: List<CustomButton?>, grid: CustomButtonGrid): 
             sb.appendLine("    <row>${button.row}</row>")
             sb.appendLine("    <posX>${button.posX}</posX>")
             sb.appendLine("    <posY>${button.posY}</posY>")
+            sb.appendLine("    <portraitX>${button.portraitX}</portraitX>")
+            sb.appendLine("    <portraitY>${button.portraitY}</portraitY>")
             sb.appendLine("    <width>${button.widthDp}</width>")
             sb.appendLine("    <height>${button.heightDp}</height>")
             sb.appendLine("    <textOpacity>${button.textOpacityPercent}</textOpacity>")
@@ -1319,6 +1328,8 @@ private fun parseXmlImport(xmlContent: String): Pair<List<CustomButton?>, Custom
             row = tag(x, "row")?.toIntOrNull() ?: d.row,
             posX = (tag(x, "posX")?.toIntOrNull() ?: d.posX).coerceIn(-1, 4000),
             posY = (tag(x, "posY")?.toIntOrNull() ?: d.posY).coerceIn(-1, 4000),
+            portraitX = (tag(x, "portraitX")?.toIntOrNull() ?: d.portraitX).coerceIn(-1, 4000),
+            portraitY = (tag(x, "portraitY")?.toIntOrNull() ?: d.portraitY).coerceIn(-1, 4000),
             widthDp = (tag(x, "width")?.toIntOrNull() ?: d.widthDp).coerceIn(20, 340),
             heightDp = (tag(x, "height")?.toIntOrNull() ?: d.heightDp).coerceIn(18, 340),
             textOpacityPercent = (tag(x, "textOpacity")?.toIntOrNull() ?: d.textOpacityPercent).coerceIn(20, 100),

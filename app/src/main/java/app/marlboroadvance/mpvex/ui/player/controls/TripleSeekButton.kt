@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,7 +33,6 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.ui.preferences.CustomButton
@@ -136,25 +134,6 @@ fun Modifier.tripleSeekInput(
             onLongPress = { longPress(field(it)) },
             onTap = { tap(field(it)) },
         )
-    }
-}
-
-/** Potrójny przycisk z własną obsługą dotyku, do zwykłego układu (ekran pionowy). */
-@Composable
-fun TripleSeekButton(button: CustomButton, onTap: (Int) -> Unit, onLongPress: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val flash = rememberTripleFlash()
-    val size = tripleSizeDp(button)
-    val length = with(LocalDensity.current) { (if (button.vertical) size.height else size.width).dp.toPx() }
-    Box(
-        modifier = modifier
-            .sizeIn(
-                minWidth = if (button.vertical) PILL_MIN_TOUCH_DP.dp else Dp.Unspecified,
-                minHeight = if (button.vertical) Dp.Unspecified else PILL_MIN_TOUCH_DP.dp,
-            )
-            .tripleSeekInput(button, 0f, length, flash, onTap, onLongPress),
-        contentAlignment = Alignment.Center,
-    ) {
-        TripleSeekPill(button, lit = flash.lit)
     }
 }
 

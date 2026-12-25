@@ -66,6 +66,9 @@ data class CustomButton(
     // Dowolna pozycja środka w dp: od krawędzi swojej strony i od góry. -1 = według siatki (col/row).
     val posX: Int = -1,
     val posY: Int = -1,
+    // To samo dla ekranu w pionie. -1 = według układu poziomego.
+    val portraitX: Int = -1,
+    val portraitY: Int = -1,
     // Wygląd
     val sizePercent: Int = 100,      // 50..200
     val opacityPercent: Int = 55,    // przezroczystość tła 0..100 (100 = nieprzezroczyste)
@@ -104,6 +107,13 @@ data class CustomButton(
     val isTripleLight: Boolean get() = kind == CB_KIND_TRIPLE_BACK_LIGHT || kind == CB_KIND_TRIPLE_FORWARD_LIGHT
     val isTripleForward: Boolean get() = kind == CB_KIND_TRIPLE_FORWARD_LIGHT || kind == CB_KIND_TRIPLE_FORWARD_DARK
     val isFree: Boolean get() = posX >= 0 && posY >= 0
+    val isFreeInPortrait: Boolean get() = portraitX >= 0 && portraitY >= 0
+
+    /** Czy przycisk ma własną pozycję w danym układzie ekranu. */
+    fun isFreeOn(portrait: Boolean): Boolean = if (portrait) isFreeInPortrait else isFree
+
+    fun placedOn(portrait: Boolean, x: Int, y: Int): CustomButton =
+        if (portrait) copy(portraitX = x, portraitY = y) else copy(posX = x, posY = y)
 
     /** Zmiana ułożenia potrójnego przycisku: 170 x 36 odpowiada 50 x 126, inne rozmiary w tej samej proporcji. */
     fun turned(toVertical: Boolean): CustomButton {

@@ -348,7 +348,6 @@ fun PlayerControls(
         val hudRef = createRef()
         val (playerUpdates, playerLockHint) = createRefs()
         val (customLeftButtonsRef, customRightButtonsRef) = createRefs()
-        val customButtonsPortraitRef = createRef()
         val floatingABLoop = createRef()
 
         val bottomControlsBelowSeekbar by playerPreferences.bottomControlsBelowSeekbar.collectAsState()
@@ -396,12 +395,6 @@ fun PlayerControls(
 
         val areSlidersShown = isBrightnessSliderShown || isVolumeSliderShown
         val areButtonsVisible = controlsShown && !areControlsLocked && !areSlidersShown
-        // Buttons marked "always on top" stay visible after the other controls hide
-        val shownCustomButtons = when {
-          areButtonsVisible || editingCustomButtons -> customButtons
-          !areControlsLocked && !areSlidersShown -> customButtons.filter { it.alwaysOnTop }
-          else -> emptyList()
-        }
 
         val osdTopMargin by animateDpAsState(
           targetValue = if (areButtonsVisible) {
@@ -669,7 +662,7 @@ fun PlayerControls(
 
         // Otwarte opcje przycisku z gestem mają być nad pozostałymi kontrolkami
         var gestureMenuOpen by remember { mutableStateOf(false) }
-        if (!isPortrait && editingCustomButtons) {
+        if (editingCustomButtons) {
             // Otwarty panel przycisków: na filmie widać je wszystkie i można je przeciągać
             ButtonLayoutOnVideo(
                 editor = customButtonsEditor,
@@ -684,7 +677,7 @@ fun PlayerControls(
                     height = Dimension.fillToConstraints
                 }.zIndex(1f),
             )
-        } else if (!isPortrait && customButtons.isNotEmpty()) {
+        } else if (customButtons.isNotEmpty()) {
             CustomButtonsGridOverlay(
                 buttons = customButtons,
                 grid = customButtonsGrid,
@@ -734,55 +727,6 @@ fun PlayerControls(
                     width = Dimension.fillToConstraints
                     height = Dimension.fillToConstraints
                 }.zIndex(if (gestureMenuOpen) 1f else 0f),
-            )
-        }
-
-        AnimatedVisibility(
-            visible = shownCustomButtons.isNotEmpty() && isPortrait,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.constrainAs(customButtonsPortraitRef) {
-                start.linkTo(parent.start, spacing.large)
-                end.linkTo(parent.end, spacing.large)
-                bottom.linkTo(seekbar.top, spacing.medium)
-                width = Dimension.fillToConstraints
-                height = Dimension.wrapContent
-            }
-        ) {
-            CustomButtonsPortraitRow(
-                buttons = shownCustomButtons,
-                grid = customButtonsGrid,
-                onClick = { id ->
-                    resetControlsTimestamp = System.currentTimeMillis()
-                    viewModel.callCustomButton(id)
-                },
-                onLongClick = { id ->
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    resetControlsTimestamp = System.currentTimeMillis()
-                    viewModel.callCustomButtonLongPress(id)
-                },
-                speed = playbackSpeed ?: 1f,
-                onGestureTap = { button ->
-                    resetControlsTimestamp = System.currentTimeMillis()
-                    viewModel.gestureButtonTap(button.kind)
-                },
-                onGestureChoose = { button, value ->
-                    resetControlsTimestamp = System.currentTimeMillis()
-                    viewModel.gestureButtonChoose(button.kind, value)
-                },
-                onTripleTap = { button, field ->
-                    resetControlsTimestamp = System.currentTimeMillis()
-                    viewModel.tripleButtonTap(button, field)
-                },
-                onFieldLongPress = { button, field ->
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    resetControlsTimestamp = System.currentTimeMillis()
-                    viewModel.pillFieldLongPress(button, field)
-                },
-                onSpeedChoose = { value, announce ->
-                    resetControlsTimestamp = System.currentTimeMillis()
-                    viewModel.quadSpeedChoose(value, announce)
-                },
             )
         }
 

@@ -46,6 +46,7 @@ import kotlin.math.roundToInt
  * @param header Optional composable for the fixed header that stays constant during scroll
  * @param scrollable False when the content scrolls by itself (a lazy list)
  * @param startLeft True to open at the left edge in landscape instead of the right one
+ * @param startBottom True to open at the bottom in portrait instead of the middle
  * @param content The scrollable content of the panel
  */
 @Composable
@@ -54,10 +55,14 @@ fun DraggablePanel(
     header: (@Composable () -> Unit)? = null,
     scrollable: Boolean = true,
     startLeft: Boolean = false,
+    startBottom: Boolean = false,
     content: @Composable () -> Unit
 ) {
     var offsetX by remember { mutableFloatStateOf(0f) }
+    // Only in portrait: in landscape the panel takes the whole height
+    var offsetY by remember { mutableFloatStateOf(0f) }
     var panelWidth by remember { mutableIntStateOf(0) }
+    var panelHeight by remember { mutableIntStateOf(0) }
 
     val configuration = LocalConfiguration.current
     val isPortrait = configuration.orientation == Configuration.ORIENTATION_PORTRAIT
@@ -65,6 +70,7 @@ fun DraggablePanel(
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
         contentAlignment = when {
+            isPortrait && startBottom -> Alignment.BottomCenter
             isPortrait -> Alignment.Center
             startLeft -> Alignment.CenterStart
             else -> Alignment.CenterEnd
@@ -81,13 +87,22 @@ fun DraggablePanel(
         val minOffset = if (fromLeft) 0f else -freeSpace
 
         // In portrait, cap panel height to 50% of available height
+        val freeHeight = (with(density) { maxHeight.toPx() } - panelHeight).coerceAtLeast(0f)
+        val offsetsY = when {
+            !isPortrait -> 0f..0f
+            startBottom -> -freeHeight..0f
+            else -> -freeHeight / 2f..freeHeight / 2f
+        }
         val panelMaxHeight = if (isPortrait) maxHeight * 0.5f else maxHeight
 
         val colors = panelCardsColors()
         Surface(
             modifier = Modifier
-                .offset { IntOffset(offsetX.roundToInt(), 0) }
-                .onSizeChanged { panelWidth = it.width }
+                .offset { IntOffset(offsetX.roundToInt(), offsetY.coerceIn(offsetsY).roundToInt()) }
+                .onSizeChanged {
+                    panelWidth = it.width
+                    panelHeight = it.height
+                }
                 .widthIn(max = 380.dp)
                 .heightIn(max = panelMaxHeight),
             shape = MaterialTheme.shapes.extraLarge,
@@ -101,11 +116,12 @@ fun DraggablePanel(
                      modifier = Modifier
                          .fillMaxWidth()
                          .height(18.dp) // Good touch target size
-                         .pointerInput(maxOffset, minOffset) {
+                         .pointerInput(maxOffset, minOffset, offsetsY) {
                              detectDragGestures { change, dragAmount ->
                                  change.consume()
                                  val newOffset = offsetX + dragAmount.x
                                  offsetX = newOffset.coerceIn(minOffset, maxOffset)
+                                 offsetY = (offsetY.coerceIn(offsetsY) + dragAmount.y).coerceIn(offsetsY)
                              }
                          },
                      contentAlignment = Alignment.Center

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -78,10 +79,11 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val PICK_RADIUS_DP = 30f
+private const val PORTRAIT_PREVIEW_WIDTH = 0.42f
 
 /** Czy po zmianie rozmiaru komórki przyciski, które na siebie nie nachodziły, nadal nie nachodzą. */
 internal fun cellChangeFits(slots: List<CustomButton?>, old: CustomButtonGrid, new: CustomButtonGrid, screen: Size): Boolean {
-    if (!old.uniformSize || slots.none { it?.isFree == true }) return true
+    if (!old.uniformSize || slots.none { it?.isFreeOn(screen.isPortrait) == true }) return true
     val items = slots.mapIndexedNotNull { i, b -> b?.takeIf { it.enabled && it.title.isNotBlank() }?.let { it to (i < CB_PER_SIDE) } }
     fun placed(grid: CustomButtonGrid): List<PlacedButton> {
         return resolveButtonCenters(items, grid, screen.width, screen.height, 1f).mapIndexed { i, c ->
@@ -103,7 +105,20 @@ internal fun cellChangeFits(slots: List<CustomButton?>, old: CustomButtonGrid, n
 /** Podgląd ekranu odtwarzacza, na którym każdy przycisk przesuwa się osobno: palcem albo strzałkami. */
 @Composable
 internal fun ButtonLayoutPreview(editor: CustomButtonsEditor, screen: Size) {
-    ButtonLayoutSurface(editor = editor, screen = screen, modifier = Modifier.filmPreview(screen))
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(false to R.string.cb_screen_landscape, true to R.string.cb_screen_portrait).forEach { (portrait, label) ->
+                FilterChip(
+                    selected = editor.previewPortrait == portrait,
+                    onClick = { editor.previewPortrait = portrait },
+                    label = { Text(stringResource(label)) },
+                )
+            }
+        }
+        // Pionowy ekran na całą szerokość byłby wyższy niż strona, więc ma podobną skalę co poziomy
+        val fraction = if (screen.isPortrait) PORTRAIT_PREVIEW_WIDTH else 1f
+        ButtonLayoutSurface(editor = editor, screen = screen, modifier = Modifier.fillMaxWidth(fraction).filmPreview(screen))
+    }
 }
 
 /** Tło podglądu udające kadr filmu w proporcjach ekranu [screen]. */

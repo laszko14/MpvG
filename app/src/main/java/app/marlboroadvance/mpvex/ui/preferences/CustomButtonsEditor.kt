@@ -18,7 +18,7 @@ private const val NUDGE_DP = 2f
 private const val MAX_UNDO = 50
 private const val BUTTON_PAGE = "button:"
 
-private data class ButtonPlace(val col: Int, val row: Int, val posX: Int, val posY: Int)
+private data class ButtonPlace(val col: Int, val row: Int, val posX: Int, val posY: Int, val portraitX: Int, val portraitY: Int)
 
 private fun loadProfiles(preferences: PlayerPreferences, current: String): CustomButtonProfiles {
     var p = parseProfiles(preferences.customButtonProfiles.get())
@@ -29,6 +29,8 @@ private fun loadProfiles(preferences: PlayerPreferences, current: String): Custo
     }
     return p
 }
+
+internal val Size.isPortrait: Boolean get() = height > width
 
 /** Przycisk widoczny na ekranie: numer miejsca, dane i położenie. */
 internal data class ShownButton(val slot: Int, val button: CustomButton, val place: PlacedButton)
@@ -44,6 +46,9 @@ class CustomButtonsEditor(internal val preferences: PlayerPreferences) {
     val pages = SettingsPages()
 
     val openButtonId: String? get() = pages.current.takeIf { it.startsWith(BUTTON_PAGE) }?.removePrefix(BUTTON_PAGE)
+
+    /** Układ pokazywany na podglądzie w ustawieniach; podczas filmu decyduje położenie telefonu. */
+    var previewPortrait by mutableStateOf(false)
 
     var selectedId by mutableStateOf<String?>(null)
 
@@ -106,7 +111,7 @@ class CustomButtonsEditor(internal val preferences: PlayerPreferences) {
     // ── Położenie przycisków ────────────────────────────────────────────────
 
     private fun places(): Map<String, ButtonPlace> =
-        slots.filterNotNull().associate { it.id to ButtonPlace(it.col, it.row, it.posX, it.posY) }
+        slots.filterNotNull().associate { it.id to ButtonPlace(it.col, it.row, it.posX, it.posY, it.portraitX, it.portraitY) }
 
     /** Przyciski na ekranie [screen] (dp). Z [withLive] uwzględnia przesuwany właśnie przycisk. */
     internal fun shown(screen: Size, withLive: Boolean = true): List<ShownButton> {
@@ -156,15 +161,17 @@ class CustomButtonsEditor(internal val preferences: PlayerPreferences) {
         val target = shown.firstOrNull { it.button.id == id } ?: return
         if (move.x == target.place.x && move.y == target.place.y) return
         rememberForUndo()
+        val portrait = screen.isPortrait
         // Pozostałe przyciski dostają na stałe miejsce, w którym stoją: inaczej automatyczne by się przesunęły
         shown.forEach { s ->
             val isTarget = s.button.id == id
-            if (isTarget || !s.button.isFree) {
+            if (isTarget || !s.button.isFreeOn(portrait)) {
                 val x = if (isTarget) move.x else s.place.x
                 val y = if (isTarget) move.y else s.place.y
-                slots[s.slot] = s.button.copy(
-                    posX = (if (s.slot < CB_PER_SIDE) x else screen.width - x).roundToInt(),
-                    posY = y.roundToInt(),
+                slots[s.slot] = s.button.placedOn(
+                    portrait,
+                    x = (if (s.slot < CB_PER_SIDE) x else screen.width - x).roundToInt(),
+                    y = y.roundToInt(),
                 )
             }
         }
@@ -178,7 +185,7 @@ class CustomButtonsEditor(internal val preferences: PlayerPreferences) {
         slots.indices.forEach { i ->
             val b = slots[i] ?: return@forEach
             val p = saved[b.id] ?: return@forEach
-            slots[i] = b.copy(col = p.col, row = p.row, posX = p.posX, posY = p.posY)
+            slots[i] = b.copy(col = p.col, row = p.row, posX = p.posX, posY = p.posY, portraitX = p.portraitX, portraitY = p.portraitY)
         }
     }
 

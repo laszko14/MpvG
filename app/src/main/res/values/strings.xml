@@ -1483,4 +1483,8 @@ To access private space, long press on the app name at the top of the main scree
     <string name="cb_long_bar">Speed bar</string>
     <string name="cb_long_speed">Set speed</string>
     <string name="cb_long_lua">Lua script</string>
+    <string name="cb_screen_landscape">Landscape</string>
+    <string name="cb_screen_portrait">Portrait</string>
+    <string name="cb_position_from_landscape">Same as in landscape</string>
+    <string name="cb_portrait_hint">Portrait has its own layout, the landscape one stays as it is. Drag the panel by the bar at its top if it covers a button.</string>
 </resources>

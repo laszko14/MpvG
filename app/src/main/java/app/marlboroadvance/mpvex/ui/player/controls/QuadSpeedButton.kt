@@ -5,7 +5,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
@@ -30,11 +29,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -265,29 +261,6 @@ fun Modifier.quadSpeedInput(
                 if (!finished) bar.close()
             }
         }
-    }
-}
-
-/** Poczwórny przycisk z własną obsługą dotyku, do zwykłego układu (ekran pionowy). */
-@Composable
-fun QuadSpeedButton(
-    button: CustomButton,
-    speed: Float,
-    bar: SpeedBarState,
-    onChoose: (Float, Boolean) -> Unit,
-    onFieldLongPress: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val flash = rememberTripleFlash()
-    var x by remember { mutableFloatStateOf(0f) }
-    Box(
-        modifier = modifier
-            .heightIn(min = PILL_MIN_TOUCH_DP.dp)
-            .onGloballyPositioned { x = it.positionInRoot().x }
-            .quadSpeedInput(button, 0f, x, LocalWindowInfo.current.containerSize.width.toFloat(), bar, flash, speed, onChoose, onFieldLongPress),
-        contentAlignment = Alignment.Center,
-    ) {
-        QuadSpeedPill(button, speed, lit = flash.lit)
     }
 }
 

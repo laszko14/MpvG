@@ -17,6 +17,7 @@ fun CustomButtonsPanel(
   DraggablePanel(
     modifier = modifier,
     scrollable = false,
+    startBottom = true,
     header = { PagedPanelHeader(customButtonsTitle(editor), editor.pages, onDismissRequest) },
   ) {
     CustomButtonSettings(editor, inPlayer = true)

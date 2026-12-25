@@ -27,22 +27,15 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Bolt
@@ -355,11 +348,77 @@ fun customButtonSizeDp(grid: CustomButtonGrid, button: CustomButton): Size {
     return Size((grid.cellWidthDp - 4).coerceAtLeast(16) * s, (grid.cellHeightDp - 4).coerceAtLeast(16) * s)
 }
 
+private fun insideScreen(at: Offset, size: Size, widthPx: Float, heightPx: Float) = Offset(
+    at.x.coerceIn(size.width / 2f, (widthPx - size.width / 2f).coerceAtLeast(size.width / 2f)),
+    at.y.coerceIn(size.height / 2f, (heightPx - size.height / 2f).coerceAtLeast(size.height / 2f)),
+)
+
+/** Środek każdego przycisku w pikselach. Ekran wyższy niż szerszy ma własny układ. */
+fun resolveButtonCenters(
+    items: List<Pair<CustomButton, Boolean>>,
+    grid: CustomButtonGrid,
+    widthPx: Float,
+    heightPx: Float,
+    density: Float,
+): List<Offset> =
+    if (heightPx > widthPx) {
+        resolvePortraitCenters(items, grid, widthPx, heightPx, density)
+    } else {
+        resolveLandscapeCenters(items, grid, widthPx, heightPx, density)
+    }
+
 /**
- * Środek każdego przycisku w pikselach: własna pozycja (posX/posY) albo komórka siatki.
+ * Układ pionowy: własna pozycja (portraitX/portraitY), a bez niej miejsce z układu poziomego przeniesione na środek
+ * wysokości ekranu. Ekran jest wtedy węższy, więc takie przyciski omijają te, na które by nachodziły.
+ */
+private fun resolvePortraitCenters(
+    items: List<Pair<CustomButton, Boolean>>,
+    grid: CustomButtonGrid,
+    widthPx: Float,
+    heightPx: Float,
+    density: Float,
+): List<Offset> {
+    val sizes = items.map { (b, _) -> customButtonSizeDp(grid, b) * density }
+    val placed = HashMap<Int, Rect>()
+    fun rect(i: Int, at: Offset) = Rect(at - Offset(sizes[i].width / 2f, sizes[i].height / 2f), sizes[i])
+    items.forEachIndexed { i, (b, isLeft) ->
+        if (b.isFreeInPortrait) {
+            val x = b.portraitX * density
+            placed[i] = rect(i, insideScreen(Offset(if (isLeft) x else widthPx - x, b.portraitY * density), sizes[i], widthPx, heightPx))
+        }
+    }
+    if (placed.size < items.size) {
+        val landscape = resolveLandscapeCenters(items, grid, heightPx, widthPx, density)
+        items.forEachIndexed { i, (_, isLeft) ->
+            if (i in placed) return@forEachIndexed
+            val from = landscape[i]
+            val wanted = insideScreen(
+                Offset(if (isLeft) from.x else widthPx - (heightPx - from.x), from.y + (heightPx - widthPx) / 2f),
+                sizes[i],
+                widthPx,
+                heightPx,
+            )
+            fun free(at: Offset) = rect(i, at).deflate(0.5f * density).let { r -> placed.values.none { it.overlaps(r) } }
+            placed[i] = rect(i, if (free(wanted)) wanted else nearestFree(wanted, sizes[i], widthPx, heightPx, 8f * density, ::free) ?: wanted)
+        }
+    }
+    return items.indices.map { placed.getValue(it).center }
+}
+
+/** Najbliższe [wanted] miejsce spełniające [free], szukane co [step], albo null. */
+private fun nearestFree(wanted: Offset, size: Size, widthPx: Float, heightPx: Float, step: Float, free: (Offset) -> Boolean): Offset? {
+    val columns = generateSequence(size.width / 2f) { it + step }.takeWhile { it <= widthPx - size.width / 2f }.toList()
+    val rows = generateSequence(size.height / 2f) { it + step }.takeWhile { it <= heightPx - size.height / 2f }.toList()
+    return columns.flatMap { x -> rows.map { y -> Offset(x, y) } }
+        .sortedBy { (it - wanted).getDistanceSquared() }
+        .firstOrNull(free)
+}
+
+/**
+ * Układ poziomy: własna pozycja (posX/posY) albo komórka siatki.
  * Własna pozycja jest ograniczona do ekranu, bo mogła powstać na większym.
  */
-fun resolveButtonCenters(
+private fun resolveLandscapeCenters(
     items: List<Pair<CustomButton, Boolean>>,
     grid: CustomButtonGrid,
     widthPx: Float,
@@ -375,10 +434,7 @@ fun resolveButtonCenters(
             customButtonCellCenter(isLeft, cells[i].first, cells[i].second, grid, widthPx, density)
         }
         if (b.isFree || b.isPill) {
-            Offset(
-                x.coerceIn(size.width / 2f, (widthPx - size.width / 2f).coerceAtLeast(size.width / 2f)),
-                y.coerceIn(size.height / 2f, (heightPx - size.height / 2f).coerceAtLeast(size.height / 2f)),
-            )
+            insideScreen(Offset(x, y), size, widthPx, heightPx)
         } else {
             Offset(x, y)
         }
@@ -465,7 +521,7 @@ private class CellsShape(private val rects: List<Rect>) : Shape {
         Outline.Generic(Path().apply { rects.forEach { addRect(it) } })
 }
 
-/** Własne przyciski na ekranie (poziomo). Dotyk w obszar kliknięcia uruchamia przycisk. */
+/** Własne przyciski na ekranie, w poziomie i w pionie. Dotyk w obszar kliknięcia uruchamia przycisk. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CustomButtonsGridOverlay(
@@ -673,92 +729,6 @@ fun CustomButtonsGridOverlay(
                     onTap = { onGestureTap(b) },
                     onChoose = { onGestureChoose(b, it) },
                 )
-            }
-        }
-    }
-}
-
-/** Układ pionowy: wszystkie widoczne przyciski w zawijanym rzędzie nad paskiem postępu. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun CustomButtonsPortraitRow(
-    buttons: List<CustomButtonState>,
-    grid: CustomButtonGrid,
-    onClick: (String) -> Unit,
-    onLongClick: (String) -> Unit,
-    speed: Float,
-    onGestureTap: (CustomButton) -> Unit,
-    onGestureChoose: (CustomButton, Float) -> Unit,
-    onTripleTap: (CustomButton, Int) -> Unit,
-    onFieldLongPress: (CustomButton, Int) -> Unit,
-    onSpeedChoose: (Float, Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    // W pionie nie ma miejsca na łuk: długie naciśnięcie pokazuje opcje w rzędzie, zaraz za przyciskiem.
-    var expandedId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(expandedId) {
-        if (expandedId != null) {
-            delay(3000)
-            expandedId = null
-        }
-    }
-    val speedBar = rememberSpeedBarState()
-    val barButton = buttons.firstOrNull { it.id == speedBar.id }?.button
-    Column(modifier) {
-        // Pasek prędkości nad rzędem: rząd stoi na dole ekranu, więc przyciski zostają pod palcem
-        if (barButton != null) {
-            SpeedBar(
-                button = barButton,
-                bar = speedBar,
-                onChoose = { onSpeedChoose(it, false) },
-                modifier = Modifier.fillMaxWidth().height(SPEED_BAR_HEIGHT_DP.dp),
-            )
-        }
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .heightIn(max = 150.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = 6.dp),
-        ) {
-            buttons.forEach { st ->
-                key(st.button.id) {
-                    if (st.button.isTriple) {
-                        TripleSeekButton(st.button, onTap = { onTripleTap(st.button, it) }, onLongPress = { onFieldLongPress(st.button, it) })
-                    } else if (st.button.isQuad) {
-                        QuadSpeedButton(st.button, speed, speedBar, onChoose = onSpeedChoose, onFieldLongPress = { onFieldLongPress(st.button, it) })
-                    } else {
-                        CustomButtonChip(
-                            button = st.button,
-                            grid = grid,
-                            onClick = {
-                                if (st.button.hasGestureMenu) {
-                                    expandedId = null
-                                    onGestureTap(st.button)
-                                } else {
-                                    onClick(st.button.id)
-                                }
-                            },
-                            onLongClick = {
-                                if (st.button.hasGestureMenu) expandedId = st.button.id else onLongClick(st.button.id)
-                            },
-                            speed = speed,
-                        )
-                        if (expandedId == st.button.id) {
-                            gestureOptions(st.button.kind).forEach { value ->
-                                CustomButtonChip(
-                                    button = CustomButton(id = "option", title = gestureValueLabel(st.button.kind, value), content = ""),
-                                    grid = grid,
-                                    onClick = {
-                                        expandedId = null
-                                        onGestureChoose(st.button, value)
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
             }
         }
     }
