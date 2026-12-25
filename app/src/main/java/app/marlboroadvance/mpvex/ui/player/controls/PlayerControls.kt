@@ -711,6 +711,10 @@ fun PlayerControls(
                     resetControlsTimestamp = System.currentTimeMillis()
                     viewModel.tripleButtonLongPress()
                 },
+                onSpeedChoose = { value, announce ->
+                    resetControlsTimestamp = System.currentTimeMillis()
+                    viewModel.quadSpeedChoose(value, announce)
+                },
                 modifier = Modifier.constrainAs(customLeftButtonsRef) {
                     top.linkTo(parent.top)
                     bottom.linkTo(parent.bottom)
@@ -763,6 +767,10 @@ fun PlayerControls(
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     resetControlsTimestamp = System.currentTimeMillis()
                     viewModel.tripleButtonLongPress()
+                },
+                onSpeedChoose = { value, announce ->
+                    resetControlsTimestamp = System.currentTimeMillis()
+                    viewModel.quadSpeedChoose(value, announce)
                 },
             )
         }

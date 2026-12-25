@@ -71,6 +71,7 @@ import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.ui.player.controls.CustomButtonChip
 import app.marlboroadvance.mpvex.ui.player.controls.customButtonSizeDp
 import app.marlboroadvance.mpvex.ui.player.controls.resolveButtonCenters
+import app.marlboroadvance.mpvex.ui.player.controls.tripleCornerDp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -86,7 +87,7 @@ internal fun cellChangeFits(slots: List<CustomButton?>, old: CustomButtonGrid, n
         return resolveButtonCenters(items, grid, screen.width, screen.height, 1f).mapIndexed { i, c ->
             val b = items[i].first
             val size = customButtonSizeDp(grid, b)
-            PlacedButton(c.x, c.y, size.width, size.height, !b.isTriple && grid.shape == CB_SHAPE_CIRCLE)
+            PlacedButton(c.x, c.y, size.width, size.height, !b.isPill && grid.shape == CB_SHAPE_CIRCLE)
         }
     }
     val before = placed(old)
@@ -222,7 +223,12 @@ private fun ButtonLayoutSurface(
                     val pad = 1.dp.toPx()
                     val w = s.w * k + 2 * pad
                     val h = s.h * k + 2 * pad
-                    val r = if (grid.shape == CB_SHAPE_SQUARE && !shown[selected].button.isTriple) 6.dp.toPx() else h / 2f
+                    val b = shown[selected].button
+                    val r = when {
+                        b.isTriple -> tripleCornerDp(b) * k + pad
+                        grid.shape == CB_SHAPE_SQUARE && !b.isPill -> 6.dp.toPx()
+                        else -> h / 2f
+                    }
                     drawRoundRect(accent, Offset(s.x * k - w / 2f, s.y * k - h / 2f), Size(w, h), CornerRadius(r, r), Stroke(1.5.dp.toPx()))
                     drawDistances(current, selected, k, measurer)
                 }
@@ -239,7 +245,7 @@ private fun ButtonLayoutSurface(
                         .offset { IntOffset((p.x * kPx - boxW / 2f).roundToInt(), (p.y * kPx - boxH / 2f).roundToInt()) }
                         .size(grid.cellWidthDp.dp, grid.cellHeightDp.dp)
                         .graphicsLayer(scaleX = scale, scaleY = scale)
-                        .drawBehind { if (!b.isTriple && (b.hitCols > 1 || b.hitRows > 1)) drawHitArea(b, slot < CB_PER_SIDE) },
+                        .drawBehind { if (!b.isPill && (b.hitCols > 1 || b.hitRows > 1)) drawHitArea(b, slot < CB_PER_SIDE) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(

@@ -513,6 +513,10 @@ class PlayerViewModel(
     fun tripleButtonTap(forward: Boolean, seconds: Int) =
         gestureButtonChoose(if (forward) CB_KIND_SEEK_FORWARD else CB_KIND_SEEK_BACK, seconds.toFloat())
 
+    /** Prędkość z poczwórnego przycisku. Pasek sam pokazuje wartość, więc komunikat jest tylko po dotknięciu pola. */
+    fun quadSpeedChoose(value: Float, announce: Boolean) =
+        if (announce) gestureButtonChoose(CB_KIND_SPEED, value) else setPlaybackSpeed(value)
+
     /** Długie naciśnięcie pola −10 s: cofa ostatnie przewinięcie i jeszcze 2 s. */
     fun tripleButtonLongPress() {
         viewModelScope.launch(Dispatchers.IO) {

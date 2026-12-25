@@ -117,8 +117,8 @@ import androidx.compose.ui.platform.LocalDensity
 import app.marlboroadvance.mpvex.ui.player.controls.CustomButtonChip
 import app.marlboroadvance.mpvex.ui.player.controls.customButtonCellCenter
 import app.marlboroadvance.mpvex.ui.player.controls.customButtonIcons
-import app.marlboroadvance.mpvex.ui.player.controls.TripleSeekPill
 import app.marlboroadvance.mpvex.ui.player.controls.customButtonRect
+import app.marlboroadvance.mpvex.ui.player.controls.customButtonSizeDp
 import app.marlboroadvance.mpvex.ui.player.controls.resolveButtonCenters
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -250,17 +250,46 @@ fun CustomButtonSettings(
     // Miejsce dla nowego przycisku, gdy pozostałe są już rozstawione ręcznie
     fun CustomButton.inFreePlace(left: Boolean): CustomButton {
         val b = copy(col = -1, row = -1, posX = -1, posY = -1)
-        if (b.isTriple) return freeSpot(buttonSlots.toList(), b, left, grid, screen).let { (x, y) -> b.copy(posX = x, posY = y) }
+        if (b.isPill) return freeSpot(buttonSlots.toList(), b, left, grid, screen).let { (x, y) -> b.copy(posX = x, posY = y) }
         if (buttonSlots.none { it?.isFree == true }) return b
         return freeCell(buttonSlots.toList(), left, grid, screen).let { (col, row) -> b.copy(col = col, row = row) }
     }
 
+    // Po zmianie ułożenia przycisk zajmuje inne miejsce i mógłby zakryć sąsiada
+    fun turnedOntoOther(index: Int, updated: CustomButton): Boolean {
+        val old = buttonSlots[index] ?: return false
+        if (!old.isTriple || old.vertical == updated.vertical) return false
+        val others = editor.shown(screen).filter { it.slot != index }.map { it.place }
+        val center = resolveButtonCenters(listOf(updated to (index < CB_PER_SIDE)), grid, screen.width, screen.height, 1f).single()
+        val size = customButtonSizeDp(grid, updated)
+        return others.any { buttonsOverlap(it, PlacedButton(center.x, center.y, size.width, size.height, round = false)) }
+    }
+
     fun saveButton(index: Int, updated: CustomButton) {
         val isNew = buttonSlots[index] == null
-        // Potrójny przycisk nie pasuje do komórki siatki, więc "automatycznie" znaczy dla niego: wolne miejsce
-        val needsPlace = updated.isTriple && !updated.isFree
+        // Potrójny i poczwórny nie pasują do komórki siatki, więc "automatycznie" znaczy dla nich: wolne miejsce
+        val needsPlace = updated.isPill && !updated.isFree || turnedOntoOther(index, updated)
         if (needsPlace) buttonSlots[index] = null
         buttonSlots[index] = if (isNew || needsPlace) updated.inFreePlace(index < CB_PER_SIDE) else updated
+    }
+
+    /** Ułożenie, rozmiar i krycie jednego potrójnego przycisku dla wszystkich potrójnych. */
+    fun applyTripleSizeToAll(from: CustomButton) {
+        buttonSlots.indices.forEach { i ->
+            val b = buttonSlots[i]
+            if (b != null && b.isTriple) {
+                saveButton(
+                    i,
+                    b.copy(
+                        vertical = from.vertical,
+                        widthDp = from.widthDp,
+                        heightDp = from.heightDp,
+                        opacityPercent = from.opacityPercent,
+                        textOpacityPercent = from.textOpacityPercent,
+                    ),
+                )
+            }
+        }
     }
 
     fun noFreeSlot() = Toast.makeText(context, context.getString(R.string.cb_no_free_slot), Toast.LENGTH_SHORT).show()
@@ -356,7 +385,7 @@ fun CustomButtonSettings(
                             isLeft = selected.slot < CB_PER_SIDE,
                             showAlwaysOnTop = true,
                             onStyleChange = { saveButton(selected.slot, it) },
-                            onApplySizeToAll = { editor.applyTripleSizeToAll(it) },
+                            onApplySizeToAll = { applyTripleSizeToAll(it) },
                             onDuplicate = { duplicate(selected.slot) },
                             onMoveSide = { moveSide(selected.slot) },
                         )
@@ -381,7 +410,7 @@ fun CustomButtonSettings(
                         noFreeSlot()
                     } else {
                         val left = target < CB_PER_SIDE
-                        buttonSlots[target] = if (b.isTriple) {
+                        buttonSlots[target] = if (b.isPill) {
                             b.inFreePlace(left)
                         } else {
                             freeCell(buttonSlots.toList(), left, grid, screen).let { (col, row) -> b.copy(col = col, row = row) }
@@ -500,7 +529,7 @@ fun CustomButtonSettings(
                     onDelete = { buttonSlots[index] = null },
                     onDuplicate = { duplicate(index) },
                     onMoveSide = { moveSide(index) },
-                    onApplySizeToAll = { editor.applyTripleSizeToAll(it) },
+                    onApplySizeToAll = { applyTripleSizeToAll(it) },
                 )
             }
         }
@@ -676,6 +705,7 @@ private fun readyButtonTitle(kind: String): Int = when (kind) {
     CB_KIND_TRIPLE_BACK_DARK -> R.string.cb_triple_back_dark
     CB_KIND_TRIPLE_FORWARD_LIGHT -> R.string.cb_triple_forward_light
     CB_KIND_TRIPLE_FORWARD_DARK -> R.string.cb_triple_forward_dark
+    CB_KIND_QUAD_SPEED -> R.string.cb_quad_speed
     else -> R.string.cb_ready_speed
 }
 
@@ -684,6 +714,7 @@ private fun readyButtonSummary(kind: String): Int = when (kind) {
     CB_KIND_SEEK_FORWARD -> R.string.cb_ready_seek_forward_summary
     CB_KIND_TRIPLE_BACK_LIGHT, CB_KIND_TRIPLE_BACK_DARK -> R.string.cb_triple_back_summary
     CB_KIND_TRIPLE_FORWARD_LIGHT, CB_KIND_TRIPLE_FORWARD_DARK -> R.string.cb_triple_forward_summary
+    CB_KIND_QUAD_SPEED -> R.string.cb_quad_speed_summary
     else -> R.string.cb_ready_speed_summary
 }
 
@@ -691,6 +722,7 @@ private fun readyButton(kind: String, title: String): CustomButton {
     val b = CustomButton(title = title, content = "", kind = kind)
     return when (kind) {
         in CB_TRIPLE_KINDS -> b.copy(opacityPercent = 100)
+        CB_KIND_QUAD_SPEED -> b.copy(opacityPercent = 100, heightDp = 30)
         CB_KIND_SEEK_BACK -> b.copy(icon = "rewind", iconOnly = true)
         CB_KIND_SEEK_FORWARD -> b.copy(icon = "forward", iconOnly = true)
         else -> b.copy(icon = "speed", iconOnly = true)
@@ -720,7 +752,7 @@ private fun takenRects(items: List<Pair<CustomButton, Boolean>>, grid: CustomBut
     resolveButtonCenters(items, grid, screen.width, screen.height, 1f)
         .mapIndexed { i, center -> customButtonRect(center, items[i].first, grid, 1f) }
 
-/** Wolne miejsce dla potrójnego przycisku (posX, posY), najbliżej 65% wysokości i krawędzi swojej strony. */
+/** Wolne miejsce dla potrójnego albo poczwórnego przycisku (posX, posY), najbliżej 65% wysokości i krawędzi swojej strony. */
 private fun freeSpot(
     slots: List<CustomButton?>,
     button: CustomButton,
@@ -782,10 +814,10 @@ private fun ReadyButtonsCard(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     val sample = readyButton(kind, "")
-                    if (!sample.isTriple) CustomButtonChip(button = sample, grid = grid, speed = 1.5f)
+                    if (!sample.isPill) CustomButtonChip(button = sample, grid = grid, speed = 1.5f)
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(readyButtonTitle(kind)), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        if (sample.isTriple) TripleSeekPill(sample, Modifier.padding(vertical = 6.dp))
+                        if (sample.isPill) CustomButtonChip(sample, grid, Modifier.padding(vertical = 6.dp), speed = 1.5f)
                         Text(
                             stringResource(readyButtonSummary(kind)),
                             style = MaterialTheme.typography.bodySmall,
@@ -1262,6 +1294,8 @@ private fun ButtonLookSettings(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (button.isTriple) {
             TripleLookSettings(button, onStyleChange, onApplySizeToAll)
+        } else if (button.isQuad) {
+            QuadLookSettings(button, onStyleChange)
         } else {
             CbSliderRow(stringResource(R.string.cb_hit_cols), "${button.hitCols}", button.hitCols, 1..6) {
                 onStyleChange(button.copy(hitCols = it))
@@ -1372,10 +1406,20 @@ private fun ButtonLookSettings(
 /** Rozmiar, krycie i kolory potrójnego przycisku. */
 @Composable
 private fun TripleLookSettings(button: CustomButton, onStyleChange: (CustomButton) -> Unit, onApplySizeToAll: (CustomButton) -> Unit) {
-    CbSliderRow(stringResource(R.string.cb_triple_width), "${button.widthDp} dp", button.widthDp, CB_TRIPLE_WIDTH) {
+    Text(stringResource(R.string.cb_triple_direction), style = MaterialTheme.typography.bodyLarge)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(false to R.string.cb_triple_horizontal, true to R.string.cb_triple_vertical).forEach { (vertical, label) ->
+            FilterChip(
+                selected = button.vertical == vertical,
+                onClick = { if (button.vertical != vertical) onStyleChange(button.turned(vertical)) },
+                label = { Text(stringResource(label)) },
+            )
+        }
+    }
+    CbSliderRow(stringResource(R.string.cb_triple_width), "${button.widthDp} dp", button.widthDp, tripleWidthRange(button.vertical)) {
         onStyleChange(button.copy(widthDp = it))
     }
-    CbSliderRow(stringResource(R.string.cb_triple_height), "${button.heightDp} dp", button.heightDp, CB_TRIPLE_HEIGHT) {
+    CbSliderRow(stringResource(R.string.cb_triple_height), "${button.heightDp} dp", button.heightDp, tripleHeightRange(button.vertical)) {
         onStyleChange(button.copy(heightDp = it))
     }
     CbSliderRow(stringResource(R.string.cb_opacity), "${button.opacityPercent}%", button.opacityPercent, 0..100) {
@@ -1391,6 +1435,32 @@ private fun TripleLookSettings(button: CustomButton, onStyleChange: (CustomButto
     OutlinedButton(onClick = { onApplySizeToAll(button) }, shape = RoundedCornerShape(12.dp)) {
         Text(stringResource(R.string.cb_triple_apply_all))
     }
+}
+
+@Composable
+private fun QuadLookSettings(button: CustomButton, onStyleChange: (CustomButton) -> Unit) {
+    CbSliderRow(stringResource(R.string.cb_quad_gap), "${button.gapDp} dp", button.gapDp, CB_QUAD_GAP) {
+        onStyleChange(button.copy(gapDp = it))
+    }
+    CbSliderRow(stringResource(R.string.cb_quad_label_size), "${button.labelDp} dp", button.labelDp, CB_QUAD_LABEL) {
+        onStyleChange(button.copy(labelDp = it))
+    }
+    CbSliderRow(stringResource(R.string.cb_triple_height), "${button.heightDp} dp", button.heightDp, CB_QUAD_HEIGHT) {
+        onStyleChange(button.copy(heightDp = it))
+    }
+    CbSliderRow(stringResource(R.string.cb_opacity), "${button.opacityPercent}%", button.opacityPercent, 0..100) {
+        onStyleChange(button.copy(opacityPercent = it))
+    }
+    CbSliderRow(stringResource(R.string.cb_quad_text_opacity), "${button.textOpacityPercent}%", button.textOpacityPercent, 20..100) {
+        onStyleChange(button.copy(textOpacityPercent = it))
+    }
+    CbSliderRow(stringResource(R.string.cb_quad_bar_opacity), "${button.barOpacityPercent}%", button.barOpacityPercent, 20..100) {
+        onStyleChange(button.copy(barOpacityPercent = it))
+    }
+    CbColorRow(stringResource(R.string.cb_bg_color), button.bgColor) { onStyleChange(button.copy(bgColor = it)) }
+    CbColorRow(stringResource(R.string.cb_triple_flash_color), button.flashColor) { onStyleChange(button.copy(flashColor = it)) }
+    CbColorRow(stringResource(R.string.cb_quad_current_color), button.arrowColor) { onStyleChange(button.copy(arrowColor = it)) }
+    CbColorRow(stringResource(R.string.cb_text_color), button.textColor) { onStyleChange(button.copy(textColor = it)) }
 }
 
 @Composable
@@ -1749,6 +1819,10 @@ private fun buildXmlExport(slots: List<CustomButton?>, grid: CustomButtonGrid): 
             sb.appendLine("    <textOpacity>${button.textOpacityPercent}</textOpacity>")
             sb.appendLine("    <arrowColor>${button.arrowColor}</arrowColor>")
             sb.appendLine("    <flashColor>${button.flashColor}</flashColor>")
+            sb.appendLine("    <vertical>${button.vertical}</vertical>")
+            sb.appendLine("    <gap>${button.gapDp}</gap>")
+            sb.appendLine("    <label>${button.labelDp}</label>")
+            sb.appendLine("    <barOpacity>${button.barOpacityPercent}</barOpacity>")
             sb.appendLine("    <sizePercent>${button.sizePercent}</sizePercent>")
             sb.appendLine("    <opacityPercent>${button.opacityPercent}</opacityPercent>")
             sb.appendLine("    <shape>${button.shape}</shape>")
@@ -1809,11 +1883,15 @@ private fun parseXmlImport(xmlContent: String): Pair<List<CustomButton?>, Custom
             row = tag(x, "row")?.toIntOrNull() ?: d.row,
             posX = (tag(x, "posX")?.toIntOrNull() ?: d.posX).coerceIn(-1, 4000),
             posY = (tag(x, "posY")?.toIntOrNull() ?: d.posY).coerceIn(-1, 4000),
-            widthDp = (tag(x, "width")?.toIntOrNull() ?: d.widthDp).coerceIn(CB_TRIPLE_WIDTH),
-            heightDp = (tag(x, "height")?.toIntOrNull() ?: d.heightDp).coerceIn(CB_TRIPLE_HEIGHT),
+            widthDp = (tag(x, "width")?.toIntOrNull() ?: d.widthDp).coerceIn(20, 340),
+            heightDp = (tag(x, "height")?.toIntOrNull() ?: d.heightDp).coerceIn(18, 340),
             textOpacityPercent = (tag(x, "textOpacity")?.toIntOrNull() ?: d.textOpacityPercent).coerceIn(20, 100),
             arrowColor = tag(x, "arrowColor")?.toIntOrNull() ?: 0,
             flashColor = tag(x, "flashColor")?.toIntOrNull() ?: 0,
+            vertical = tag(x, "vertical")?.toBoolean() ?: false,
+            gapDp = (tag(x, "gap")?.toIntOrNull() ?: d.gapDp).coerceIn(CB_QUAD_GAP),
+            labelDp = (tag(x, "label")?.toIntOrNull() ?: d.labelDp).coerceIn(CB_QUAD_LABEL),
+            barOpacityPercent = (tag(x, "barOpacity")?.toIntOrNull() ?: d.barOpacityPercent).coerceIn(20, 100),
             sizePercent = (tag(x, "sizePercent")?.toIntOrNull() ?: d.sizePercent).coerceIn(50, 200),
             opacityPercent = (tag(x, "opacityPercent")?.toIntOrNull() ?: d.opacityPercent).coerceIn(0, 100),
             shape = (tag(x, "shape")?.toIntOrNull() ?: d.shape).coerceIn(0, 2),

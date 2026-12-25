@@ -1330,8 +1330,8 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="cb_position_cell">Kolumna %1$d, rząd %2$d</string>
     <string name="cb_position_free">%1$d dp od krawędzi, %2$d dp od góry</string>
     <string name="cb_move_selected">Wybrany: %1$s</string>
-    <string name="cb_move_vertical">W pionie</string>
-    <string name="cb_move_horizontal">W poziomie</string>
+    <string name="cb_move_vertical">Przesuń w pionie</string>
+    <string name="cb_move_horizontal">Przesuń w poziomie</string>
     <string name="cb_move_btn_up">Przesuń w górę</string>
     <string name="cb_move_btn_down">Przesuń w dół</string>
     <string name="cb_move_btn_left">Przesuń w lewo</string>
@@ -1400,6 +1400,16 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="cb_triple_text_opacity">Krycie napisów i strzałek</string>
     <string name="cb_triple_flash_color">Kolor podświetlenia</string>
     <string name="cb_triple_arrow_color">Kolor strzałek</string>
-    <string name="cb_triple_apply_all">Rozmiar i krycie dla wszystkich potrójnych</string>
+    <string name="cb_triple_apply_all">Ułożenie, rozmiar i krycie dla wszystkich potrójnych</string>
+    <string name="cb_triple_direction">Ułożenie</string>
+    <string name="cb_triple_horizontal">W poziomie</string>
+    <string name="cb_triple_vertical">W pionie</string>
+    <string name="cb_quad_speed">Poczwórny prędkości</string>
+    <string name="cb_quad_speed_summary">1x, 1,25x, 1,5x i 2x w jednym przycisku. Przytrzymanie pokazuje pasek od 1x do 4x co 0,25.</string>
+    <string name="cb_quad_gap">Odstęp między prędkościami</string>
+    <string name="cb_quad_label_size">Wielkość napisów</string>
+    <string name="cb_quad_text_opacity">Krycie napisów</string>
+    <string name="cb_quad_bar_opacity">Widoczność paska po przytrzymaniu</string>
+    <string name="cb_quad_current_color">Kolor bieżącej prędkości</string>
     <string name="remote_video_failed">Nie udało się połączyć z filmem w BrowserG</string>
 </resources>

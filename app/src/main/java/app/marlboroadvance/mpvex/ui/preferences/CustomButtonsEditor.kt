@@ -87,21 +87,6 @@ class CustomButtonsEditor(private val preferences: PlayerPreferences) {
         return range.firstOrNull { slots[it] == null }
     }
 
-    /** Rozmiar i krycie jednego potrójnego przycisku dla wszystkich potrójnych. */
-    fun applyTripleSizeToAll(from: CustomButton) {
-        slots.indices.forEach { i ->
-            val b = slots[i]
-            if (b != null && b.isTriple) {
-                slots[i] = b.copy(
-                    widthDp = from.widthDp,
-                    heightDp = from.heightDp,
-                    opacityPercent = from.opacityPercent,
-                    textOpacityPercent = from.textOpacityPercent,
-                )
-            }
-        }
-    }
-
     // ── Położenie przycisków ────────────────────────────────────────────────
 
     private fun places(): Map<String, ButtonPlace> =
@@ -112,7 +97,7 @@ class CustomButtonsEditor(private val preferences: PlayerPreferences) {
         val visible = slots.mapIndexedNotNull { i, b -> if (b != null && b.enabled && b.title.isNotBlank()) i to b else null }
         val centers = resolveButtonCenters(visible.map { it.second to (it.first < CB_PER_SIDE) }, grid, screen.width, screen.height, 1f)
         return visible.mapIndexed { n, (slot, b) ->
-            val s = if (b.isTriple) customButtonSizeDp(grid, b) else sizes[b.id] ?: customButtonSizeDp(grid, b)
+            val s = if (b.isPill) customButtonSizeDp(grid, b) else sizes[b.id] ?: customButtonSizeDp(grid, b)
             val moved = live?.takeIf { withLive && it.first == b.id }?.second
             ShownButton(
                 slot,
@@ -122,7 +107,7 @@ class CustomButtonsEditor(private val preferences: PlayerPreferences) {
                     y = moved?.y ?: centers[n].y,
                     w = s.width,
                     h = s.height,
-                    round = !b.isTriple && grid.shape == CB_SHAPE_CIRCLE && abs(s.width - s.height) < 1f,
+                    round = !b.isPill && grid.shape == CB_SHAPE_CIRCLE && abs(s.width - s.height) < 1f,
                 ),
             )
         }

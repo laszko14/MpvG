@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
+import kotlin.math.roundToInt
 
 /** 12 przycisków po każdej stronie: indeksy 0-11 = lewa, 12-23 = prawa. */
 const val CB_PER_SIDE = 12
@@ -32,12 +33,19 @@ val CB_TRIPLE_KINDS = listOf(
     CB_KIND_TRIPLE_BACK_DARK,
     CB_KIND_TRIPLE_FORWARD_DARK,
 )
-val CB_TRIPLE_WIDTH = 60..340
-val CB_TRIPLE_HEIGHT = 18..90
+
+/** Poczwórny przycisk prędkości: 1x, 1,25x, 1,5x i 2x w jednym, po przytrzymaniu pasek 1x-4x. */
+const val CB_KIND_QUAD_SPEED = "quad_speed"
+val CB_QUAD_GAP = 2..40
+val CB_QUAD_LABEL = 7..28
+val CB_QUAD_HEIGHT = 18..90
+
+fun tripleWidthRange(vertical: Boolean): IntRange = if (vertical) 20..120 else 60..340
+fun tripleHeightRange(vertical: Boolean): IntRange = if (vertical) 54..340 else 18..90
 
 /** Przyciski z opcjami rozkładanymi po przytrzymaniu. */
 val CB_GESTURE_KINDS = listOf(CB_KIND_SEEK_BACK, CB_KIND_SEEK_FORWARD, CB_KIND_SPEED)
-val CB_READY_KINDS = CB_GESTURE_KINDS + CB_TRIPLE_KINDS
+val CB_READY_KINDS = CB_GESTURE_KINDS + CB_TRIPLE_KINDS + CB_KIND_QUAD_SPEED
 
 /** Styl tła (globalny). */
 const val CB_STYLE_FLAT = 0
@@ -73,19 +81,40 @@ data class CustomButton(
     val hitRows: Int = 1,
     val autoHideSec: Int = 0,        // 0 = wyłączone; działa z "Zawsze na wierzchu"
     val kind: String = CB_KIND_LUA,  // CB_KIND_*; gotowe przyciski nie używają kodu Lua
-    // Tylko potrójny przycisk (razem z opacityPercent, bgColor i textColor); kolor 0 = domyślny
+    // Tylko potrójny i poczwórny przycisk (razem z opacityPercent, bgColor i textColor); kolor 0 = domyślny
     val widthDp: Int = 170,
     val heightDp: Int = 36,
     val textOpacityPercent: Int = 100,
-    val arrowColor: Int = 0,
+    val arrowColor: Int = 0,         // w poczwórnym: kolor bieżącej prędkości
     val flashColor: Int = 0,
+    val vertical: Boolean = false,   // tylko potrójny: pola jedno pod drugim
+    // Tylko poczwórny: szerokość wynika z odstępu i wielkości napisów
+    val gapDp: Int = 10,
+    val labelDp: Int = 14,
+    val barOpacityPercent: Int = 60,
 ) {
     val isReady: Boolean get() = kind in CB_READY_KINDS
     val hasGestureMenu: Boolean get() = kind in CB_GESTURE_KINDS
     val isTriple: Boolean get() = kind in CB_TRIPLE_KINDS
+    val isQuad: Boolean get() = kind == CB_KIND_QUAD_SPEED
+
+    /** Kilka pól na jednym tle; rozmiar ma własny, niezależny od siatki. */
+    val isPill: Boolean get() = isTriple || isQuad
     val isTripleLight: Boolean get() = kind == CB_KIND_TRIPLE_BACK_LIGHT || kind == CB_KIND_TRIPLE_FORWARD_LIGHT
     val isTripleForward: Boolean get() = kind == CB_KIND_TRIPLE_FORWARD_LIGHT || kind == CB_KIND_TRIPLE_FORWARD_DARK
     val isFree: Boolean get() = posX >= 0 && posY >= 0
+
+    /** Zmiana ułożenia potrójnego przycisku: 170 x 36 odpowiada 50 x 126, inne rozmiary w tej samej proporcji. */
+    fun turned(toVertical: Boolean): CustomButton {
+        if (toVertical == vertical) return this
+        val w = if (toVertical) heightDp * 50f / 36f else heightDp * 170f / 126f
+        val h = if (toVertical) widthDp * 126f / 170f else widthDp * 36f / 50f
+        return copy(
+            vertical = toVertical,
+            widthDp = w.roundToInt().coerceIn(tripleWidthRange(toVertical)),
+            heightDp = h.roundToInt().coerceIn(tripleHeightRange(toVertical)),
+        )
+    }
 }
 
 /** Ustawienia całej siatki (wspólne dla wszystkich przycisków profilu). */

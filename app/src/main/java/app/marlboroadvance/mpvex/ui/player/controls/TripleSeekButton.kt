@@ -5,11 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,11 +34,12 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.marlboroadvance.mpvex.R
-import app.marlboroadvance.mpvex.ui.preferences.CB_TRIPLE_HEIGHT
-import app.marlboroadvance.mpvex.ui.preferences.CB_TRIPLE_WIDTH
 import app.marlboroadvance.mpvex.ui.preferences.CustomButton
+import app.marlboroadvance.mpvex.ui.preferences.tripleHeightRange
+import app.marlboroadvance.mpvex.ui.preferences.tripleWidthRange
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -51,21 +50,27 @@ val TRIPLE_SECONDS = listOf(10, 30, 60)
 
 private val TRIPLE_LABELS = listOf("10 s", "30 s", "1 min")
 
-/** Niski przycisk łapie dotyk trochę nad sobą i pod sobą, żeby dało się w niego trafić. */
-const val TRIPLE_MIN_TOUCH_DP = 44f
+/** Cienki przycisk łapie dotyk także trochę obok siebie, żeby dało się w niego trafić. */
+const val PILL_MIN_TOUCH_DP = 44f
 
 private const val FLASH_MS = 350L
 
 // Poniżej tej wielkości napisów (dp) zostają same liczby
-private const val MIN_LABEL_DP = 8.5f
+internal const val MIN_LABEL_DP = 8.5f
 
 // Zawiera tylko znaki z etykiet pól
-private val labelFont = FontFamily(Font(R.font.montserrat_seek_labels, FontWeight.Bold))
+internal val pillLabelFont = FontFamily(Font(R.font.montserrat_seek_labels, FontWeight.Bold))
 
 fun tripleSizeDp(button: CustomButton): Size = Size(
-    button.widthDp.coerceIn(CB_TRIPLE_WIDTH).toFloat(),
-    button.heightDp.coerceIn(CB_TRIPLE_HEIGHT).toFloat(),
+    button.widthDp.coerceIn(tripleWidthRange(button.vertical)).toFloat(),
+    button.heightDp.coerceIn(tripleHeightRange(button.vertical)).toFloat(),
 )
+
+/** Promień rogów tła w dp; w pionie mniejszy niż połowa szerokości, żeby "1 min" zmieściło się na dole. */
+fun tripleCornerDp(button: CustomButton): Float {
+    val size = tripleSizeDp(button)
+    return if (button.vertical) minOf(size.width * 0.36f, size.height / 2f) else size.height / 2f
+}
 
 /** Które pole jest teraz podświetlone; światło gaśnie chwilę po dotknięciu. */
 class TripleFlash(private val scope: CoroutineScope) {
@@ -94,21 +99,21 @@ fun rememberTripleFlash(): TripleFlash {
 }
 
 /**
- * Dotyk potrójnego przycisku. [left] i [width] to położenie przycisku (px) w obszarze dotyku,
- * który bywa węższy albo wyższy niż sam przycisk.
+ * Dotyk potrójnego przycisku. [start] i [length] to położenie przycisku (px) w obszarze dotyku wzdłuż jego pól
+ * (w pionie od góry): obszar bywa mniejszy albo większy niż sam przycisk.
  */
 fun Modifier.tripleSeekInput(
     button: CustomButton,
-    left: Float,
-    width: Float,
+    start: Float,
+    length: Float,
     flash: TripleFlash,
     onTap: (Int) -> Unit,
     onLongPress: () -> Unit,
 ): Modifier = composed {
     val tap by rememberUpdatedState(onTap)
     val longPress by rememberUpdatedState(onLongPress)
-    pointerInput(button.id, button.kind, left, width) {
-        fun field(at: Offset) = ((at.x - left) / width * TRIPLE_SECONDS.size).toInt().coerceIn(TRIPLE_SECONDS.indices)
+    pointerInput(button.id, button.kind, button.vertical, start, length) {
+        fun field(at: Offset) = (((if (button.vertical) at.y else at.x) - start) / length * TRIPLE_SECONDS.size).toInt().coerceIn(TRIPLE_SECONDS.indices)
         detectTapGestures(
             onPress = {
                 flash.press(field(it))
@@ -126,18 +131,22 @@ fun Modifier.tripleSeekInput(
 @Composable
 fun TripleSeekButton(button: CustomButton, onTap: (Int) -> Unit, onLongPress: () -> Unit, modifier: Modifier = Modifier) {
     val flash = rememberTripleFlash()
-    val width = with(LocalDensity.current) { tripleSizeDp(button).width.dp.toPx() }
+    val size = tripleSizeDp(button)
+    val length = with(LocalDensity.current) { (if (button.vertical) size.height else size.width).dp.toPx() }
     Box(
         modifier = modifier
-            .heightIn(min = TRIPLE_MIN_TOUCH_DP.dp)
-            .tripleSeekInput(button, 0f, width, flash, onTap, onLongPress),
+            .sizeIn(
+                minWidth = if (button.vertical) PILL_MIN_TOUCH_DP.dp else Dp.Unspecified,
+                minHeight = if (button.vertical) Dp.Unspecified else PILL_MIN_TOUCH_DP.dp,
+            )
+            .tripleSeekInput(button, 0f, length, flash, onTap, onLongPress),
         contentAlignment = Alignment.Center,
     ) {
         TripleSeekPill(button, lit = flash.lit)
     }
 }
 
-/** Wygląd potrójnego przycisku: trzy pola na jednym tle. */
+/** Wygląd potrójnego przycisku: trzy pola na jednym tle, obok siebie albo jedno pod drugim. */
 @Composable
 fun TripleSeekPill(button: CustomButton, modifier: Modifier = Modifier, lit: Int = -1) {
     val light = button.isTripleLight
@@ -151,28 +160,28 @@ fun TripleSeekPill(button: CustomButton, modifier: Modifier = Modifier, lit: Int
     val contentAlpha = button.textOpacityPercent.coerceIn(0, 100) / 100f
 
     val size = tripleSizeDp(button)
-    val pad = maxOf(1.5f, size.height * 0.08f)
-    val fieldW = (size.width - 2 * pad) / TRIPLE_SECONDS.size
-    val fieldH = size.height - 2 * pad
-    val full = minOf(fieldH * 0.4f, fieldW * 0.27f)
+    val vertical = button.vertical
+    val pad = maxOf(1.5f, minOf(size.width, size.height) * 0.08f)
+    val fieldW = (size.width - 2 * pad) / if (vertical) 1 else TRIPLE_SECONDS.size
+    val fieldH = (size.height - 2 * pad) / if (vertical) TRIPLE_SECONDS.size else 1
+    val full = if (vertical) minOf(fieldH * 0.38f, fieldW * 0.28f) else minOf(fieldH * 0.4f, fieldW * 0.27f)
     val numbersOnly = full < MIN_LABEL_DP
-    val fontDp = if (numbersOnly) minOf(fieldH * 0.72f, fieldW * 0.5f) else full
+    val fontDp = when {
+        !numbersOnly -> full
+        vertical -> minOf(fieldH * 0.7f, fieldW * 0.62f)
+        else -> minOf(fieldH * 0.72f, fieldW * 0.5f)
+    }
     // Napis ma pasować do wymiarów przycisku, więc nie zależy od systemowej wielkości czcionki
     val fontSize = with(LocalDensity.current) { fontDp.dp.toSp() }
 
-    Row(
-        modifier = modifier
-            .size(size.width.dp, size.height.dp)
-            .drawBehind { drawRoundRect(background, cornerRadius = CornerRadius(this.size.height / 2f)) }
-            .padding(pad.dp),
-    ) {
+    val fieldCorner = if (vertical) fieldH * 0.32f else minOf(fieldW, fieldH) / 2f
+    val fields: @Composable () -> Unit = {
         TRIPLE_SECONDS.forEachIndexed { i, seconds ->
             val on = i == lit
             Column(
                 modifier = Modifier
-                    .width(fieldW.dp)
-                    .fillMaxHeight()
-                    .drawBehind { if (on) drawRoundRect(flashColor, cornerRadius = CornerRadius(minOf(this.size.width, this.size.height) / 2f)) },
+                    .size(fieldW.dp, fieldH.dp)
+                    .drawBehind { if (on) drawRoundRect(flashColor, cornerRadius = CornerRadius(fieldCorner.dp.toPx())) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy((fontDp * 0.45f).dp, Alignment.CenterVertically),
             ) {
@@ -190,7 +199,7 @@ fun TripleSeekPill(button: CustomButton, modifier: Modifier = Modifier, lit: Int
                     maxLines = 1,
                     softWrap = false,
                     style = TextStyle(
-                        fontFamily = labelFont,
+                        fontFamily = pillLabelFont,
                         fontWeight = FontWeight.Bold,
                         fontSize = fontSize,
                         lineHeight = fontSize,
@@ -201,6 +210,11 @@ fun TripleSeekPill(button: CustomButton, modifier: Modifier = Modifier, lit: Int
             }
         }
     }
+    val pill = modifier
+        .size(size.width.dp, size.height.dp)
+        .drawBehind { drawRoundRect(background, cornerRadius = CornerRadius(tripleCornerDp(button).dp.toPx())) }
+        .padding(pad.dp)
+    if (vertical) Column(pill) { fields() } else Row(pill) { fields() }
 }
 
 @Composable
