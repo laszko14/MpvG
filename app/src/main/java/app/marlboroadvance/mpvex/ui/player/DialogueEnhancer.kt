@@ -2,121 +2,183 @@ package app.marlboroadvance.mpvex.ui.player
 
 import android.content.Context
 import android.util.Log
-import app.marlboroadvance.mpvex.preferences.AudioFilterLabels
-import `is`.xyz.mpv.MPVLib
+import app.marlboroadvance.mpvex.preferences.DialoguePresets
 import java.io.File
+import java.util.Locale
+import kotlin.math.abs
 
 /**
- * "Clear dialogue" audio chain for speech-heavy streams: noise reduction plus dialogue boost in one switch.
+ * Builds the audio filter graph of the dialogue enhancers. Applying it to mpv is the job of [DialogueManager].
  *
- * Level 1 = gentle, 2 = clear, 3 = maximum. A higher level boosts dialogue more AND removes more noise.
- *
- * Order matters: the noise is removed FIRST (RNNoise, filter `arnndn`), only then the signal is levelled,
- * gated, equalized and compressed. Compression and make-up gain amplify everything that is still in the
- * signal, so removing noise after them would be too late.
- *
- *  - arnndn `mix` sets how much of the denoised signal is used: 0.6 (about -8 dB noise in pauses),
- *    0.85 (about -16 dB) and 1.0 (full). The model file is bundled in assets and copied to filesDir.
- *  - Without the model (copy failed or filter rejected) the chain falls back to `afftdn`, which is much weaker
- *    (it mostly helps against hiss, hardly against rumble or broadband noise).
- *  - dynaudnorm (levels 2, 3) brings the speech to a predictable level so that the following gate threshold
- *    is safe for quiet and loud streams alike; then the gate removes what the denoiser left in pauses.
- *  - Each chain starts with a 5.1 -> stereo downmix that boosts the center channel (harmless for mono and
- *    stereo: missing channels are ignored) and ends with a limiter.
- *
- * The chain is added as a labeled libavfilter graph, so it coexists with volume normalization, reversed
- * stereo and the user's own mpv.conf filters.
+ * Four independent enhancers in one graph, in this order:
+ *  1. noise: RNNoise (`arnndn`), first, because everything after it would amplify the noise as well,
+ *  2. voice: pulls out what both stereo channels share (usually speech) and lowers the rest,
+ *  3. clarity: less boom at 250 Hz, more presence at 2.8 kHz while there is signal, less harsh "s" at 7 kHz,
+ *  4. loudness: compressor with make-up gain,
+ * and a limiter that always comes last.
  */
 object DialogueEnhancer {
   private const val TAG = "DialogueEnhancer"
-  const val MAX_LEVEL = 3
-
   private const val MODEL_ASSET = "dialogue/mp.rnnn"
   private const val MODEL_DIR = "dialogue"
   private const val MODEL_FILE = "mp.rnnn"
 
-  /** Result of [apply]. */
-  enum class Result {
-    /** Filter active with the neural denoiser. */
-    OK,
-
-    /** Filter active, but with the weaker fallback denoiser (model not available). */
-    FALLBACK,
-
-    /** Filter is not in the audio chain (the audio stays unchanged). */
-    FAILED,
+  /** What the user chose. A null means that the enhancer is off. Strengths are preference values (tenths). */
+  data class Settings(
+    val voiceStrength: Int?,
+    val clarityStrength: Int?,
+    val loudnessLevel: Int?,
+    val boostDb: Int,
+    val noiseLevel: Int?,
+  ) {
+    val isOff get() = voiceStrength == null && clarityStrength == null && loudnessLevel == null && noiseLevel == null
   }
 
-  private const val DOWNMIX =
-    "pan=stereo|FL=0.8*FL+1.0*FC+0.3*BL+0.3*SL|FR=0.8*FR+1.0*FC+0.3*BR+0.3*SR"
-  private const val LIMITER = "alimiter=limit=0.95:attack=5:release=60:level=0"
+  /** A filter option that can be changed while playing with `af-command`. */
+  data class LiveOption(
+    val filter: String,
+    val option: String,
+    val value: Double,
+  )
 
-  /** Denoiser: RNNoise with the model when [model] is set, otherwise the weaker FFT denoiser. */
-  private fun denoise(
+  /**
+   * @property structure identical for two graphs that differ only in [live] values
+   * @property boostDb input gain of the limiter; needs a ramp, because a sudden change of gain clicks
+   */
+  data class Graph(
+    val chain: String,
+    val structure: String,
+    val live: List<LiveOption>,
+    val boostDb: Double,
+  )
+
+  /** The graph for [settings], or null when everything is off. [channels] is the decoder's channel count. */
+  fun build(
+    settings: Settings,
+    channels: Int,
     model: String?,
-    mix: String,
-    fallbackReductionDb: Int,
-  ): String =
-    if (model != null) {
-      "arnndn=m=$model:mix=$mix"
+  ): Graph? {
+    if (settings.isOff) return null
+    val chain = mutableListOf<String>()
+    val structure = mutableListOf<String>()
+    val live = mutableListOf<LiveOption>()
+
+    fun fixed(filter: String) {
+      chain += filter
+      structure += filter
+    }
+
+    /** [name] is a filter name, optionally with an instance name (`filter@name`) to address it. */
+    fun adjustable(
+      name: String,
+      fixedOptions: String,
+      vararg options: Pair<String, Double>,
+    ) {
+      chain += "$name=$fixedOptions:" + options.joinToString(":") { (option, value) -> "$option=${num(value)}" }
+      structure += "$name=$fixedOptions"
+      options.forEach { (option, value) -> live += LiveOption(name, option, value) }
+    }
+
+    // `dialoguenhance` accepts stereo only. Surround has a real center channel, so that one is raised instead.
+    val voice = settings.voiceStrength?.let { it / 10.0 }
+    if (channels > 2) {
+      fixed(
+        if (voice != null) {
+          val front = num(interpolate(voice, 0.7, 0.5, 0.35))
+          val rear = num(interpolate(voice, 0.4, 0.3, 0.2))
+          "pan=stereo|FL=$front*FL+1.0*FC+$rear*BL+$rear*SL|FR=$front*FR+1.0*FC+$rear*BR+$rear*SR"
+        } else {
+          "aformat=channel_layouts=stereo"
+        },
+      )
+    }
+
+    settings.noiseLevel?.let { level ->
+      fixed(
+        if (model != null) {
+          "arnndn=m=$model:mix=${byLevel(level, "0.5", "0.75", "0.95")}"
+        } else {
+          "afftdn=nr=${byLevel(level, "10", "18", "28")}:nf=-30:tn=1:gs=3"
+        },
+      )
+    }
+
+    // In mono everything is "shared by both channels", so the filter would only make it louder
+    if (voice != null && channels == 2) {
+      adjustable("dialoguenhance", "original=1:voice=4", "enhance" to voice)
+      // Left and right still contain the voice, hence the lowered original plus a part of the extracted center
+      fixed("pan=stereo|FL=0.5*FL+0.3*FC|FR=0.5*FR+0.3*FC")
+    }
+
+    settings.clarityStrength?.let { it / 10.0 }?.let { strength ->
+      adjustable("highpass", "poles=2", "frequency" to 55 + 15 * strength)
+      adjustable("equalizer", "frequency=250:width_type=q:width=1", "gain" to -(strength + 0.5))
+      // Note: the filter applies twice the `range` in dB, so 3 means up to +6 dB
+      adjustable(
+        "adynamicequalizer@pres",
+        "mode=boostabove:threshold=0.003:dfrequency=2500:dqfactor=0.7:tfrequency=2800:tqfactor=0.7:attack=10:release=150",
+        "ratio" to strength / 10,
+        "range" to strength,
+      )
+      adjustable(
+        "adynamicequalizer@syb",
+        "mode=cutabove:threshold=0.02:dfrequency=7000:dqfactor=1:tfrequency=7000:tqfactor=1:attack=2:release=60:ratio=0.5",
+        "range" to 1 + strength / 2,
+      )
+    }
+
+    settings.loudnessLevel?.let { level ->
+      fixed(
+        byLevel(
+          level,
+          "acompressor=threshold=-30dB:ratio=2:attack=20:release=400:knee=6dB:makeup=8dB:link=maximum",
+          "acompressor=threshold=-36dB:ratio=2.5:attack=15:release=350:knee=6dB:makeup=13dB:link=maximum",
+          "acompressor=threshold=-40dB:ratio=3:attack=10:release=300:knee=6dB:makeup=17dB:link=maximum",
+        ),
+      )
+    }
+
+    val boostDb = if (settings.loudnessLevel != null) settings.boostDb.toDouble() else 0.0
+    chain += "alimiter=level_in=${num(boostDb)}dB:$LIMITER"
+    structure += "alimiter=$LIMITER"
+    return Graph(chain.joinToString(","), structure.joinToString(","), live, boostDb)
+  }
+
+  private const val LIMITER = "limit=0.89:attack=5:release=80:level=0:latency=1"
+
+  /** Always with a dot, never in the phone's locale. */
+  fun num(value: Double): String = String.format(Locale.US, "%.3f", value)
+
+  fun sameValue(
+    a: Double,
+    b: Double,
+  ): Boolean = abs(a - b) < 0.0005
+
+  private fun byLevel(
+    level: Int,
+    weak: String,
+    medium: String,
+    strong: String,
+  ) = when {
+    level <= 1 -> weak
+    level == 2 -> medium
+    else -> strong
+  }
+
+  /** Value for a voice strength between the presets, along straight lines through them. */
+  private fun interpolate(
+    strength: Double,
+    weak: Double,
+    medium: Double,
+    strong: Double,
+  ): Double {
+    val (low, mid, high) = DialoguePresets.VOICE.map { it / 10.0 }
+    return if (strength <= mid) {
+      weak + (medium - weak) * ((strength - low) / (mid - low)).coerceIn(0.0, 1.0)
     } else {
-      "afftdn=nr=$fallbackReductionDb:nf=-30:tn=1:gs=3"
+      medium + (strong - medium) * ((strength - mid) / (high - mid)).coerceIn(0.0, 1.0)
     }
-
-  /** The filter list for [level] (1..3), or null when the level is off or unknown. */
-  fun filtersFor(
-    level: Int,
-    model: String?,
-  ): List<String>? =
-    when (level) {
-      1 ->
-        listOf(
-          DOWNMIX,
-          "highpass=f=70",
-          denoise(model, "0.6", 10),
-          "equalizer=f=2500:t=q:w=1:g=2",
-          "acompressor=threshold=-24dB:ratio=2.2:attack=15:release=300:knee=6dB:makeup=8.6dB",
-          LIMITER,
-        )
-      2 ->
-        listOf(
-          DOWNMIX,
-          "highpass=f=90",
-          "lowpass=f=9000",
-          denoise(model, "0.85", 18),
-          "dynaudnorm=f=400:g=11:p=0.9:m=3:s=0",
-          "agate=threshold=0.01:ratio=2:range=0.3:attack=5:release=200",
-          "equalizer=f=250:t=q:w=1:g=-2",
-          "equalizer=f=2500:t=q:w=0.9:g=3",
-          "deesser=i=0.3:m=0.5:f=0.5",
-          "acompressor=threshold=-22dB:ratio=2.5:attack=10:release=250:knee=6dB:makeup=10.3dB",
-          LIMITER,
-        )
-      3 ->
-        listOf(
-          DOWNMIX,
-          "highpass=f=100",
-          "lowpass=f=8000",
-          denoise(model, "1.0", 28),
-          "dynaudnorm=f=300:g=9:p=0.9:m=5:s=0",
-          "agate=threshold=0.012:ratio=3:range=0.15:attack=5:release=200",
-          "equalizer=f=250:t=q:w=1:g=-3",
-          "equalizer=f=2800:t=q:w=0.8:g=4",
-          "deesser=i=0.4:m=0.5:f=0.5",
-          "acompressor=threshold=-24dB:ratio=3.5:attack=8:release=200:knee=6dB:makeup=14.3dB",
-          LIMITER,
-        )
-      else -> null
-    }
-
-  /** The libavfilter graph for [level] (1..3), or null when the level is off or unknown. */
-  fun chainFor(
-    level: Int,
-    model: String?,
-  ): String? = filtersFor(level, model)?.joinToString(",")
-
-  /** Next level on a click: 0 -> 1 -> 2 -> 3 -> 0 (off). */
-  fun nextLevel(level: Int): Int = if (level >= MAX_LEVEL || level < 0) 0 else level + 1
+  }
 
   /**
    * Path of the bundled RNNoise model in the app's files dir (copied from assets when missing), or null when it
@@ -143,34 +205,5 @@ object DialogueEnhancer {
     } catch (e: Exception) {
       Log.w(TAG, "Could not prepare the denoising model", e)
       null
-    }
-
-  /**
-   * Applies [level] to the running player: removes the previous chain (if any), then adds the new one.
-   * Tries the neural denoiser first and falls back to the weaker one when mpv rejects the filter graph.
-   */
-  fun apply(
-    context: Context,
-    level: Int,
-  ): Result {
-    val hasFilter = runCatching { MPVLib.getPropertyString("af") }.getOrNull()?.contains(AudioFilterLabels.DIALOGUE) == true
-    if (hasFilter) runCatching { MPVLib.command("af", "remove", "@${AudioFilterLabels.DIALOGUE}") }
-    if (chainFor(level, null) == null) return Result.OK // level 0 = off
-
-    val model = modelPath(context)
-    if (model != null && tryAdd(chainFor(level, model)!!)) return Result.OK
-    return if (tryAdd(chainFor(level, null)!!)) Result.FALLBACK else Result.FAILED
-  }
-
-  /** Adds the graph and verifies that it ended up in the chain (MPVLib.command() does not report errors). */
-  private fun tryAdd(chain: String): Boolean =
-    try {
-      MPVLib.command("af", "add", "@${AudioFilterLabels.DIALOGUE}:lavfi=[$chain]")
-      // When mpv rejects a filter graph the chain stays unchanged (audio keeps playing without the effect).
-      val af = runCatching { MPVLib.getPropertyString("af") }.getOrNull()
-      af == null || af.contains(AudioFilterLabels.DIALOGUE)
-    } catch (e: Exception) {
-      Log.e(TAG, "Could not add the dialogue filter", e)
-      false
     }
 }

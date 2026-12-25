@@ -116,6 +116,7 @@ enum class Panels {
   AudioDelay,
   VideoFilters,
   NightFilter,
+  Dialogue,
   CustomButtons,
   Hud,
 }

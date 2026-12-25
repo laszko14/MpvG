@@ -1,0 +1,254 @@
+package app.marlboroadvance.mpvex.ui.player.controls.components.panels
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import app.marlboroadvance.mpvex.R
+import app.marlboroadvance.mpvex.preferences.AudioPreferences
+import app.marlboroadvance.mpvex.preferences.DialoguePresets
+import app.marlboroadvance.mpvex.preferences.preference.Preference
+import app.marlboroadvance.mpvex.preferences.preference.collectAsState
+import app.marlboroadvance.mpvex.presentation.components.SliderItem
+import app.marlboroadvance.mpvex.ui.theme.spacing
+import org.koin.compose.koinInject
+
+private val LEVELS = listOf(1, 2, 3)
+
+/** The four dialogue enhancers, each with its own switch, and one row that sets them all. */
+@Composable
+fun DialoguePanel(
+  onDismissRequest: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val preferences = koinInject<AudioPreferences>()
+  val enabled by preferences.dialogueEnabled.collectAsState()
+  val voiceOn by preferences.dialogueVoiceEnabled.collectAsState()
+  val voice by preferences.dialogueVoiceStrength.collectAsState()
+  val loudnessOn by preferences.dialogueLoudnessEnabled.collectAsState()
+  val loudness by preferences.dialogueLoudnessLevel.collectAsState()
+  val boost by preferences.dialogueLoudnessBoost.collectAsState()
+  val clarityOn by preferences.dialogueClarityEnabled.collectAsState()
+  val clarity by preferences.dialogueClarityStrength.collectAsState()
+  val noiseOn by preferences.dialogueNoiseEnabled.collectAsState()
+  val noise by preferences.dialogueNoiseLevel.collectAsState()
+  val normalization by preferences.volumeNormalization.collectAsState()
+
+  val switches = preferences.dialogueSwitches
+
+  // With the master switch off every enhancer shows as off. Turning one on then starts with that one only.
+  fun setSwitch(
+    target: Preference<Boolean>,
+    on: Boolean,
+  ) {
+    if (on && !enabled) switches.forEach { if (it != target) it.set(false) }
+    target.set(on)
+    if (on) {
+      preferences.dialogueEnabled.set(true)
+    } else if (switches.none { it.get() }) {
+      preferences.dialogueEnabled.set(false)
+    }
+  }
+
+  DraggablePanel(
+    modifier = modifier,
+    header = {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .padding(horizontal = MaterialTheme.spacing.medium)
+            .padding(top = MaterialTheme.spacing.small),
+      ) {
+        Text(
+          stringResource(R.string.btn_label_dialogue_enhance),
+          style = MaterialTheme.typography.titleLarge,
+          modifier = Modifier.weight(1f),
+        )
+        Switch(
+          checked = enabled,
+          onCheckedChange = { preferences.setDialogueEnabled(it) },
+        )
+        IconButton(onClick = onDismissRequest) {
+          Icon(Icons.Default.Close, null, modifier = Modifier.size(32.dp))
+        }
+      }
+    },
+  ) {
+    Column(Modifier.padding(bottom = MaterialTheme.spacing.medium)) {
+      val allOn = enabled && voiceOn && loudnessOn && clarityOn && noiseOn
+      Text(
+        stringResource(R.string.dialogue_all),
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(horizontal = MaterialTheme.spacing.medium),
+      )
+      LevelChips(
+        selected =
+          LEVELS.firstOrNull {
+            allOn &&
+              loudness == it &&
+              noise == it &&
+              voice == DialoguePresets.VOICE[it - 1] &&
+              clarity == DialoguePresets.CLARITY[it - 1]
+          },
+        onSelect = {
+          preferences.dialogueVoiceStrength.set(DialoguePresets.VOICE[it - 1])
+          preferences.dialogueClarityStrength.set(DialoguePresets.CLARITY[it - 1])
+          preferences.dialogueLoudnessLevel.set(it)
+          preferences.dialogueNoiseLevel.set(it)
+          switches.forEach { switch -> switch.set(true) }
+          preferences.dialogueEnabled.set(true)
+        },
+      )
+      HorizontalDivider(Modifier.padding(vertical = MaterialTheme.spacing.smaller))
+
+      Enhancer(
+        title = R.string.dialogue_voice,
+        description = R.string.dialogue_voice_desc,
+        checked = enabled && voiceOn,
+        onCheckedChange = { setSwitch(preferences.dialogueVoiceEnabled, it) },
+      ) {
+        LevelChips(
+          selected = LEVELS.firstOrNull { voice == DialoguePresets.VOICE[it - 1] },
+          onSelect = { preferences.dialogueVoiceStrength.set(DialoguePresets.VOICE[it - 1]) },
+        )
+        SliderItem(
+          label = stringResource(R.string.dialogue_voice_strength),
+          value = voice,
+          valueText = tenths(voice),
+          onChange = { preferences.dialogueVoiceStrength.set(it) },
+          min = DialoguePresets.VOICE.first(),
+          max = DialoguePresets.VOICE.last(),
+        )
+      }
+      Enhancer(
+        title = R.string.dialogue_loudness,
+        description = R.string.dialogue_loudness_desc,
+        checked = enabled && loudnessOn,
+        onCheckedChange = { setSwitch(preferences.dialogueLoudnessEnabled, it) },
+      ) {
+        LevelChips(selected = loudness, onSelect = { preferences.dialogueLoudnessLevel.set(it) })
+        SliderItem(
+          label = stringResource(R.string.dialogue_loudness_boost),
+          value = boost,
+          valueText = "+$boost dB",
+          onChange = { preferences.dialogueLoudnessBoost.set(it) },
+          max = DialoguePresets.MAX_BOOST_DB,
+        )
+        if (normalization) Note(R.string.dialogue_normalization_warning, MaterialTheme.colorScheme.error)
+      }
+      Enhancer(
+        title = R.string.dialogue_clarity,
+        description = R.string.dialogue_clarity_desc,
+        checked = enabled && clarityOn,
+        onCheckedChange = { setSwitch(preferences.dialogueClarityEnabled, it) },
+      ) {
+        LevelChips(
+          selected = LEVELS.firstOrNull { clarity == DialoguePresets.CLARITY[it - 1] },
+          onSelect = { preferences.dialogueClarityStrength.set(DialoguePresets.CLARITY[it - 1]) },
+        )
+        SliderItem(
+          label = stringResource(R.string.dialogue_clarity_strength),
+          value = clarity,
+          valueText = tenths(clarity),
+          onChange = { preferences.dialogueClarityStrength.set(it) },
+          min = DialoguePresets.CLARITY.first(),
+          max = DialoguePresets.CLARITY.last(),
+        )
+      }
+      Enhancer(
+        title = R.string.dialogue_noise,
+        description = R.string.dialogue_noise_desc,
+        checked = enabled && noiseOn,
+        onCheckedChange = { setSwitch(preferences.dialogueNoiseEnabled, it) },
+      ) {
+        LevelChips(selected = noise, onSelect = { preferences.dialogueNoiseLevel.set(it) })
+      }
+      Note(R.string.dialogue_note)
+    }
+  }
+}
+
+/** A switch with a description; the controls show only while it is on. */
+@Composable
+private fun Enhancer(
+  @StringRes title: Int,
+  @StringRes description: Int,
+  checked: Boolean,
+  onCheckedChange: (Boolean) -> Unit,
+  controls: @Composable () -> Unit,
+) {
+  Row(
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium),
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .padding(horizontal = MaterialTheme.spacing.medium, vertical = MaterialTheme.spacing.extraSmall),
+  ) {
+    Column(Modifier.weight(1f)) {
+      Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+      Text(
+        stringResource(description),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+    Switch(checked = checked, onCheckedChange = onCheckedChange)
+  }
+  if (checked) controls()
+}
+
+@Composable
+private fun LevelChips(
+  selected: Int?,
+  onSelect: (Int) -> Unit,
+) {
+  Row(
+    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+    modifier = Modifier.padding(horizontal = MaterialTheme.spacing.medium),
+  ) {
+    listOf(R.string.dialogue_weak, R.string.dialogue_medium, R.string.dialogue_strong).forEachIndexed { index, label ->
+      FilterChip(
+        selected = selected == index + 1,
+        onClick = { onSelect(index + 1) },
+        label = { Text(stringResource(label), maxLines = 1) },
+      )
+    }
+  }
+}
+
+@Composable
+private fun Note(
+  @StringRes text: Int,
+  color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+  Text(
+    stringResource(text),
+    style = MaterialTheme.typography.bodySmall,
+    color = color,
+    modifier =
+      Modifier.padding(horizontal = MaterialTheme.spacing.medium, vertical = MaterialTheme.spacing.extraSmall),
+  )
+}
+
+private fun tenths(value: Int): String = "%.1f".format(value / 10f)

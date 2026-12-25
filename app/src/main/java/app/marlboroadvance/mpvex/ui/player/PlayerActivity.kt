@@ -44,7 +44,6 @@ import app.marlboroadvance.mpvex.preferences.AdvancedPreferences
 import app.marlboroadvance.mpvex.preferences.AppearancePreferences
 import app.marlboroadvance.mpvex.preferences.AudioPreferences
 import app.marlboroadvance.mpvex.preferences.AudioChannels
-import app.marlboroadvance.mpvex.preferences.AudioFilterLabels
 import app.marlboroadvance.mpvex.preferences.BrowserPreferences
 import app.marlboroadvance.mpvex.preferences.GesturePreferences
 import app.marlboroadvance.mpvex.preferences.PlayerPreferences
@@ -583,9 +582,6 @@ class PlayerActivity :
         Log.e(TAG, "Error setting audio channels: $property=$value", e)
       }
     }
-
-    // Dialogue clarity chain (0 = off); added on top of the other audio filters
-    DialogueEnhancer.apply(this, audioPreferences.dialogueLevel.get())
 
     if (!serviceBound) {
       audioFocusRequest =
@@ -2344,14 +2340,6 @@ class PlayerActivity :
     // Currently no properties use this signature
   }
 
-  /** Re-adds the dialogue chain if the early attempt in setupAudio() did not stick (e.g. core not ready yet). */
-  private fun ensureDialogueFilter() {
-    val level = audioPreferences.dialogueLevel.get()
-    if (level <= 0) return
-    val active = runCatching { MPVLib.getPropertyString("af") }.getOrNull()?.contains(AudioFilterLabels.DIALOGUE) == true
-    if (!active) DialogueEnhancer.apply(this, level)
-  }
-
   /**
    * Handles MPV core events such as file loaded and playback restart.
    *
@@ -2365,11 +2353,15 @@ class PlayerActivity :
         onStreamLoadedAfterRecovery()
         startStallWatchdog()
         handleFileLoaded()
-        ensureDialogueFilter()
+        viewModel.onDialogueFileLoaded()
         isReady = true
       }
 
+      // The channel count of the track is known (or changed): the dialogue chain differs for mono, stereo and 5.1
+      MPVLib.MpvEvent.MPV_EVENT_AUDIO_RECONFIG -> viewModel.onDialogueAudioReconfig()
+
       MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART -> {
+        viewModel.onDialoguePlaybackRestart()
         player.isExiting = false
         if (!isReady) {
           isReady = true

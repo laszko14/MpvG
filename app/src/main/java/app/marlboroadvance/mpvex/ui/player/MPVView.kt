@@ -250,7 +250,7 @@ class MPVView(
     MPVLib.setOptionString("volume-max", (audioPreferences.volumeBoostCap.get() + 100).toString())
     
     // App-managed audio filters share one labeled chain, so "volume normalization" and "reversed stereo"
-    // no longer replace each other. (The dialogue chain is added later with `af add`, see DialogueEnhancer.)
+    // no longer replace each other. (The dialogue chain is added later with `af add`, see DialogueManager.)
     val audioFilters = mutableListOf<String>()
     if (audioPreferences.volumeNormalization.get()) {
       audioFilters += "@${AudioFilterLabels.NORMALIZE}:dynaudnorm"

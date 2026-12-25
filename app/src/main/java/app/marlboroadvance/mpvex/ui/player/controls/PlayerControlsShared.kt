@@ -1341,10 +1341,9 @@ fun RenderPlayerButton(
     }
 
     PlayerButton.DIALOGUE_ENHANCE -> {
-      // One button, three levels: click cycles 1 -> 2 -> 3 -> off. The icon shows the current level number.
+      // Click opens the panel with the four enhancers, long press turns all chosen ones on or off.
       val dialogueAudioPreferences = org.koin.compose.koinInject<app.marlboroadvance.mpvex.preferences.AudioPreferences>()
-      val dialogueLevel by dialogueAudioPreferences.dialogueLevel.collectAsState()
-      val dialogueActive = dialogueLevel > 0
+      val dialogueActive by dialogueAudioPreferences.dialogueEnabled.collectAsState()
       if (isMoreSheet) {
         Surface(
           shape = CircleShape,
@@ -1354,7 +1353,10 @@ fun RenderPlayerButton(
           modifier = Modifier
             .height(buttonSize)
             .clip(CircleShape)
-            .clickable { viewModel.cycleDialogueLevel() }
+            .combinedClickable(
+              onClick = { onOpenPanel(Panels.Dialogue) },
+              onLongClick = { viewModel.toggleDialogue() },
+            ),
         ) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1367,11 +1369,7 @@ fun RenderPlayerButton(
               modifier = Modifier.size(24.dp)
             )
             Text(
-              text = if (dialogueActive) {
-                stringResource(R.string.ctrl_dialogue_level, dialogueLevel)
-              } else {
-                stringResource(R.string.ctrl_dialogue)
-              },
+              text = stringResource(R.string.ctrl_dialogue),
               style = MaterialTheme.typography.bodyMedium,
               maxLines = 1,
             )
@@ -1386,12 +1384,16 @@ fun RenderPlayerButton(
           modifier = Modifier
             .size(buttonSize)
             .clip(CircleShape)
-            .clickable(
+            .combinedClickable(
               interactionSource = remember { MutableInteractionSource() },
               indication = ripple(bounded = true),
               onClick = {
                 clickEvent()
-                viewModel.cycleDialogueLevel()
+                onOpenPanel(Panels.Dialogue)
+              },
+              onLongClick = {
+                clickEvent()
+                viewModel.toggleDialogue()
               },
             ),
         ) {
@@ -1402,15 +1404,6 @@ fun RenderPlayerButton(
               tint = if (dialogueActive) activeContentColor else contentColor.copy(alpha = 0.7f),
               modifier = Modifier.size(24.dp),
             )
-            if (dialogueActive) {
-              Text(
-                text = dialogueLevel.toString(),
-                fontSize = 11.sp,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                color = activeContentColor,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 4.dp),
-              )
-            }
           }
         }
       }

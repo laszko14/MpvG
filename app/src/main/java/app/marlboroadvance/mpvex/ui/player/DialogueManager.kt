@@ -1,0 +1,221 @@
+package app.marlboroadvance.mpvex.ui.player
+
+import android.content.Context
+import android.util.Log
+import app.marlboroadvance.mpvex.R
+import app.marlboroadvance.mpvex.preferences.AudioFilterLabels
+import app.marlboroadvance.mpvex.preferences.AudioPreferences
+import `is`.xyz.mpv.MPVLib
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Keeps the dialogue enhancers' filter graph in mpv in sync with the preferences and the current audio track.
+ *
+ * The graph is one labeled `af` entry, so it coexists with volume normalization, reversed stereo and the user's own
+ * mpv.conf filters. Turning an enhancer on or off replaces the entry (a gap of a few dozen ms). Sliders only send
+ * commands to the running graph, which is seamless. mpv does not store those commands and rebuilds the graph from the
+ * entry after every seek, so the entry is brought up to date right after the next seek.
+ */
+class DialogueManager(
+  private val audioPreferences: AudioPreferences,
+  private val context: Context,
+  private val scope: CoroutineScope,
+  private val onShowText: (String) -> Unit,
+) {
+  // Conflated: while a slider is dragged only the newest state matters
+  private val requests = Channel<Unit>(Channel.CONFLATED)
+  private var started = false
+
+  /** The graph running in mpv, including values changed by commands. */
+  private var applied: DialogueEnhancer.Graph? = null
+
+  /** The chain as written in mpv's `af` property. */
+  private var storedChain: String? = null
+
+  /** A chain that mpv rejected; not tried again until the next file. */
+  private var rejectedChain: String? = null
+  private var modelRejected = false
+  private var fallbackShown = false
+  // Set on the mpv event thread, read on the main thread
+  @Volatile private var fileLoaded = false
+  @Volatile private var seeked = false
+
+  /** Must be called once mpv exists: a command sent to mpv before that would crash the app. */
+  fun onMpvInitialized() {
+    if (started) {
+      requests.trySend(Unit)
+      return
+    }
+    started = true
+    scope.launch {
+      for (request in requests) {
+        apply()
+        delay(MIN_UPDATE_INTERVAL_MS)
+      }
+    }
+    with(audioPreferences) {
+      merge(
+        dialogueEnabled.changes(),
+        dialogueVoiceEnabled.changes(),
+        dialogueVoiceStrength.changes(),
+        dialogueLoudnessEnabled.changes(),
+        dialogueLoudnessLevel.changes(),
+        dialogueLoudnessBoost.changes(),
+        dialogueClarityEnabled.changes(),
+        dialogueClarityStrength.changes(),
+        dialogueNoiseEnabled.changes(),
+        dialogueNoiseLevel.changes(),
+      )
+    }.onEach { requests.trySend(Unit) }
+      .launchIn(scope)
+  }
+
+  /** Checks that the graph is really there (the attempt before the first file may have come too early). */
+  fun onFileLoaded() {
+    fileLoaded = true
+    requests.trySend(Unit)
+  }
+
+  fun onAudioReconfig() {
+    requests.trySend(Unit)
+  }
+
+  fun onPlaybackRestart() {
+    seeked = true
+    requests.trySend(Unit)
+  }
+
+  fun cleanup() {
+    requests.close()
+  }
+
+  private fun settings(): DialogueEnhancer.Settings =
+    with(audioPreferences) {
+      val on = dialogueEnabled.get()
+      DialogueEnhancer.Settings(
+        voiceStrength = dialogueVoiceStrength.get().takeIf { on && dialogueVoiceEnabled.get() },
+        clarityStrength = dialogueClarityStrength.get().takeIf { on && dialogueClarityEnabled.get() },
+        loudnessLevel = dialogueLoudnessLevel.get().takeIf { on && dialogueLoudnessEnabled.get() },
+        boostDb = dialogueLoudnessBoost.get(),
+        noiseLevel = dialogueNoiseLevel.get().takeIf { on && dialogueNoiseEnabled.get() },
+      )
+    }
+
+  private suspend fun apply() {
+    if (fileLoaded) {
+      fileLoaded = false
+      rejectedChain = null
+      if (applied != null && !isInMpv()) {
+        applied = null
+        storedChain = null
+      }
+    }
+    val afterSeek = seeked
+    seeked = false
+
+    val settings = settings()
+    // Unknown before the first file; most streams are stereo
+    val channels = runCatching { MPVLib.getPropertyInt("audio-params/channel-count") }.getOrNull()?.takeIf { it > 0 } ?: 2
+    val model =
+      if (settings.noiseLevel != null && !modelRejected) {
+        withContext(Dispatchers.IO) { DialogueEnhancer.modelPath(context) }
+      } else {
+        null
+      }
+    val graph = DialogueEnhancer.build(settings, channels, model)
+    val current = applied
+
+    when {
+      graph == null -> {
+        if (current != null || isInMpv()) {
+          runCatching { MPVLib.command("af", "remove", "@${AudioFilterLabels.DIALOGUE}") }
+        }
+        applied = null
+        storedChain = null
+      }
+      graph.chain == rejectedChain -> Unit
+      current == null || current.structure != graph.structure || (afterSeek && storedChain != graph.chain) ->
+        replace(settings, channels, model, graph)
+      else -> update(current, graph)
+    }
+  }
+
+  private fun replace(
+    settings: DialogueEnhancer.Settings,
+    channels: Int,
+    model: String?,
+    graph: DialogueEnhancer.Graph,
+  ) {
+    var result: DialogueEnhancer.Graph? = graph.takeIf { add(it) }
+    if (result == null && model != null) {
+      // Perhaps only the denoiser with the model is refused: try the weaker one without a model
+      result = DialogueEnhancer.build(settings, channels, null)?.takeIf { add(it) }
+      modelRejected = result != null
+    }
+    if (result == null) {
+      rejectedChain = graph.chain
+      onShowText(context.getString(R.string.dialogue_error))
+      return
+    }
+    applied = result
+    storedChain = result.chain
+    if (settings.noiseLevel != null && "afftdn" in result.chain && !fallbackShown) {
+      fallbackShown = true
+      onShowText(context.getString(R.string.dialogue_fallback_note))
+    }
+  }
+
+  /** Changes only the values that differ, in the running graph. */
+  private suspend fun update(
+    from: DialogueEnhancer.Graph,
+    to: DialogueEnhancer.Graph,
+  ) {
+    from.live.zip(to.live).forEach { (old, new) ->
+      if (!DialogueEnhancer.sameValue(old.value, new.value)) {
+        command(new.option, DialogueEnhancer.num(new.value), new.filter)
+      }
+    }
+    var boost = from.boostDb
+    while (!DialogueEnhancer.sameValue(boost, to.boostDb)) {
+      boost += (to.boostDb - boost).coerceIn(-BOOST_STEP_DB, BOOST_STEP_DB)
+      command("level_in", "${DialogueEnhancer.num(boost)}dB", "alimiter")
+      delay(BOOST_STEP_MS)
+    }
+    applied = to
+  }
+
+  private fun command(
+    option: String,
+    value: String,
+    filter: String,
+  ) {
+    runCatching { MPVLib.command("af-command", AudioFilterLabels.DIALOGUE, option, value, filter) }
+      .onFailure { e -> Log.e(TAG, "Could not change $option", e) }
+  }
+
+  /** Adds the graph or replaces it in place, and verifies it (MPVLib.command() does not report errors). */
+  private fun add(graph: DialogueEnhancer.Graph): Boolean =
+    runCatching {
+      MPVLib.command("af", "add", "@${AudioFilterLabels.DIALOGUE}:lavfi=[${graph.chain}]")
+      isInMpv(graph.chain)
+    }.onFailure { e -> Log.e(TAG, "Could not add the dialogue filter", e) }
+      .getOrDefault(false)
+
+  private fun isInMpv(content: String = AudioFilterLabels.DIALOGUE): Boolean =
+    runCatching { MPVLib.getPropertyString("af") }.getOrNull()?.contains(content) == true
+
+  private companion object {
+    const val TAG = "DialogueManager"
+    const val MIN_UPDATE_INTERVAL_MS = 80L
+    const val BOOST_STEP_DB = 0.25
+    const val BOOST_STEP_MS = 20L
+  }
+}

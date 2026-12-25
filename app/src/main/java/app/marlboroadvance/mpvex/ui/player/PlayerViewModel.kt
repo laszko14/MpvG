@@ -385,6 +385,14 @@ class PlayerViewModel(
     scope = viewModelScope,
   )
 
+  // Dialogue enhancers: one labeled audio filter graph built from the preferences
+  private val dialogueManager = DialogueManager(
+    audioPreferences = audioPreferences,
+    context = appContext,
+    scope = viewModelScope,
+    onShowText = { text -> playerUpdate.value = PlayerUpdates.ShowText(text) },
+  )
+
   // Expose ambient mode state through the manager
   val isAmbientEnabled: StateFlow<Boolean> = ambientModeManager.isAmbientEnabled
 
@@ -480,6 +488,7 @@ class PlayerViewModel(
   fun onMpvCoreInitialized() {
     _customButtonManager.onMpvInitialized()
     nightFilterManager.onMpvInitialized()
+    dialogueManager.onMpvInitialized()
   }
 
   // ==================== Custom Buttons ====================
@@ -1173,6 +1182,7 @@ class PlayerViewModel(
             "audio_delay" -> Panels.AudioDelay
             "video_filters" -> Panels.VideoFilters
             "night_filter" -> Panels.NightFilter
+            "dialogue" -> Panels.Dialogue
             "custom_buttons" -> Panels.CustomButtons
             "hud" -> Panels.Hud
             else -> Panels.None
@@ -2001,27 +2011,19 @@ class PlayerViewModel(
 
   // ==================== Dialogue clarity ====================
 
-  /** Cycles the dialogue clarity level: 1 -> 2 -> 3 -> off (4th click), remembered across launches. */
-  fun cycleDialogueLevel() {
-    val next = DialogueEnhancer.nextLevel(audioPreferences.dialogueLevel.get())
-    val result = DialogueEnhancer.apply(appContext, next)
-    if (result == DialogueEnhancer.Result.FAILED) {
-      playerUpdate.value = PlayerUpdates.ShowText(appContext.getString(R.string.dialogue_error))
-      return
-    }
-    audioPreferences.dialogueLevel.set(next)
-    var text =
-      when (next) {
-        1 -> appContext.getString(R.string.dialogue_level_1)
-        2 -> appContext.getString(R.string.dialogue_level_2)
-        3 -> appContext.getString(R.string.dialogue_level_3)
-        else -> appContext.getString(R.string.dialogue_off)
-      }
-    if (result == DialogueEnhancer.Result.FALLBACK) {
-      text += " " + appContext.getString(R.string.dialogue_fallback_note)
-    }
-    playerUpdate.value = PlayerUpdates.ShowText(text)
+  /** Turns all chosen dialogue enhancers on or off at once (long press on the button). */
+  fun toggleDialogue() {
+    val enabled = !audioPreferences.dialogueEnabled.get()
+    audioPreferences.setDialogueEnabled(enabled)
+    playerUpdate.value =
+      PlayerUpdates.ShowText(appContext.getString(if (enabled) R.string.dialogue_on else R.string.dialogue_off))
   }
+
+  fun onDialogueFileLoaded() = dialogueManager.onFileLoaded()
+
+  fun onDialogueAudioReconfig() = dialogueManager.onAudioReconfig()
+
+  fun onDialoguePlaybackRestart() = dialogueManager.onPlaybackRestart()
 
   // ==================== Utility ====================
 
@@ -2034,6 +2036,7 @@ class PlayerViewModel(
     _screenStateManager.cleanup()
     ambientModeManager.cleanup()
     nightFilterManager.cleanup()
+    dialogueManager.cleanup()
   }
 }
 

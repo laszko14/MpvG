@@ -16,8 +16,44 @@ class AudioPreferences(
   val automaticBackgroundPlayback = preferenceStore.getBoolean("automatic_background_playback", false)
   val volumeNormalization = preferenceStore.getBoolean("audio_volume_normalization", false)
 
-  /** Dialogue clarity level: 0 = off, 1 = gentle, 2 = clear, 3 = maximum (see DialogueEnhancer). */
-  val dialogueLevel = preferenceStore.getInt("audio_dialogue_level", 0)
+  // Dialogue enhancers (see DialogueEnhancer). Until v0.63 there was a single level (0 = off, 1..3) for all of them;
+  // it only provides the defaults here, so an existing choice carries over.
+  private val legacyDialogueLevel = preferenceStore.getInt("audio_dialogue_level", 0).get().coerceIn(0, 3)
+  private val defaultDialogueLevel = if (legacyDialogueLevel > 0) legacyDialogueLevel else 2
+
+  /** Master switch: off keeps the choices below, but none of them is applied. */
+  val dialogueEnabled = preferenceStore.getBoolean("audio_dialogue_enabled", legacyDialogueLevel > 0)
+
+  /** Voice in front of music. Strength in tenths, see [DialoguePresets.VOICE]. */
+  val dialogueVoiceEnabled = preferenceStore.getBoolean("audio_dialogue_voice", true)
+  val dialogueVoiceStrength =
+    preferenceStore.getInt("audio_dialogue_voice_strength", DialoguePresets.VOICE[defaultDialogueLevel - 1])
+
+  /** Even loudness (compressor), level 1..3, plus an overall boost in dB. */
+  val dialogueLoudnessEnabled = preferenceStore.getBoolean("audio_dialogue_loudness", true)
+  val dialogueLoudnessLevel = preferenceStore.getInt("audio_dialogue_loudness_level", defaultDialogueLevel)
+  val dialogueLoudnessBoost = preferenceStore.getInt("audio_dialogue_loudness_boost", 4)
+
+  /** Clear speech (equalizer). Strength in tenths, see [DialoguePresets.CLARITY]. */
+  val dialogueClarityEnabled = preferenceStore.getBoolean("audio_dialogue_clarity", legacyDialogueLevel > 0)
+  val dialogueClarityStrength =
+    preferenceStore.getInt("audio_dialogue_clarity_strength", DialoguePresets.CLARITY[defaultDialogueLevel - 1])
+
+  /** Noise removal (RNNoise), level 1..3. */
+  val dialogueNoiseEnabled = preferenceStore.getBoolean("audio_dialogue_noise", legacyDialogueLevel > 0)
+  val dialogueNoiseLevel = preferenceStore.getInt("audio_dialogue_noise_level", defaultDialogueLevel)
+
+  val dialogueSwitches =
+    listOf(dialogueVoiceEnabled, dialogueLoudnessEnabled, dialogueClarityEnabled, dialogueNoiseEnabled)
+
+  /** Sets the master switch. With nothing chosen, turning it on also picks the two most useful enhancers. */
+  fun setDialogueEnabled(enabled: Boolean) {
+    if (enabled && dialogueSwitches.none { it.get() }) {
+      dialogueVoiceEnabled.set(true)
+      dialogueLoudnessEnabled.set(true)
+    }
+    dialogueEnabled.set(enabled)
+  }
 }
 
 enum class AudioChannels(
@@ -31,6 +67,13 @@ enum class AudioChannels(
   Stereo(R.string.pref_audio_channels_stereo, "audio-channels", "stereo"),
   // Applied as the labeled audio filter [AudioFilterLabels.REVERSE] so it does not replace other filters.
   ReverseStereo(R.string.pref_audio_channels_stereo_reversed, "af", "pan=[stereo|c0=c1|c1=c0]"),
+}
+
+/** Slider values (in tenths) of the weak, medium and strong preset. The first and last one are the slider's limits. */
+object DialoguePresets {
+  val VOICE = listOf(5, 15, 30)
+  val CLARITY = listOf(10, 20, 30)
+  const val MAX_BOOST_DB = 6
 }
 
 /** Labels of the audio filters managed by the app, so they can be added and removed independently. */

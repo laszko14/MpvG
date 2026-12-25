@@ -20,6 +20,7 @@ import app.marlboroadvance.mpvex.ui.player.controls.components.panels.AudioDelay
 import app.marlboroadvance.mpvex.ui.player.controls.components.HudTimes
 import app.marlboroadvance.mpvex.ui.player.controls.components.panels.CustomButtonsPanel
 import app.marlboroadvance.mpvex.ui.player.controls.components.panels.HudPanel
+import app.marlboroadvance.mpvex.ui.player.controls.components.panels.DialoguePanel
 import app.marlboroadvance.mpvex.ui.player.controls.components.panels.NightFilterPanel
 import app.marlboroadvance.mpvex.ui.player.controls.components.panels.SubtitleDelayPanel
 import app.marlboroadvance.mpvex.ui.player.controls.components.panels.SubtitleSettingsPanel
@@ -62,6 +63,9 @@ fun PlayerPanels(
       }
       Panels.NightFilter -> {
         NightFilterPanel(onDismissRequest)
+      }
+      Panels.Dialogue -> {
+        DialoguePanel(onDismissRequest)
       }
       Panels.CustomButtons -> {
         CustomButtonsPanel(customButtonsEditor, onDismissRequest)
