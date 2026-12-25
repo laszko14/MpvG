@@ -263,6 +263,7 @@ fun CustomButtonSettings(
                         heightDp = from.heightDp,
                         opacityPercent = from.opacityPercent,
                         textOpacityPercent = from.textOpacityPercent,
+                        contentPercent = from.contentPercent,
                     ),
                 )
             }
@@ -786,6 +787,7 @@ private fun SharedLookPage(
             }
         }
     }
+    OutlineGroup(pages, grid, onChange)
     SettingsGroup(
         pages,
         "grid",
@@ -1241,7 +1243,7 @@ private fun buildXmlExport(slots: List<CustomButton?>, grid: CustomButtonGrid): 
             "marginTop=\"${grid.marginTopDp}\" border=\"${grid.borderDp}\" corner=\"${grid.squareCornerDp}\" opacity=\"${grid.globalOpacityPercent}\" " +
             "style=\"${grid.bgStyle}\" uniform=\"${if (grid.uniformSize) 1 else 0}\" " +
             "look=\"1\" edge=\"${grid.edgeOpacityPercent}\" shape=\"${grid.shape}\" size=\"${grid.sizePercent}\" lookOpacity=\"${grid.opacityPercent}\" " +
-            "font=\"${grid.fontSp}\" bold=\"${if (grid.bold) 1 else 0}\" bgColor=\"${grid.bgColor}\" textColor=\"${grid.textColor}\"/>"
+            "font=\"${grid.fontSp}\" bold=\"${if (grid.bold) 1 else 0}\" bgColor=\"${grid.bgColor}\" textColor=\"${grid.textColor}\" outline=\"${grid.outlineHalfDp}\" outlineColor=\"${grid.outlineColor}\"/>"
     )
 
     slots.forEachIndexed { index, button ->
@@ -1263,6 +1265,7 @@ private fun buildXmlExport(slots: List<CustomButton?>, grid: CustomButtonGrid): 
             sb.appendLine("    <arrowColor>${button.arrowColor}</arrowColor>")
             sb.appendLine("    <flashColor>${button.flashColor}</flashColor>")
             sb.appendLine("    <vertical>${button.vertical}</vertical>")
+            sb.appendLine("    <contentPercent>${button.contentPercent}</contentPercent>")
             sb.appendLine("    <gap>${button.gapDp}</gap>")
             sb.appendLine("    <label>${button.labelDp}</label>")
             sb.appendLine("    <barOpacity>${button.barOpacityPercent}</barOpacity>")
@@ -1336,6 +1339,7 @@ private fun parseXmlImport(xmlContent: String): Pair<List<CustomButton?>, Custom
             arrowColor = tag(x, "arrowColor")?.toIntOrNull() ?: 0,
             flashColor = tag(x, "flashColor")?.toIntOrNull() ?: 0,
             vertical = tag(x, "vertical")?.toBoolean() ?: false,
+            contentPercent = (tag(x, "contentPercent")?.toIntOrNull() ?: d.contentPercent).coerceIn(CB_CONTENT_PERCENT),
             gapDp = (tag(x, "gap")?.toIntOrNull() ?: d.gapDp).coerceIn(CB_QUAD_GAP),
             labelDp = (tag(x, "label")?.toIntOrNull() ?: d.labelDp).coerceIn(CB_QUAD_LABEL),
             barOpacityPercent = (tag(x, "barOpacity")?.toIntOrNull() ?: d.barOpacityPercent).coerceIn(20, 100),
@@ -1378,6 +1382,8 @@ private fun parseXmlImport(xmlContent: String): Pair<List<CustomButton?>, Custom
             bold = (attr("bold") ?: if (g.bold) 1 else 0) == 1,
             bgColor = attr("bgColor") ?: 0,
             textColor = attr("textColor") ?: 0,
+            outlineHalfDp = (attr("outline") ?: g.outlineHalfDp).coerceIn(CB_OUTLINE),
+            outlineColor = attr("outlineColor") ?: 0,
         )
     }
     val migrated = grid?.let { applyLookMigration(CustomButtonSlots(slots, CB_SLOTS_VERSION, it)) }

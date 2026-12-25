@@ -40,6 +40,9 @@ val CB_QUAD_GAP = 2..40
 val CB_QUAD_LABEL = 7..28
 val CB_QUAD_HEIGHT = 18..90
 
+val CB_CONTENT_PERCENT = 40..100
+val CB_OUTLINE = 0..8
+
 fun tripleWidthRange(vertical: Boolean): IntRange = if (vertical) 20..120 else 60..340
 fun tripleHeightRange(vertical: Boolean): IntRange = if (vertical) 54..340 else 18..90
 
@@ -91,6 +94,7 @@ data class CustomButton(
     val arrowColor: Int = 0,         // w poczwórnym: kolor bieżącej prędkości
     val flashColor: Int = 0,
     val vertical: Boolean = false,   // tylko potrójny: pola jedno pod drugim
+    val contentPercent: Int = 100,   // tylko potrójny: wielkość napisów i strzałek, 100 = całe pole
     // Tylko poczwórny: szerokość wynika z odstępu i wielkości napisów
     val gapDp: Int = 10,
     val labelDp: Int = 14,
@@ -151,6 +155,9 @@ data class CustomButtonGrid(
     val bold: Boolean = true,
     val bgColor: Int = 0,               // 0 = domyślny
     val textColor: Int = 0,             // 0 = domyślny
+    // Kontur napisów i strzałek wszystkich przycisków, także potrójnych i poczwórnego
+    val outlineHalfDp: Int = 0,         // grubość co 0,5 dp, 0 = bez konturu
+    val outlineColor: Int = 0,          // 0 = automatyczny: czarny, a przy ciemnym napisie biały
 )
 
 private fun <T> mostCommon(values: List<T>, default: T): T =

@@ -1487,4 +1487,6 @@ To access private space, long press on the app name at the top of the main scree
     <string name="cb_screen_portrait">Portrait</string>
     <string name="cb_position_from_landscape">Same as in landscape</string>
     <string name="cb_portrait_hint">Portrait has its own layout, the landscape one stays as it is. Drag the panel by the bar at its top if it covers a button.</string>
+    <string name="cb_triple_content_size">Label and arrow size</string>
+    <string name="cb_outline_note">Shared by all buttons. It covers labels and seek arrows.</string>
 </resources>

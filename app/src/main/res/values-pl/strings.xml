@@ -1492,4 +1492,6 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="cb_screen_portrait">Ekran w pionie</string>
     <string name="cb_position_from_landscape">Według układu w poziomie</string>
     <string name="cb_portrait_hint">Układ w pionie jest osobny, ten w poziomie się nie zmieni. Gdy panel zasłania guzik, przesuń panel za kreskę u góry.</string>
+    <string name="cb_triple_content_size">Wielkość napisów i strzałek</string>
+    <string name="cb_outline_note">Wspólny dla wszystkich guzików. Obejmuje napisy i strzałki przewijania.</string>
 </resources>

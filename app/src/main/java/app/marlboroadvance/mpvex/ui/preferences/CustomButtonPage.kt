@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.BorderColor
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.OpenWith
 import androidx.compose.material.icons.outlined.Palette
@@ -58,6 +59,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.ui.player.controls.customButtonIcons
+import app.marlboroadvance.mpvex.ui.player.controls.formatGestureNumber
 
 /** Wszystkie ustawienia jednego przycisku. Każda zmiana zapisuje się od razu. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -105,6 +107,7 @@ internal fun CustomButtonPage(
 
     SizeGroup(pages, button, onChange, onApplySizeToAll)
     ColorGroup(pages, button, onChange)
+    OutlineGroup(pages, editor.grid) { editor.grid = it }
 
     SettingsGroup(
         pages,
@@ -215,6 +218,9 @@ private fun SizeGroup(pages: SettingsPages, button: CustomButton, onChange: (Cus
                 CbSliderRow(stringResource(R.string.cb_triple_height), "${button.heightDp} dp", button.heightDp, tripleHeightRange(button.vertical)) {
                     onChange(button.copy(heightDp = it))
                 }
+                CbSliderRow(stringResource(R.string.cb_triple_content_size), "${button.contentPercent}%", button.contentPercent, CB_CONTENT_PERCENT) {
+                    onChange(button.copy(contentPercent = it))
+                }
                 OutlinedButton(onClick = onApplySizeToAll) { Text(stringResource(R.string.cb_triple_apply_all)) }
             }
             button.isQuad -> {
@@ -305,6 +311,17 @@ private fun ColorGroup(pages: SettingsPages, button: CustomButton, onChange: (Cu
         } else {
             SettingsNote(stringResource(R.string.cb_own_color_note))
         }
+    }
+}
+
+/** Kontur napisów i strzałek, wspólny dla wszystkich przycisków. */
+@Composable
+internal fun OutlineGroup(pages: SettingsPages, grid: CustomButtonGrid, onChange: (CustomButtonGrid) -> Unit) {
+    val width = if (grid.outlineHalfDp == 0) stringResource(R.string.cb_auto_hide_off) else formatGestureNumber(grid.outlineHalfDp / 2f) + " dp"
+    SettingsGroup(pages, "outline", Icons.Outlined.BorderColor, stringResource(R.string.hud_group_outline), width) {
+        CbSliderRow(stringResource(R.string.hud_outline_width), width, grid.outlineHalfDp, CB_OUTLINE) { onChange(grid.copy(outlineHalfDp = it)) }
+        CbColorRow(stringResource(R.string.hud_outline_color), grid.outlineColor) { onChange(grid.copy(outlineColor = it)) }
+        SettingsNote(stringResource(R.string.cb_outline_note))
     }
 }
 

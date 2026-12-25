@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,6 +47,7 @@ import app.marlboroadvance.mpvex.ui.preferences.CB_QUAD_GAP
 import app.marlboroadvance.mpvex.ui.preferences.CB_QUAD_HEIGHT
 import app.marlboroadvance.mpvex.ui.preferences.CB_QUAD_LABEL
 import app.marlboroadvance.mpvex.ui.preferences.CustomButton
+import app.marlboroadvance.mpvex.ui.preferences.CustomButtonGrid
 import app.marlboroadvance.mpvex.ui.preferences.PILL_LONG_DEFAULT
 import app.marlboroadvance.mpvex.ui.preferences.pillFields
 import kotlinx.coroutines.delay
@@ -85,7 +85,7 @@ private class QuadMetrics(button: CustomButton) {
     val height = button.heightDp.coerceIn(CB_QUAD_HEIGHT).toFloat()
     val pad = maxOf(1.5f, height * 0.08f)
     val fontDp = minOf(button.labelDp.coerceIn(CB_QUAD_LABEL).toFloat(), (height - 2 * pad) * 0.95f)
-    val labels = button.pillFields.map { f -> f.label.ifBlank { speedFieldLabel(f.value) + if (fontDp < MIN_LABEL_DP) "" else "x" } }
+    val labels = button.pillFields.map { f -> f.label.ifBlank { speedFieldLabel(f.value) + "x" } }
     private val gap = button.gapDp.coerceIn(CB_QUAD_GAP).toFloat()
 
     /** Dodatkowe miejsce na zaokrąglenie z obu stron. */
@@ -266,7 +266,7 @@ fun Modifier.quadSpeedInput(
 
 /** Wygląd poczwórnego przycisku; bieżąca prędkość ma inny kolor cyfr. */
 @Composable
-fun QuadSpeedPill(button: CustomButton, speed: Float, modifier: Modifier = Modifier, lit: Int = -1) {
+fun QuadSpeedPill(button: CustomButton, grid: CustomButtonGrid, speed: Float, modifier: Modifier = Modifier, lit: Int = -1) {
     fun pick(own: Int, auto: Long) = if (own != 0) Color(own) else Color(auto)
     val background = pick(button.bgColor, 0xFF0B0B0D).copy(alpha = button.opacityPercent.coerceIn(0, 100) / 100f)
     val flashColor = pick(button.flashColor, 0xFF3A3A40)
@@ -300,10 +300,11 @@ fun QuadSpeedPill(button: CustomButton, speed: Float, modifier: Modifier = Modif
                         val area = Size(size.width - left - if (last) pad else 0f, size.height - 2 * pad)
                         drawRoundRect(flashColor, Offset(left, pad), area, CornerRadius(minOf(area.width, area.height) / 2f))
                     }
+                    .graphicsLayer { alpha = contentAlpha }
                     .padding(start = if (first) m.end.dp else 0.dp, end = if (last) m.end.dp else 0.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, color = color.copy(alpha = contentAlpha), maxLines = 1, softWrap = false, style = style)
+                OutlinedLabel(label, color, style, grid)
             }
         }
     }
@@ -311,7 +312,7 @@ fun QuadSpeedPill(button: CustomButton, speed: Float, modifier: Modifier = Modif
 
 /** Napis ma pasować do wymiarów przycisku, więc nie zależy od systemowej wielkości czcionki. */
 @Composable
-private fun pillTextStyle(sizeDp: Float): TextStyle {
+internal fun pillTextStyle(sizeDp: Float): TextStyle {
     val size = with(LocalDensity.current) { sizeDp.dp.toSp() }
     return TextStyle(
         fontFamily = pillLabelFont,

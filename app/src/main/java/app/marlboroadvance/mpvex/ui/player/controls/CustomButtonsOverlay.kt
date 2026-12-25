@@ -85,6 +85,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -147,11 +149,11 @@ fun CustomButtonChip(
     speed: Float = 1f,
 ) {
     if (button.isTriple) {
-        TripleSeekPill(button, modifier)
+        TripleSeekPill(button, grid, modifier)
         return
     }
     if (button.isQuad) {
-        QuadSpeedPill(button, speed, modifier)
+        QuadSpeedPill(button, grid, speed, modifier)
         return
     }
     val s = grid.sizePercent.coerceIn(50, 200) / 100f
@@ -275,21 +277,32 @@ fun CustomButtonChip(
                 Icon(icon, contentDescription = button.title, tint = textColor, modifier = Modifier.size(iconSize))
             }
             if (showText) {
-                Text(
-                    text = button.title,
-                    color = textColor,
-                    fontSize = (fontSp * textScale).sp,
-                    fontWeight = if (grid.bold) FontWeight.Bold else FontWeight.Normal,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        shadow = Shadow(Color.Black.copy(alpha = 0.55f), blurRadius = 4f),
-                    ),
-                    maxLines = 1,
-                    softWrap = false,
-                    onTextLayout = { r ->
-                        if (uniform && r.hasVisualOverflow && textScale > 0.4f) textScale *= 0.9f
-                    },
-                    modifier = if (uniform) Modifier else Modifier.basicMarquee(),
-                )
+                val outline = outlineDp(grid)
+                val label: @Composable (Color, Stroke?) -> Unit = { color, stroke ->
+                    Text(
+                        text = button.title,
+                        color = color,
+                        fontSize = (fontSp * textScale).sp,
+                        fontWeight = if (grid.bold) FontWeight.Bold else FontWeight.Normal,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            shadow = if (outline > 0f) null else Shadow(Color.Black.copy(alpha = 0.55f), blurRadius = 4f),
+                            drawStyle = stroke,
+                        ),
+                        maxLines = 1,
+                        softWrap = false,
+                        onTextLayout = { r ->
+                            if (stroke == null && uniform && r.hasVisualOverflow && textScale > 0.4f) textScale *= 0.9f
+                        },
+                        modifier = if (uniform) Modifier else Modifier.basicMarquee(),
+                    )
+                }
+                Box {
+                    if (outline > 0f) {
+                        val width = with(LocalDensity.current) { outline.dp.toPx() } * 2f
+                        label(outlineColor(grid, textColor), Stroke(width, join = StrokeJoin.Round))
+                    }
+                    label(textColor, null)
+                }
             }
         }
     }
@@ -680,9 +693,9 @@ fun CustomButtonsGridOverlay(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (b.isTriple) {
-                                    TripleSeekPill(b, lit = flash.lit)
+                                    TripleSeekPill(b, grid, lit = flash.lit)
                                 } else if (b.isQuad) {
-                                    QuadSpeedPill(b, speed, lit = flash.lit)
+                                    QuadSpeedPill(b, grid, speed, lit = flash.lit)
                                 } else {
                                     CustomButtonChip(
                                         button = b,

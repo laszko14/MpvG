@@ -24,6 +24,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -35,7 +38,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import app.marlboroadvance.mpvex.R
+import app.marlboroadvance.mpvex.ui.preferences.CB_CONTENT_PERCENT
+import app.marlboroadvance.mpvex.ui.preferences.CB_OUTLINE
 import app.marlboroadvance.mpvex.ui.preferences.CustomButton
+import app.marlboroadvance.mpvex.ui.preferences.CustomButtonGrid
 import app.marlboroadvance.mpvex.ui.preferences.pillFields
 import app.marlboroadvance.mpvex.ui.preferences.secondsLabel
 import app.marlboroadvance.mpvex.ui.preferences.tripleHeightRange
@@ -51,8 +57,15 @@ const val PILL_MIN_TOUCH_DP = 44f
 
 private const val FLASH_MS = 350L
 
-// Poniżej tej wielkości napisów (dp) zostają same liczby
-internal const val MIN_LABEL_DP = 8.5f
+private const val ARROW_STEP = 1.18f
+private const val ARROW_SIDE_EM = 0.55f
+private const val ARROW_GAP_EM = 0.22f
+
+// Szerokość "1 min"
+private const val WIDEST_USUAL_EM = 2.75f
+
+/** Szerokość rzędu strzałek w bokach jednej strzałki. */
+private fun arrowsWidth(count: Int): Float = (count - 1) * ARROW_STEP + 1f
 
 // Zawiera ASCII, polskie litery i kilka symboli; pozostałe znaki rysuje czcionka systemowa
 internal val pillLabelFont = FontFamily(Font(R.font.montserrat_seek_labels, FontWeight.Bold))
@@ -139,7 +152,7 @@ fun Modifier.tripleSeekInput(
 
 /** Wygląd potrójnego przycisku: pola na jednym tle, obok siebie albo jedno pod drugim. */
 @Composable
-fun TripleSeekPill(button: CustomButton, modifier: Modifier = Modifier, lit: Int = -1) {
+fun TripleSeekPill(button: CustomButton, grid: CustomButtonGrid, modifier: Modifier = Modifier, lit: Int = -1) {
     val light = button.isTripleLight
     fun pick(own: Int, auto: Long) = if (own != 0) Color(own) else Color(auto)
     val background = pick(button.bgColor, if (light) 0xFFFFFFFF else 0xFF0B0B0D).copy(alpha = button.opacityPercent.coerceIn(0, 100) / 100f)
@@ -153,55 +166,48 @@ fun TripleSeekPill(button: CustomButton, modifier: Modifier = Modifier, lit: Int
     val size = tripleSizeDp(button)
     val vertical = button.vertical
     val pillFields = button.pillFields
-    val anyArrows = pillFields.any { it.arrows > 0 }
     val pad = maxOf(1.5f, minOf(size.width, size.height) * 0.08f)
     val fieldW = (size.width - 2 * pad) / if (vertical) 1 else pillFields.size
     val fieldH = (size.height - 2 * pad) / if (vertical) pillFields.size else 1
-    val full = if (!anyArrows) minOf(fieldH * 0.6f, fieldW * 0.29f) else if (vertical) minOf(fieldH * 0.38f, fieldW * 0.28f) else minOf(fieldH * 0.4f, fieldW * 0.27f)
-    val numbersOnly = full < MIN_LABEL_DP
-    val normalFontDp = when {
-        !numbersOnly -> full
-        vertical -> minOf(fieldH * 0.7f, fieldW * 0.62f)
-        else -> minOf(fieldH * 0.72f, fieldW * 0.5f)
-    }
+    val labels = pillFields.map { it.label.ifBlank { secondsLabel(it.value.roundToInt()) } }
+    val maxArrows = pillFields.maxOf { it.arrows }
+    val outline = outlineDp(grid)
+    // Napisy i strzałki wypełniają pole; suwak wielkości może je tylko zmniejszyć
+    val scale = button.contentPercent.coerceIn(CB_CONTENT_PERCENT) / 100f
+    val room = (fieldW * 0.94f - 2 * outline).coerceAtLeast(1f)
+    val rows = if (maxArrows > 0) 1f + ARROW_GAP_EM + ARROW_SIDE_EM else 1.2f
+    // Zwykłe napisy mają jedną wielkość; wyjątkowo długi zmniejsza się sam, bez pozostałych
+    val widest = labels.maxOf { pillTextWidthEm(it) }.coerceIn(0.1f, WIDEST_USUAL_EM)
+    val fontDp = minOf(fieldH * 0.82f / rows, room / widest) * scale
+    val arrowDp = minOf(fontDp * ARROW_SIDE_EM, room * scale / arrowsWidth(maxArrows.coerceAtLeast(1)))
     val fieldCorner = if (vertical) fieldH * 0.32f else minOf(fieldW, fieldH) / 2f
     val fields: @Composable () -> Unit = {
         pillFields.forEachIndexed { i, field ->
             val on = i == lit
-            val seconds = field.value.roundToInt()
-            val label = field.label.ifBlank { if (numbersOnly) "$seconds" else secondsLabel(seconds) }
-            // Długi napis zmniejsza się, żeby nie wyjść poza swoje pole
-            val fontDp = minOf(normalFontDp, fieldW * 0.94f / pillTextWidthEm(label).coerceAtLeast(0.1f))
-            // Napis ma pasować do wymiarów przycisku, więc nie zależy od systemowej wielkości czcionki
-            val fontSize = with(LocalDensity.current) { fontDp.dp.toSp() }
             Column(
                 modifier = Modifier
                     .size(fieldW.dp, fieldH.dp)
-                    .drawBehind { if (on) drawRoundRect(flashColor, cornerRadius = CornerRadius(fieldCorner.dp.toPx())) },
+                    .drawBehind { if (on) drawRoundRect(flashColor, cornerRadius = CornerRadius(fieldCorner.dp.toPx())) }
+                    // Krycie dla całości, żeby kontur nie prześwitywał przez napis
+                    .graphicsLayer { alpha = contentAlpha },
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy((normalFontDp * 0.45f).dp, Alignment.CenterVertically),
+                verticalArrangement = Arrangement.spacedBy((fontDp * ARROW_GAP_EM).dp, Alignment.CenterVertically),
             ) {
-                if (!numbersOnly && field.arrows > 0) {
+                if (field.arrows > 0) {
                     SeekArrows(
                         count = field.arrows,
                         forward = button.isTripleForward,
-                        sideDp = normalFontDp * 0.42f,
-                        color = (if (on) litArrowColor else arrowColor).copy(alpha = contentAlpha),
+                        sideDp = arrowDp,
+                        color = if (on) litArrowColor else arrowColor,
+                        outline = outline,
+                        outlineColor = outlineColor(grid, if (on) litTextColor else textColor),
                     )
                 }
-                Text(
-                    text = label,
-                    color = (if (on) litTextColor else textColor).copy(alpha = contentAlpha),
-                    maxLines = 1,
-                    softWrap = false,
-                    style = TextStyle(
-                        fontFamily = pillLabelFont,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = fontSize,
-                        lineHeight = fontSize,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-                    ),
+                OutlinedLabel(
+                    text = labels[i],
+                    color = if (on) litTextColor else textColor,
+                    style = pillTextStyle(minOf(fontDp, room / pillTextWidthEm(labels[i]).coerceAtLeast(0.1f))),
+                    grid = grid,
                 )
             }
         }
@@ -214,23 +220,45 @@ fun TripleSeekPill(button: CustomButton, modifier: Modifier = Modifier, lit: Int
 }
 
 @Composable
-private fun SeekArrows(count: Int, forward: Boolean, sideDp: Float, color: Color) {
-    val step = 1.18f
+private fun SeekArrows(count: Int, forward: Boolean, sideDp: Float, color: Color, outline: Float, outlineColor: Color) {
     Box(
         Modifier
-            .size((sideDp * ((count - 1) * step + 1f)).dp, sideDp.dp)
+            .size((sideDp * arrowsWidth(count)).dp, sideDp.dp)
             .drawBehind {
                 val side = size.height
                 val path = Path()
                 for (i in 0 until count) {
-                    val x = i * step * side
+                    val x = i * ARROW_STEP * side
                     val base = if (forward) x else x + side
                     path.moveTo(base, 0f)
                     path.lineTo(base, side)
                     path.lineTo(if (forward) x + side else x, side / 2f)
                     path.close()
                 }
+                if (outline > 0f) drawPath(path, outlineColor, style = Stroke(outline.dp.toPx() * 2f, join = StrokeJoin.Round))
                 drawPath(path, color)
             },
     )
+}
+
+internal fun outlineDp(grid: CustomButtonGrid): Float = grid.outlineHalfDp.coerceIn(CB_OUTLINE) / 2f
+
+/** Kolor konturu; automatyczny odcina się od koloru napisu [text]. */
+internal fun outlineColor(grid: CustomButtonGrid, text: Color): Color = when {
+    grid.outlineColor != 0 -> Color(grid.outlineColor)
+    text.luminance() < 0.1f -> Color.White
+    else -> Color.Black
+}
+
+/** Napis przycisku ze wspólnym konturem, jeśli jest włączony. */
+@Composable
+internal fun OutlinedLabel(text: String, color: Color, style: TextStyle, grid: CustomButtonGrid) {
+    val outline = outlineDp(grid)
+    Box {
+        if (outline > 0f) {
+            val stroke = Stroke(with(LocalDensity.current) { outline.dp.toPx() } * 2f, join = StrokeJoin.Round)
+            Text(text, color = outlineColor(grid, color), maxLines = 1, softWrap = false, style = style.copy(drawStyle = stroke))
+        }
+        Text(text, color = color, maxLines = 1, softWrap = false, style = style)
+    }
 }
