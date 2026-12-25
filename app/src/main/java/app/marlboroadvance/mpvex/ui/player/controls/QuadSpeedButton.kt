@@ -52,15 +52,11 @@ import app.marlboroadvance.mpvex.ui.preferences.CB_QUAD_GAP
 import app.marlboroadvance.mpvex.ui.preferences.CB_QUAD_HEIGHT
 import app.marlboroadvance.mpvex.ui.preferences.CB_QUAD_LABEL
 import app.marlboroadvance.mpvex.ui.preferences.CustomButton
+import app.marlboroadvance.mpvex.ui.preferences.PILL_LONG_DEFAULT
+import app.marlboroadvance.mpvex.ui.preferences.pillFields
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
-
-/** Pola poczwórnego przycisku prędkości. */
-val QUAD_SPEEDS = listOf(1f, 1.25f, 1.5f, 2f)
-
-// 1,25 jest na przycisku skrócone do 1,2, żeby zajmowało mniej miejsca
-private val QUAD_LABELS = listOf(1f, 1.2f, 1.5f, 2f)
 
 private const val MIN_SPEED = 1f
 private const val MAX_SPEED = 4f
@@ -85,29 +81,21 @@ private fun snapSpeed(value: Float): Float =
 
 private fun accentOf(button: CustomButton) = if (button.arrowColor != 0) Color(button.arrowColor) else DefaultAccent
 
-/** Szerokości znaków (em) z montserrat_seek_labels: rozmiar przycisku musi być znany także poza rysowaniem. */
-private fun charWidthEm(c: Char): Float = when (c) {
-    '1' -> 0.392f
-    '2' -> 0.59f
-    '5' -> 0.595f
-    'x' -> 0.595f
-    ',' -> 0.262f
-    '.' -> 0.262f
-    else -> 0.6f
-}
+// 1,25 jest na przycisku skrócone do 1,2, żeby zajmowało mniej miejsca
+fun speedFieldLabel(speed: Float): String = formatGestureNumber(if (speed == 1.25f) 1.2f else speed)
 
 /** Wymiary poczwórnego przycisku w dp. */
 private class QuadMetrics(button: CustomButton) {
     val height = button.heightDp.coerceIn(CB_QUAD_HEIGHT).toFloat()
     val pad = maxOf(1.5f, height * 0.08f)
     val fontDp = minOf(button.labelDp.coerceIn(CB_QUAD_LABEL).toFloat(), (height - 2 * pad) * 0.95f)
-    val labels = QUAD_LABELS.map { formatGestureNumber(it) + if (fontDp < MIN_LABEL_DP) "" else "x" }
+    val labels = button.pillFields.map { f -> f.label.ifBlank { speedFieldLabel(f.value) + if (fontDp < MIN_LABEL_DP) "" else "x" } }
     private val gap = button.gapDp.coerceIn(CB_QUAD_GAP).toFloat()
 
     /** Dodatkowe miejsce na zaokrąglenie z obu stron. */
     val end = maxOf(0f, height * 0.28f - gap / 2f)
     val fields = labels.mapIndexed { i, label ->
-        label.sumOf { charWidthEm(it).toDouble() }.toFloat() * fontDp + gap + if (i == 0 || i == labels.lastIndex) end else 0f
+        pillTextWidthEm(label) * fontDp + gap + if (i == 0 || i == labels.lastIndex) end else 0f
     }
     val width = fields.sum()
 
@@ -175,10 +163,12 @@ private class QuadInputContext(
     val widthPx: Float,
     val speed: Float,
     val onChoose: (Float, Boolean) -> Unit,
+    val onFieldLongPress: (Int) -> Unit,
 )
 
 /**
- * Dotyk poczwórnego przycisku: dotknięcie pola ustawia prędkość, przytrzymanie otwiera pasek, a ruch w bok
+ * Dotyk poczwórnego przycisku: dotknięcie pola ustawia prędkość, przytrzymanie robi to, co wybrano dla pola
+ * ([onFieldLongPress]), a domyślnie otwiera pasek; ruch w bok
  * bez odrywania palca zmienia ją co 0,25. [start] = lewa krawędź przycisku w obszarze dotyku, [areaX] = położenie
  * obszaru na ekranie szerokości [widthPx] (px). [onChoose] dostaje prędkość i informację, czy pokazać komunikat.
  */
@@ -192,9 +182,10 @@ fun Modifier.quadSpeedInput(
     flash: TripleFlash,
     speed: Float,
     onChoose: (Float, Boolean) -> Unit,
+    onFieldLongPress: (Int) -> Unit,
 ): Modifier {
     val haptic = LocalHapticFeedback.current
-    val current by rememberUpdatedState(QuadInputContext(button, start, areaX, widthPx, speed, onChoose))
+    val current by rememberUpdatedState(QuadInputContext(button, start, areaX, widthPx, speed, onChoose, onFieldLongPress))
     return this.pointerInput(button.id) {
         awaitEachGesture {
             val down = awaitFirstDown()
@@ -205,6 +196,7 @@ fun Modifier.quadSpeedInput(
 
             var last = down.position
             var holding = false
+            var ownAction = false
             var moved = false
             var finished = false
             var fromX = 0f
@@ -236,6 +228,12 @@ fun Modifier.quadSpeedInput(
                     }
                     if (event == null) {
                         holding = true
+                        if (current.button.pillFields.getOrNull(field)?.longMode != PILL_LONG_DEFAULT) {
+                            ownAction = true
+                            bar.close()
+                            current.onFieldLongPress(field)
+                            continue
+                        }
                         fromX = last.x
                         fromSpeed = snapSpeed(current.speed)
                         bar.open(current.button.id, current.speed)
@@ -248,16 +246,16 @@ fun Modifier.quadSpeedInput(
                     if (change.isConsumed) break
                     last = change.position
                     change.consume()
-                    if (holding) slide()
+                    if (holding && !ownAction) slide()
                     if (!change.pressed) {
                         finished = true
                         if (!holding) {
                             bar.close()
                             // Zjechanie palcem z przycisku rezygnuje z wyboru
                             if (last.x in 0f..size.width.toFloat() && last.y in 0f..size.height.toFloat()) {
-                                current.onChoose(QUAD_SPEEDS[field], true)
+                                current.button.pillFields.getOrNull(field)?.let { current.onChoose(it.value, true) }
                             }
-                        } else {
+                        } else if (!ownAction) {
                             bar.closeAfter(if (moved) CLOSE_AFTER_SLIDE_MS else CLOSE_IDLE_MS)
                         }
                     }
@@ -272,14 +270,21 @@ fun Modifier.quadSpeedInput(
 
 /** Poczwórny przycisk z własną obsługą dotyku, do zwykłego układu (ekran pionowy). */
 @Composable
-fun QuadSpeedButton(button: CustomButton, speed: Float, bar: SpeedBarState, onChoose: (Float, Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun QuadSpeedButton(
+    button: CustomButton,
+    speed: Float,
+    bar: SpeedBarState,
+    onChoose: (Float, Boolean) -> Unit,
+    onFieldLongPress: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val flash = rememberTripleFlash()
     var x by remember { mutableFloatStateOf(0f) }
     Box(
         modifier = modifier
             .heightIn(min = PILL_MIN_TOUCH_DP.dp)
             .onGloballyPositioned { x = it.positionInRoot().x }
-            .quadSpeedInput(button, 0f, x, LocalWindowInfo.current.containerSize.width.toFloat(), bar, flash, speed, onChoose),
+            .quadSpeedInput(button, 0f, x, LocalWindowInfo.current.containerSize.width.toFloat(), bar, flash, speed, onChoose, onFieldLongPress),
         contentAlignment = Alignment.Center,
     ) {
         QuadSpeedPill(button, speed, lit = flash.lit)
@@ -296,6 +301,7 @@ fun QuadSpeedPill(button: CustomButton, speed: Float, modifier: Modifier = Modif
     val litTextColor = if (flashColor.luminance() > 0.5f) Color(0xFF111113) else Color.White
     val contentAlpha = button.textOpacityPercent.coerceIn(0, 100) / 100f
     val m = remember(button) { QuadMetrics(button) }
+    val speeds = button.pillFields.map { it.value }
     val style = pillTextStyle(m.fontDp)
 
     Row(
@@ -306,7 +312,7 @@ fun QuadSpeedPill(button: CustomButton, speed: Float, modifier: Modifier = Modif
         m.labels.forEachIndexed { i, label ->
             val color = when {
                 i == lit -> litTextColor
-                abs(speed - QUAD_SPEEDS[i]) < 0.01f -> accentOf(button)
+                abs(speed - speeds[i]) < 0.01f -> accentOf(button)
                 else -> textColor
             }
             val first = i == 0

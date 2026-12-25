@@ -38,17 +38,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.ui.preferences.CustomButton
+import app.marlboroadvance.mpvex.ui.preferences.pillFields
+import app.marlboroadvance.mpvex.ui.preferences.secondsLabel
 import app.marlboroadvance.mpvex.ui.preferences.tripleHeightRange
 import app.marlboroadvance.mpvex.ui.preferences.tripleWidthRange
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-/** Pola potrójnego przycisku, w sekundach. */
-val TRIPLE_SECONDS = listOf(10, 30, 60)
-
-private val TRIPLE_LABELS = listOf("10 s", "30 s", "1 min")
+import kotlin.math.roundToInt
 
 /** Cienki przycisk łapie dotyk także trochę obok siebie, żeby dało się w niego trafić. */
 const val PILL_MIN_TOUCH_DP = 44f
@@ -58,8 +56,22 @@ private const val FLASH_MS = 350L
 // Poniżej tej wielkości napisów (dp) zostają same liczby
 internal const val MIN_LABEL_DP = 8.5f
 
-// Zawiera tylko znaki z etykiet pól
+// Zawiera ASCII, polskie litery i kilka symboli; pozostałe znaki rysuje czcionka systemowa
 internal val pillLabelFont = FontFamily(Font(R.font.montserrat_seek_labels, FontWeight.Bold))
+
+// Szerokości znaków tej czcionki (1/1000 em), od spacji do "~". Rozmiar napisów musi być znany także poza rysowaniem.
+private val ASCII_WIDTHS = intArrayOf(
+    283, 289, 437, 720, 638, 877, 728, 230, 357, 358, 434, 599, 262, 386, 262, 392, 679, 392, 590, 592, 689, 595, 637, 620,
+    660, 637, 262, 262, 599, 599, 599, 589, 1035, 766, 765, 724, 826, 671, 639, 771, 808, 328, 541, 740, 604, 955, 808, 844,
+    732, 844, 735, 638, 618, 788, 746, 1163, 714, 676, 671, 368, 392, 368, 600, 500, 600, 617, 690, 591, 692, 631, 387, 700,
+    691, 301, 307, 655, 301, 1049, 691, 655, 690, 690, 431, 531, 435, 687, 598, 937, 595, 598, 543, 391, 309, 391, 599,
+)
+
+/** Szerokość napisu w em; polskie litery liczone jak łacińskie, nieznane znaki z zapasem. */
+internal fun pillTextWidthEm(text: String): Float = text.sumOf { c ->
+    val i = c.code - 32
+    if (i in ASCII_WIDTHS.indices) ASCII_WIDTHS[i] else if (c.isLetter()) 700 else 1000
+} / 1000f
 
 fun tripleSizeDp(button: CustomButton): Size = Size(
     button.widthDp.coerceIn(tripleWidthRange(button.vertical)).toFloat(),
@@ -108,20 +120,20 @@ fun Modifier.tripleSeekInput(
     length: Float,
     flash: TripleFlash,
     onTap: (Int) -> Unit,
-    onLongPress: () -> Unit,
+    onLongPress: (Int) -> Unit,
 ): Modifier = composed {
     val tap by rememberUpdatedState(onTap)
     val longPress by rememberUpdatedState(onLongPress)
-    pointerInput(button.id, button.kind, button.vertical, start, length) {
-        fun field(at: Offset) = (((if (button.vertical) at.y else at.x) - start) / length * TRIPLE_SECONDS.size).toInt().coerceIn(TRIPLE_SECONDS.indices)
+    val count = button.pillFields.size
+    pointerInput(button.id, button.vertical, count, start, length) {
+        fun field(at: Offset) = (((if (button.vertical) at.y else at.x) - start) / length * count).toInt().coerceIn(0, count - 1)
         detectTapGestures(
             onPress = {
                 flash.press(field(it))
                 tryAwaitRelease()
                 flash.release()
             },
-            // Długie naciśnięcie ma własne działanie tylko na polu −10 s, na pozostałych jest zwykłym dotknięciem
-            onLongPress = { if (!button.isTripleForward && field(it) == 0) longPress() else tap(field(it)) },
+            onLongPress = { longPress(field(it)) },
             onTap = { tap(field(it)) },
         )
     }
@@ -129,7 +141,7 @@ fun Modifier.tripleSeekInput(
 
 /** Potrójny przycisk z własną obsługą dotyku, do zwykłego układu (ekran pionowy). */
 @Composable
-fun TripleSeekButton(button: CustomButton, onTap: (Int) -> Unit, onLongPress: () -> Unit, modifier: Modifier = Modifier) {
+fun TripleSeekButton(button: CustomButton, onTap: (Int) -> Unit, onLongPress: (Int) -> Unit, modifier: Modifier = Modifier) {
     val flash = rememberTripleFlash()
     val size = tripleSizeDp(button)
     val length = with(LocalDensity.current) { (if (button.vertical) size.height else size.width).dp.toPx() }
@@ -146,7 +158,7 @@ fun TripleSeekButton(button: CustomButton, onTap: (Int) -> Unit, onLongPress: ()
     }
 }
 
-/** Wygląd potrójnego przycisku: trzy pola na jednym tle, obok siebie albo jedno pod drugim. */
+/** Wygląd potrójnego przycisku: pola na jednym tle, obok siebie albo jedno pod drugim. */
 @Composable
 fun TripleSeekPill(button: CustomButton, modifier: Modifier = Modifier, lit: Int = -1) {
     val light = button.isTripleLight
@@ -161,40 +173,45 @@ fun TripleSeekPill(button: CustomButton, modifier: Modifier = Modifier, lit: Int
 
     val size = tripleSizeDp(button)
     val vertical = button.vertical
+    val pillFields = button.pillFields
+    val anyArrows = pillFields.any { it.arrows > 0 }
     val pad = maxOf(1.5f, minOf(size.width, size.height) * 0.08f)
-    val fieldW = (size.width - 2 * pad) / if (vertical) 1 else TRIPLE_SECONDS.size
-    val fieldH = (size.height - 2 * pad) / if (vertical) TRIPLE_SECONDS.size else 1
-    val full = if (vertical) minOf(fieldH * 0.38f, fieldW * 0.28f) else minOf(fieldH * 0.4f, fieldW * 0.27f)
+    val fieldW = (size.width - 2 * pad) / if (vertical) 1 else pillFields.size
+    val fieldH = (size.height - 2 * pad) / if (vertical) pillFields.size else 1
+    val full = if (!anyArrows) minOf(fieldH * 0.6f, fieldW * 0.29f) else if (vertical) minOf(fieldH * 0.38f, fieldW * 0.28f) else minOf(fieldH * 0.4f, fieldW * 0.27f)
     val numbersOnly = full < MIN_LABEL_DP
-    val fontDp = when {
+    val normalFontDp = when {
         !numbersOnly -> full
         vertical -> minOf(fieldH * 0.7f, fieldW * 0.62f)
         else -> minOf(fieldH * 0.72f, fieldW * 0.5f)
     }
-    // Napis ma pasować do wymiarów przycisku, więc nie zależy od systemowej wielkości czcionki
-    val fontSize = with(LocalDensity.current) { fontDp.dp.toSp() }
-
     val fieldCorner = if (vertical) fieldH * 0.32f else minOf(fieldW, fieldH) / 2f
     val fields: @Composable () -> Unit = {
-        TRIPLE_SECONDS.forEachIndexed { i, seconds ->
+        pillFields.forEachIndexed { i, field ->
             val on = i == lit
+            val seconds = field.value.roundToInt()
+            val label = field.label.ifBlank { if (numbersOnly) "$seconds" else secondsLabel(seconds) }
+            // Długi napis zmniejsza się, żeby nie wyjść poza swoje pole
+            val fontDp = minOf(normalFontDp, fieldW * 0.94f / pillTextWidthEm(label).coerceAtLeast(0.1f))
+            // Napis ma pasować do wymiarów przycisku, więc nie zależy od systemowej wielkości czcionki
+            val fontSize = with(LocalDensity.current) { fontDp.dp.toSp() }
             Column(
                 modifier = Modifier
                     .size(fieldW.dp, fieldH.dp)
                     .drawBehind { if (on) drawRoundRect(flashColor, cornerRadius = CornerRadius(fieldCorner.dp.toPx())) },
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy((fontDp * 0.45f).dp, Alignment.CenterVertically),
+                verticalArrangement = Arrangement.spacedBy((normalFontDp * 0.45f).dp, Alignment.CenterVertically),
             ) {
-                if (!numbersOnly) {
+                if (!numbersOnly && field.arrows > 0) {
                     SeekArrows(
-                        count = i + 2,
+                        count = field.arrows,
                         forward = button.isTripleForward,
-                        sideDp = fontDp * 0.42f,
+                        sideDp = normalFontDp * 0.42f,
                         color = (if (on) litArrowColor else arrowColor).copy(alpha = contentAlpha),
                     )
                 }
                 Text(
-                    text = if (numbersOnly) "$seconds" else TRIPLE_LABELS[i],
+                    text = label,
                     color = (if (on) litTextColor else textColor).copy(alpha = contentAlpha),
                     maxLines = 1,
                     softWrap = false,

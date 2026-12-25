@@ -92,6 +92,7 @@ data class CustomButton(
     val gapDp: Int = 10,
     val labelDp: Int = 14,
     val barOpacityPercent: Int = 60,
+    val fields: List<PillField> = emptyList(), // potrójny i poczwórny; puste = domyślne, patrz pillFields
 ) {
     val isReady: Boolean get() = kind in CB_READY_KINDS
     val hasGestureMenu: Boolean get() = kind in CB_GESTURE_KINDS

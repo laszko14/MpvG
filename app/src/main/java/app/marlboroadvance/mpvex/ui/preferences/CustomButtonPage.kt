@@ -90,7 +90,9 @@ internal fun CustomButtonPage(
         modifier = Modifier.fillMaxWidth(),
     )
 
-    if (button.isReady) {
+    if (button.isPill) {
+        PillFieldsGroup(pages, button, onChange)
+    } else if (button.isReady) {
         SettingsNote(stringResource(readyButtonSummary(button.kind)))
     } else {
         SettingsGroup(pages, "lua", Icons.Outlined.Code, stringResource(R.string.cb_group_lua), stringResource(R.string.cb_group_lua_summary)) {
@@ -301,7 +303,7 @@ private fun ColorGroup(pages: SettingsPages, button: CustomButton, onChange: (Cu
 
 /** Pole ze skryptem: dotknięcie otwiera edytor na cały ekran, zamknięcie zapisuje. */
 @Composable
-private fun LuaField(buttonId: String, label: String, code: String, onSave: (String) -> Unit) {
+internal fun LuaField(buttonId: String, label: String, code: String, onSave: (String) -> Unit) {
     var editing by remember(buttonId) { mutableStateOf(false) }
     LuaEditorEntryCard(label = label, code = code, onClick = { editing = true })
     if (editing) {

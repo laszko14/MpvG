@@ -481,7 +481,7 @@ fun CustomButtonsGridOverlay(
     onGestureChoose: (CustomButton, Float) -> Unit,
     onMenuOpenChange: (Boolean) -> Unit,
     onTripleTap: (CustomButton, Int) -> Unit,
-    onTripleLongPress: () -> Unit,
+    onFieldLongPress: (CustomButton, Int) -> Unit,
     onSpeedChoose: (Float, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -577,7 +577,7 @@ fun CustomButtonsGridOverlay(
                                                 length = if (b.vertical) own.height else own.width,
                                                 flash = flash,
                                                 onTap = { onTripleTap(b, it) },
-                                                onLongPress = onTripleLongPress,
+                                                onLongPress = { onFieldLongPress(b, it) },
                                             )
                                         } else if (b.isQuad) {
                                             Modifier.quadSpeedInput(
@@ -589,6 +589,7 @@ fun CustomButtonsGridOverlay(
                                                 flash = flash,
                                                 speed = speed,
                                                 onChoose = onSpeedChoose,
+                                                onFieldLongPress = { onFieldLongPress(b, it) },
                                             )
                                         } else if (b.hasGestureMenu) {
                                             Modifier.gestureButtonInput(
@@ -689,7 +690,7 @@ fun CustomButtonsPortraitRow(
     onGestureTap: (CustomButton) -> Unit,
     onGestureChoose: (CustomButton, Float) -> Unit,
     onTripleTap: (CustomButton, Int) -> Unit,
-    onTripleLongPress: () -> Unit,
+    onFieldLongPress: (CustomButton, Int) -> Unit,
     onSpeedChoose: (Float, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -724,9 +725,9 @@ fun CustomButtonsPortraitRow(
             buttons.forEach { st ->
                 key(st.button.id) {
                     if (st.button.isTriple) {
-                        TripleSeekButton(st.button, onTap = { onTripleTap(st.button, it) }, onLongPress = onTripleLongPress)
+                        TripleSeekButton(st.button, onTap = { onTripleTap(st.button, it) }, onLongPress = { onFieldLongPress(st.button, it) })
                     } else if (st.button.isQuad) {
-                        QuadSpeedButton(st.button, speed, speedBar, onChoose = onSpeedChoose)
+                        QuadSpeedButton(st.button, speed, speedBar, onChoose = onSpeedChoose, onFieldLongPress = { onFieldLongPress(st.button, it) })
                     } else {
                         CustomButtonChip(
                             button = st.button,

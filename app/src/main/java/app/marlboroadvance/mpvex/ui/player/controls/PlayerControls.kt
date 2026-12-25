@@ -715,12 +715,12 @@ fun PlayerControls(
                 },
                 onTripleTap = { button, field ->
                     resetControlsTimestamp = System.currentTimeMillis()
-                    viewModel.tripleButtonTap(button.isTripleForward, TRIPLE_SECONDS[field])
+                    viewModel.tripleButtonTap(button, field)
                 },
-                onTripleLongPress = {
+                onFieldLongPress = { button, field ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     resetControlsTimestamp = System.currentTimeMillis()
-                    viewModel.tripleButtonLongPress()
+                    viewModel.pillFieldLongPress(button, field)
                 },
                 onSpeedChoose = { value, announce ->
                     resetControlsTimestamp = System.currentTimeMillis()
@@ -772,12 +772,12 @@ fun PlayerControls(
                 },
                 onTripleTap = { button, field ->
                     resetControlsTimestamp = System.currentTimeMillis()
-                    viewModel.tripleButtonTap(button.isTripleForward, TRIPLE_SECONDS[field])
+                    viewModel.tripleButtonTap(button, field)
                 },
-                onTripleLongPress = {
+                onFieldLongPress = { button, field ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     resetControlsTimestamp = System.currentTimeMillis()
-                    viewModel.tripleButtonLongPress()
+                    viewModel.pillFieldLongPress(button, field)
                 },
                 onSpeedChoose = { value, announce ->
                     resetControlsTimestamp = System.currentTimeMillis()

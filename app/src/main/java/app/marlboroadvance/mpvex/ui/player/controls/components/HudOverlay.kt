@@ -151,7 +151,7 @@ fun HudCapsules(
   val bgOpacity by hud.bgOpacityPercent.collectAsState()
   val spacing by hud.spacingDp.collectAsState()
   val bold by hud.bold.collectAsState()
-  val contrast by hud.contrastPercent.collectAsState()
+  val textOpacity by hud.textOpacityPercent.collectAsState()
   val outlineWidth by hud.outlineWidthDp.collectAsState()
   val outlineColor by hud.outlineColor.collectAsState()
   val fontIndex by hud.font.collectAsState()
@@ -182,7 +182,7 @@ fun HudCapsules(
     HudFont.SERIF -> FontFamily.Serif
     HudFont.MONO -> FontFamily.Monospace
   }
-  val textAlpha = contrast.coerceIn(40, 100) / 100f
+  val textAlpha = textOpacity.coerceIn(10, 100) / 100f
 
   Box(modifier = modifier) {
     HudCorner.all.forEach { corner ->
@@ -226,16 +226,30 @@ fun HudCapsules(
               String.format(Locale.US, "%.1f Mb/s", values.downloadMbps ?: 0.0),
               color, size, bold, family, outlineWidth, outlineColor,
             )
-            HudItem.TIME -> Column(horizontalAlignment = if (left) Alignment.Start else Alignment.End) {
-              timeRows.forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                  row.forEach { (time, text) ->
-                    HudText(text, Color(timeColors.getValue(time)).copy(alpha = textAlpha), size, bold, family, outlineWidth, outlineColor)
-                  }
-                }
-              }
+            HudItem.TIME -> TimeGrid(timeRows, alignLeft = left) { time, text ->
+              val timeColor = time?.let { Color(timeColors.getValue(it)).copy(alpha = textAlpha) } ?: Color.Transparent
+              HudText(text, timeColor, size, bold, family, outlineWidth, outlineColor)
             }
           }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Times in even columns, each aligned to its right edge. A shorter row fills the columns nearest to the screen edge;
+ * [cell] gets a null time for an empty place, so that both rows keep their height.
+ */
+@Composable
+private fun TimeGrid(rows: List<List<Pair<HudTime, String>>>, alignLeft: Boolean, cell: @Composable (HudTime?, String) -> Unit) {
+  val columns = rows.maxOfOrNull { it.size } ?: 0
+  Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    repeat(columns) { column ->
+      Column(horizontalAlignment = Alignment.End) {
+        rows.forEach { row ->
+          val entry = row.getOrNull(if (alignLeft) column else column - (columns - row.size))
+          cell(entry?.first, entry?.second ?: " ")
         }
       }
     }
@@ -259,7 +273,7 @@ private fun HudText(
       Text(
         text = text,
         style = TextStyle(
-          color = Color(outlineColor),
+          color = Color(outlineColor).copy(alpha = color.alpha),
           fontSize = size,
           fontWeight = weight,
           fontFamily = family,

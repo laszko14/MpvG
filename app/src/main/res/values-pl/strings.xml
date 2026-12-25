@@ -1270,7 +1270,6 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="hud_bg_opacity">Krycie tła</string>
     <string name="hud_spacing">Odstępy</string>
     <string name="hud_bold">Pogrubienie</string>
-    <string name="hud_contrast">Kontrast tekstu</string>
     <string name="hud_outline_width">Grubość konturu tekstu</string>
     <string name="hud_outline_color">Kolor konturu tekstu</string>
     <string name="hud_font">Czcionka</string>
@@ -1367,7 +1366,7 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="cb_triple_forward_dark">Potrójny do przodu (ciemny)</string>
     <string name="cb_triple_back_summary">10 s, 30 s i 1 min w jednym przycisku. Przytrzymanie 10 s cofa ostatnie przewinięcie i jeszcze 2 s.</string>
     <string name="cb_triple_forward_summary">10 s, 30 s i 1 min w jednym przycisku.</string>
-    <string name="cb_triple_reverted">Cofnięte przewinięcie, −2 s</string>
+    <string name="cb_triple_reverted">Cofnięte przewinięcie, −%1$d s</string>
     <string name="cb_triple_width">Szerokość</string>
     <string name="cb_triple_height">Wysokość</string>
     <string name="cb_triple_text_opacity">Krycie napisów i strzałek</string>
@@ -1460,4 +1459,33 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="hud_corners_note">Wybierz róg i odsuń jego zawartość od krawędzi ekranu.</string>
     <string name="hud_time_to_second_row">Do 2. rzędu</string>
     <string name="hud_time_to_first_row">Do 1. rzędu</string>
+    <string name="hud_text_opacity">Krycie napisów</string>
+    <string name="hud_group_opacity">Przezroczystość</string>
+    <string name="hud_opacity_summary">Tło %1$d%%, napisy %2$d%%</string>
+    <string name="hud_opacity_note">100% to pełny kolor, im mniej, tym bardziej przezroczyste.</string>
+    <string name="hud_bg_summary">Kolor i odstępy</string>
+    <string name="cb_triple_reverted_only">Cofnięte przewinięcie</string>
+    <string name="cb_fields_seek">Pola: czas, napis, strzałki, przytrzymanie</string>
+    <string name="cb_fields_speed">Pola: prędkość, napis, przytrzymanie</string>
+    <string name="cb_fields_pick">Wybierz pole do edycji</string>
+    <string name="cb_field_add">Dodaj pole</string>
+    <string name="cb_field_remove">Usuń to pole</string>
+    <string name="cb_fields_reset">Przywróć domyślne</string>
+    <string name="cb_field_speed">Prędkość</string>
+    <string name="cb_field_forward">Przewiń do przodu o (sekundy)</string>
+    <string name="cb_field_back">Przewiń do tyłu o (sekundy)</string>
+    <string name="cb_field_label">Napis</string>
+    <string name="cb_field_label_note">Puste = napis sam się ustawi: %1$s</string>
+    <string name="cb_field_arrows">Strzałki</string>
+    <string name="cb_field_arrows_none">brak</string>
+    <string name="cb_field_range">Wpisz liczbę od %1$s do %2$s</string>
+    <string name="cb_field_long_press">Długie naciśnięcie</string>
+    <string name="cb_long_same">Jak dotknięcie</string>
+    <string name="cb_long_back">Przewiń do tyłu</string>
+    <string name="cb_long_forward">Przewiń do przodu</string>
+    <string name="cb_long_undo">Cofnij ostatnie przewinięcie</string>
+    <string name="cb_long_undo_extra">I jeszcze do tyłu o (sekundy)</string>
+    <string name="cb_long_bar">Pasek prędkości</string>
+    <string name="cb_long_speed">Ustaw prędkość</string>
+    <string name="cb_long_lua">Skrypt Lua</string>
 </resources>

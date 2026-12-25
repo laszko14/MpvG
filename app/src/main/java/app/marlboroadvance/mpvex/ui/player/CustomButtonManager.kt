@@ -6,6 +6,8 @@ import app.marlboroadvance.mpvex.preferences.AdvancedPreferences
 import app.marlboroadvance.mpvex.preferences.PlayerPreferences
 import app.marlboroadvance.mpvex.ui.preferences.CB_PER_SIDE
 import app.marlboroadvance.mpvex.ui.preferences.CustomButton
+import app.marlboroadvance.mpvex.ui.preferences.PILL_LONG_LUA
+import app.marlboroadvance.mpvex.ui.preferences.pillFields
 import app.marlboroadvance.mpvex.ui.preferences.CustomButtonGrid
 import app.marlboroadvance.mpvex.ui.preferences.parseCustomButtons
 import `is`.xyz.mpv.MPVLib
@@ -181,6 +183,11 @@ class CustomButtonManager(
         MPVLib.command("script-message", "call_button_long_$safeId")
     }
 
+    fun callFieldLongPress(id: String, field: Int) {
+        val safeId = id.replace("-", "_")
+        MPVLib.command("script-message", "call_button_field_${safeId}_$field")
+    }
+
     private fun StringBuilder.processButton(
         btn: CustomButton,
         safeId: String,
@@ -209,6 +216,14 @@ class CustomButtonManager(
                     """.trimIndent()
                 )
                 append("\n")
+            }
+
+            if (btn.isPill) {
+                btn.pillFields.forEachIndexed { i, field ->
+                    if (field.longMode == PILL_LONG_LUA && field.longLua.isNotBlank()) {
+                        append("mp.register_script_message('call_button_field_${safeId}_$i', function()\n${field.longLua}\nend)\n")
+                    }
+                }
             }
 
             if (longPressCommand.isNotBlank()) {

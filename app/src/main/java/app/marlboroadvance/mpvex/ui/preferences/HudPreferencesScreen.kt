@@ -182,6 +182,7 @@ private fun HudFolders(hud: HudPreferences, pages: SettingsPages) {
   val times = HudTime.parse(hud.times.collectAsState().value).flatten()
   val items = HudItem.entries.filter { it != HudItem.TIME && hud.items.getValue(it).enabled.collectAsState().value }
   val bgOpacity by hud.bgOpacityPercent.collectAsState()
+  val textOpacity by hud.textOpacityPercent.collectAsState()
 
   SettingsCard {
     Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
@@ -198,7 +199,7 @@ private fun HudFolders(hud: HudPreferences, pages: SettingsPages) {
     stringResource(R.string.hud_items_title),
     items.map { stringResource(it.labelRes) }.joinToString(", ").ifEmpty { stringResource(R.string.hud_nothing_shown) },
   ) { pages.open(PAGE_ITEMS) }
-  FolderRow(Icons.Outlined.Palette, stringResource(R.string.hud_section_style), stringResource(R.string.cb_colors_summary, bgOpacity)) {
+  FolderRow(Icons.Outlined.Palette, stringResource(R.string.hud_section_style), stringResource(R.string.hud_opacity_summary, bgOpacity, textOpacity)) {
     pages.open(PAGE_STYLE)
   }
   FolderRow(Icons.Outlined.OpenWith, stringResource(R.string.hud_corners_title), stringResource(R.string.hud_corners_summary)) {
@@ -380,16 +381,23 @@ private fun StylePage(hud: HudPreferences, pages: SettingsPages) {
   val bgOpacity by hud.bgOpacityPercent.collectAsState()
   val spacing by hud.spacingDp.collectAsState()
   val bold by hud.bold.collectAsState()
-  val contrast by hud.contrastPercent.collectAsState()
+  val textOpacity by hud.textOpacityPercent.collectAsState()
   val outlineWidth by hud.outlineWidthDp.collectAsState()
   val outlineColor by hud.outlineColor.collectAsState()
   val font by hud.font.collectAsState()
 
+  SettingsCard {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Text(stringResource(R.string.hud_group_opacity), style = MaterialTheme.typography.titleMedium)
+      CbSliderRow(stringResource(R.string.hud_bg_opacity), "$bgOpacity%", bgOpacity, 0..100, hud.bgOpacityPercent::set)
+      CbSliderRow(stringResource(R.string.hud_text_opacity), "$textOpacity%", textOpacity, 10..100, hud.textOpacityPercent::set)
+      SettingsNote(stringResource(R.string.hud_opacity_note))
+    }
+  }
   SettingsGroup(
-    pages, "bg", Icons.Outlined.FormatColorFill, stringResource(R.string.hud_group_bg), stringResource(R.string.cb_colors_summary, bgOpacity),
+    pages, "bg", Icons.Outlined.FormatColorFill, stringResource(R.string.hud_group_bg), stringResource(R.string.hud_bg_summary),
   ) {
     HudColorRow(stringResource(R.string.hud_bg_color), bgColor, hud.bgColor::set)
-    CbSliderRow(stringResource(R.string.hud_bg_opacity), "$bgOpacity%", bgOpacity, 0..100, hud.bgOpacityPercent::set)
     CbSliderRow(stringResource(R.string.hud_spacing), "$spacing dp", spacing, 0..24, hud.spacingDp::set)
   }
   SettingsGroup(
@@ -406,7 +414,6 @@ private fun StylePage(hud: HudPreferences, pages: SettingsPages) {
       }
     }
     CbSwitchRow(stringResource(R.string.hud_bold), null, bold, hud.bold::set)
-    CbSliderRow(stringResource(R.string.hud_contrast), "$contrast%", contrast, 40..100, hud.contrastPercent::set)
   }
   SettingsGroup(
     pages,

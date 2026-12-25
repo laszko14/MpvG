@@ -4,6 +4,11 @@ import app.marlboroadvance.mpvex.ui.player.controls.gestureValueLabel
 import app.marlboroadvance.mpvex.ui.preferences.CB_KIND_SEEK_BACK
 import app.marlboroadvance.mpvex.ui.preferences.CB_KIND_SEEK_FORWARD
 import app.marlboroadvance.mpvex.ui.preferences.CB_KIND_SPEED
+import app.marlboroadvance.mpvex.ui.preferences.CustomButton
+import app.marlboroadvance.mpvex.ui.preferences.PILL_LONG_LUA
+import app.marlboroadvance.mpvex.ui.preferences.PILL_LONG_UNDO
+import app.marlboroadvance.mpvex.ui.preferences.PILL_LONG_VALUE
+import app.marlboroadvance.mpvex.ui.preferences.pillFields
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
@@ -509,23 +514,42 @@ class PlayerViewModel(
         showButtonBubble(gestureValueLabel(kind, value))
     }
 
-    /** Pole potrójnego przycisku: przewinięcie o podaną liczbę sekund. */
-    fun tripleButtonTap(forward: Boolean, seconds: Int) =
-        gestureButtonChoose(if (forward) CB_KIND_SEEK_FORWARD else CB_KIND_SEEK_BACK, seconds.toFloat())
+    /** Dotknięcie pola potrójnego przycisku. */
+    fun tripleButtonTap(button: CustomButton, field: Int) {
+        val seconds = button.pillFields.getOrNull(field)?.value ?: return
+        gestureButtonChoose(if (button.isTripleForward) CB_KIND_SEEK_FORWARD else CB_KIND_SEEK_BACK, seconds)
+    }
 
     /** Prędkość z poczwórnego przycisku. Pasek sam pokazuje wartość, więc komunikat jest tylko po dotknięciu pola. */
     fun quadSpeedChoose(value: Float, announce: Boolean) =
         if (announce) gestureButtonChoose(CB_KIND_SPEED, value) else setPlaybackSpeed(value)
 
-    /** Długie naciśnięcie pola −10 s: cofa ostatnie przewinięcie i jeszcze 2 s. */
-    fun tripleButtonLongPress() {
+    /** Przytrzymanie pola potrójnego albo poczwórnego przycisku (pasek prędkości otwiera sam przycisk). */
+    fun pillFieldLongPress(button: CustomButton, field: Int) {
+        val f = button.pillFields.getOrNull(field) ?: return
+        when (f.longMode) {
+            PILL_LONG_VALUE -> when {
+                button.isQuad -> gestureButtonChoose(CB_KIND_SPEED, f.longValue)
+                f.longValue < 0f -> gestureButtonChoose(CB_KIND_SEEK_BACK, -f.longValue)
+                else -> gestureButtonChoose(CB_KIND_SEEK_FORWARD, f.longValue)
+            }
+            PILL_LONG_UNDO -> undoSeek(f.longValue.toInt())
+            PILL_LONG_LUA -> _customButtonManager.callFieldLongPress(button.id, field)
+            else -> if (button.isTriple) tripleButtonTap(button, field)
+        }
+    }
+
+    /** Cofa ostatnie przewinięcie i jeszcze [extraSeconds]. */
+    private fun undoSeek(extraSeconds: Int) {
         viewModelScope.launch(Dispatchers.IO) {
             // Bez wcześniejszego przewinięcia revert-seek nic nie robi
             runCatching { MPVLib.command("revert-seek") }
-            runCatching { MPVLib.command("seek", "-2") }
+            if (extraSeconds > 0) runCatching { MPVLib.command("seek", "-$extraSeconds") }
         }
         if (playerPreferences.showSeekBarWhenSeeking.get()) showSeekBar()
-        showButtonBubble(host.context.getString(R.string.cb_triple_reverted))
+        showButtonBubble(
+            if (extraSeconds > 0) host.context.getString(R.string.cb_triple_reverted, extraSeconds) else host.context.getString(R.string.cb_triple_reverted_only),
+        )
     }
 
     private fun showButtonBubble(text: String) {

@@ -1257,6 +1257,7 @@ private fun buildXmlExport(slots: List<CustomButton?>, grid: CustomButtonGrid): 
             sb.appendLine("    <gap>${button.gapDp}</gap>")
             sb.appendLine("    <label>${button.labelDp}</label>")
             sb.appendLine("    <barOpacity>${button.barOpacityPercent}</barOpacity>")
+            if (button.fields.isNotEmpty()) sb.appendLine("    <fields><![CDATA[${encodePillFields(button.fields)}]]></fields>")
             sb.appendLine("    <sizePercent>${button.sizePercent}</sizePercent>")
             sb.appendLine("    <opacityPercent>${button.opacityPercent}</opacityPercent>")
             sb.appendLine("    <shape>${button.shape}</shape>")
@@ -1305,6 +1306,7 @@ private fun parseXmlImport(xmlContent: String): Pair<List<CustomButton?>, Custom
 
         val x = buttonMatch.groupValues[2]
         val d = CustomButton(title = "", content = "")
+        val kind = tag(x, "kind")?.takeIf { it in CB_READY_KINDS } ?: CB_KIND_LUA
         slots[slotIndex] = CustomButton(
             id = tag(x, "id")?.let { unescapeXml(it) } ?: UUID.randomUUID().toString(),
             title = tag(x, "title")?.let { unescapeXml(it) } ?: "",
@@ -1338,7 +1340,8 @@ private fun parseXmlImport(xmlContent: String): Pair<List<CustomButton?>, Custom
             hitCols = (tag(x, "hitCols")?.toIntOrNull() ?: 1).coerceIn(1, 6),
             hitRows = (tag(x, "hitRows")?.toIntOrNull() ?: 1).coerceIn(1, 6),
             autoHideSec = (tag(x, "autoHideSec")?.toIntOrNull() ?: 0).coerceIn(0, 60),
-            kind = tag(x, "kind")?.takeIf { it in CB_READY_KINDS } ?: CB_KIND_LUA,
+            kind = kind,
+            fields = if (kind in CB_TRIPLE_KINDS || kind == CB_KIND_QUAD_SPEED) decodePillFields(cdata(x, "fields"), kind == CB_KIND_QUAD_SPEED) else emptyList(),
         )
     }
 
