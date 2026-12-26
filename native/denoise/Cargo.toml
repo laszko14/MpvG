@@ -1,0 +1,23 @@
+[package]
+name = "mpvg_denoise"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "DeepFilterNet3 as a LADSPA plugin for the player, see README.md"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# The model itself is a part of this crate (feature "default-model")
+deep_filter = { git = "https://github.com/Rikorose/DeepFilterNet", rev = "7b14b895fe7fc42cab72b4a4c1e49c982bd6404b", default-features = false, features = ["tract", "default-model"] }
+ndarray = "0.15"
+realfft = "3.3"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+# Not "abort": a panic in the model must not take the player down, see `Engine::process`
+panic = "unwind"

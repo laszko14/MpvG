@@ -1,9 +1,6 @@
 package app.marlboroadvance.mpvex.ui.player
 
-import android.content.Context
-import android.util.Log
 import app.marlboroadvance.mpvex.preferences.DialoguePresets
-import java.io.File
 import java.util.Locale
 import kotlin.math.abs
 
@@ -11,27 +8,23 @@ import kotlin.math.abs
  * Builds the audio filter graph of the dialogue enhancers. Applying it to mpv is the job of [DialogueManager].
  *
  * Four independent enhancers in one graph, in this order:
- *  1. noise: RNNoise (`arnndn`), first, because everything after it would amplify the noise as well,
+ *  1. noise: DeepFilterNet3 (`ladspa`), first, because everything after it would amplify the noise as well,
  *  2. voice: pulls out what both stereo channels share (usually speech) and lowers the rest,
  *  3. clarity: less boom at 250 Hz, more presence at 2.8 kHz while there is signal, less harsh "s" at 7 kHz,
  *  4. loudness: compressor with make-up gain,
  * and a limiter that always comes last.
  */
 object DialogueEnhancer {
-  private const val TAG = "DialogueEnhancer"
-  private const val MODEL_ASSET = "dialogue/mp.rnnn"
-  private const val MODEL_DIR = "dialogue"
-  private const val MODEL_FILE = "mp.rnnn"
-
-  /** What the user chose. A null means that the enhancer is off. Strengths are preference values (tenths). */
+  /** What the user chose. A null means that the enhancer is off. Voice and clarity are preference values (tenths). */
   data class Settings(
     val voiceStrength: Int?,
     val clarityStrength: Int?,
     val loudnessLevel: Int?,
     val boostDb: Int,
-    val noiseLevel: Int?,
+    val noiseDb: Int?,
+    val protectMusic: Boolean,
   ) {
-    val isOff get() = voiceStrength == null && clarityStrength == null && loudnessLevel == null && noiseLevel == null
+    val isOff get() = voiceStrength == null && clarityStrength == null && loudnessLevel == null && noiseDb == null
   }
 
   /** A filter option that can be changed while playing with `af-command`. */
@@ -50,15 +43,21 @@ object DialogueEnhancer {
     val structure: String,
     val live: List<LiveOption>,
     val boostDb: Double,
-  )
+  ) {
+    val denoises get() = live.any { it.filter == "ladspa" }
+  }
 
-  /** The graph for [settings], or null when everything is off. [channels] is the decoder's channel count. */
+  /**
+   * The graph for [settings], or null when there is nothing to do. [channels] is the decoder's channel count,
+   * [denoiserPath] the plugin from [DenoiseNative], or null when it does not work.
+   */
   fun build(
     settings: Settings,
     channels: Int,
-    model: String?,
+    denoiserPath: String?,
   ): Graph? {
-    if (settings.isOff) return null
+    val noiseOff = settings.noiseDb == null || denoiserPath == null
+    if (settings.copy(noiseDb = settings.noiseDb.takeUnless { noiseOff }).isOff) return null
     val chain = mutableListOf<String>()
     val structure = mutableListOf<String>()
     val live = mutableListOf<LiveOption>()
@@ -93,14 +92,16 @@ object DialogueEnhancer {
       )
     }
 
-    settings.noiseLevel?.let { level ->
-      fixed(
-        if (model != null) {
-          "arnndn=m=$model:mix=${byLevel(level, "0.5", "0.75", "0.95")}"
-        } else {
-          "afftdn=nr=${byLevel(level, "10", "18", "28")}:nf=-30:tn=1:gs=3"
-        },
-      )
+    if (settings.noiseDb != null && denoiserPath != null) {
+      // The plugin works at 48 kHz only. `latency=1` takes its delay out again, so the picture stays in sync.
+      val plugin = if (channels == 1) "dfn3_mono" else "dfn3_stereo"
+      val filter = "aformat=sample_fmts=fltp:sample_rates=48000,ladspa=file=$denoiserPath:plugin=$plugin:latency=1"
+      val limitDb = settings.noiseDb.toDouble()
+      val protect = if (settings.protectMusic) 1.0 else 0.0
+      chain += "$filter:controls=c0=${num(limitDb)}|c1=${num(protect)}"
+      structure += filter
+      live += LiveOption("ladspa", "c0", limitDb)
+      live += LiveOption("ladspa", "c1", protect)
     }
 
     // In mono everything is "shared by both channels", so the filter would only make it louder
@@ -179,31 +180,4 @@ object DialogueEnhancer {
       medium + (strong - medium) * ((strength - mid) / (high - mid)).coerceIn(0.0, 1.0)
     }
   }
-
-  /**
-   * Path of the bundled RNNoise model in the app's files dir (copied from assets when missing), or null when it
-   * is not usable. A path with characters that are special in a filter graph is rejected.
-   */
-  fun modelPath(context: Context): String? =
-    try {
-      val file = File(File(context.filesDir, MODEL_DIR), MODEL_FILE)
-      if (!file.isFile || file.length() == 0L) {
-        file.parentFile?.mkdirs()
-        context.assets.open(MODEL_ASSET).use { input ->
-          file.outputStream().use { output -> input.copyTo(output) }
-        }
-      }
-      val path = file.absolutePath
-      if (!file.isFile || file.length() == 0L) {
-        null
-      } else if (path.any { it in ":,[]'\\;= " }) {
-        Log.w(TAG, "Model path has characters that are not allowed in a filter graph: $path")
-        null
-      } else {
-        path
-      }
-    } catch (e: Exception) {
-      Log.w(TAG, "Could not prepare the denoising model", e)
-      null
-    }
 }

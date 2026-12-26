@@ -39,9 +39,19 @@ class AudioPreferences(
   val dialogueClarityStrength =
     preferenceStore.getInt("audio_dialogue_clarity_strength", DialoguePresets.CLARITY[defaultDialogueLevel - 1])
 
-  /** Noise removal (RNNoise), level 1..3. */
+  /** Noise removal (DeepFilterNet3): by how many dB at most, see [DialoguePresets.NOISE_DB]. */
   val dialogueNoiseEnabled = preferenceStore.getBoolean("audio_dialogue_noise", legacyDialogueLevel > 0)
-  val dialogueNoiseLevel = preferenceStore.getInt("audio_dialogue_noise_level", defaultDialogueLevel)
+  val dialogueNoiseDb =
+    preferenceStore.getInt(
+      "audio_dialogue_noise_db",
+      // Up to 0.64 there were three levels only
+      DialoguePresets.NOISE_DB[
+        preferenceStore.getInt("audio_dialogue_noise_level", defaultDialogueLevel).get().coerceIn(1, 3) - 1,
+      ],
+    )
+
+  /** Music counts as noise for the model; this turns it down by 3 dB at most. */
+  val dialogueProtectMusic = preferenceStore.getBoolean("audio_dialogue_protect_music", true)
 
   val dialogueSwitches =
     listOf(dialogueVoiceEnabled, dialogueLoudnessEnabled, dialogueClarityEnabled, dialogueNoiseEnabled)
@@ -69,10 +79,14 @@ enum class AudioChannels(
   ReverseStereo(R.string.pref_audio_channels_stereo_reversed, "af", "pan=[stereo|c0=c1|c1=c0]"),
 }
 
-/** Slider values (in tenths) of the weak, medium and strong preset. The first and last one are the slider's limits. */
+/**
+ * Slider values (in tenths, noise in dB) of the weak, medium and strong preset. The first and last one are the
+ * slider's limits.
+ */
 object DialoguePresets {
   val VOICE = listOf(5, 15, 30)
   val CLARITY = listOf(10, 20, 30)
+  val NOISE_DB = listOf(6, 9, 12)
   const val MAX_BOOST_DB = 6
 }
 

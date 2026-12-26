@@ -30,6 +30,7 @@ import app.marlboroadvance.mpvex.presentation.Screen
 import app.marlboroadvance.mpvex.ui.utils.LocalBackStack
 import kotlinx.serialization.Serializable
 import me.zhanghai.compose.preference.ListPreference
+import me.zhanghai.compose.preference.Preference
 import me.zhanghai.compose.preference.ProvidePreferenceLocals
 import me.zhanghai.compose.preference.SliderPreference
 import app.marlboroadvance.mpvex.ui.preferences.components.SwitchPreference
@@ -183,6 +184,18 @@ object AudioPreferencesScreen : Screen {
             },
             onSliderValueChange = { preferences.volumeBoostCap.set(it.toInt()) },
             sliderValue = volumeBoostCap.toFloat(),
+          )
+
+          PreferenceDivider()
+          Preference(
+            title = { Text(stringResource(R.string.denoise_test_title)) },
+            summary = {
+              Text(
+                stringResource(R.string.denoise_test_summary),
+                color = MaterialTheme.colorScheme.outline,
+              )
+            },
+            onClick = { backstack.add(DenoiseTestScreen) },
           )
             }
           }

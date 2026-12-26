@@ -42,8 +42,11 @@ class DialogueManager(
 
   /** A chain that mpv rejected; not tried again until the next file. */
   private var rejectedChain: String? = null
-  private var modelRejected = false
-  private var fallbackShown = false
+
+  /** mpv refused the denoiser; the other enhancers then work without it. */
+  private var denoiserRefused = false
+  private var denoiserErrorShown = false
+  private var pauseShown = false
   // Set on the mpv event thread, read on the main thread
   @Volatile private var fileLoaded = false
   @Volatile private var seeked = false
@@ -55,10 +58,25 @@ class DialogueManager(
       return
     }
     started = true
+    if (audioPreferences.dialogueEnabled.get() && audioPreferences.dialogueNoiseEnabled.get()) {
+      // Loading the model takes a while, so start before the film does. Most streams are stereo.
+      scope.launch(Dispatchers.IO) { DenoiseNative.pluginPath(context, 2) }
+    }
     scope.launch {
       for (request in requests) {
         apply()
         delay(MIN_UPDATE_INTERVAL_MS)
+      }
+    }
+    MPVLib.propFloat["speed"].onEach { speed -> if (speed != null) DenoiseNative.onSpeed(speed.toDouble()) }.launchIn(scope)
+    scope.launch {
+      while (true) {
+        delay(PAUSE_CHECK_MS)
+        DenoiseNative.checkPaused(active = applied?.denoises == true)
+        if (DenoiseNative.paused.value && !pauseShown) {
+          pauseShown = true
+          onShowText(context.getString(R.string.dialogue_noise_paused))
+        }
       }
     }
     with(audioPreferences) {
@@ -72,7 +90,8 @@ class DialogueManager(
         dialogueClarityEnabled.changes(),
         dialogueClarityStrength.changes(),
         dialogueNoiseEnabled.changes(),
-        dialogueNoiseLevel.changes(),
+        dialogueNoiseDb.changes(),
+        dialogueProtectMusic.changes(),
       )
     }.onEach { requests.trySend(Unit) }
       .launchIn(scope)
@@ -105,7 +124,8 @@ class DialogueManager(
         clarityStrength = dialogueClarityStrength.get().takeIf { on && dialogueClarityEnabled.get() },
         loudnessLevel = dialogueLoudnessLevel.get().takeIf { on && dialogueLoudnessEnabled.get() },
         boostDb = dialogueLoudnessBoost.get(),
-        noiseLevel = dialogueNoiseLevel.get().takeIf { on && dialogueNoiseEnabled.get() },
+        noiseDb = dialogueNoiseDb.get().takeIf { on && dialogueNoiseEnabled.get() },
+        protectMusic = dialogueProtectMusic.get(),
       )
     }
 
@@ -113,6 +133,7 @@ class DialogueManager(
     if (fileLoaded) {
       fileLoaded = false
       rejectedChain = null
+      pauseShown = false
       if (applied != null && !isInMpv()) {
         applied = null
         storedChain = null
@@ -124,13 +145,15 @@ class DialogueManager(
     val settings = settings()
     // Unknown before the first file; most streams are stereo
     val channels = runCatching { MPVLib.getPropertyInt("audio-params/channel-count") }.getOrNull()?.takeIf { it > 0 } ?: 2
-    val model =
-      if (settings.noiseLevel != null && !modelRejected) {
-        withContext(Dispatchers.IO) { DialogueEnhancer.modelPath(context) }
-      } else {
+    val denoiserPath =
+      if (settings.noiseDb == null || denoiserRefused) {
         null
+      } else {
+        // Anything above stereo is mixed down before the denoiser
+        withContext(Dispatchers.IO) { DenoiseNative.pluginPath(context, channels.coerceAtMost(2)) }
       }
-    val graph = DialogueEnhancer.build(settings, channels, model)
+    if (settings.noiseDb != null && denoiserPath == null) showDenoiserError()
+    val graph = DialogueEnhancer.build(settings, channels, denoiserPath)
     val current = applied
 
     when {
@@ -143,7 +166,7 @@ class DialogueManager(
       }
       graph.chain == rejectedChain -> Unit
       current == null || current.structure != graph.structure || (afterSeek && storedChain != graph.chain) ->
-        replace(settings, channels, model, graph)
+        replace(settings, channels, graph)
       else -> update(current, graph)
     }
   }
@@ -151,14 +174,14 @@ class DialogueManager(
   private fun replace(
     settings: DialogueEnhancer.Settings,
     channels: Int,
-    model: String?,
     graph: DialogueEnhancer.Graph,
   ) {
     var result: DialogueEnhancer.Graph? = graph.takeIf { add(it) }
-    if (result == null && model != null) {
-      // Perhaps only the denoiser with the model is refused: try the weaker one without a model
+    if (result == null && graph.denoises) {
+      // Perhaps only the denoiser is refused
       result = DialogueEnhancer.build(settings, channels, null)?.takeIf { add(it) }
-      modelRejected = result != null
+      denoiserRefused = result != null
+      if (denoiserRefused) showDenoiserError()
     }
     if (result == null) {
       rejectedChain = graph.chain
@@ -167,10 +190,12 @@ class DialogueManager(
     }
     applied = result
     storedChain = result.chain
-    if (settings.noiseLevel != null && "afftdn" in result.chain && !fallbackShown) {
-      fallbackShown = true
-      onShowText(context.getString(R.string.dialogue_fallback_note))
-    }
+  }
+
+  private fun showDenoiserError() {
+    if (denoiserErrorShown) return
+    denoiserErrorShown = true
+    onShowText(context.getString(R.string.dialogue_noise_error))
   }
 
   /** Changes only the values that differ, in the running graph. */
@@ -215,6 +240,7 @@ class DialogueManager(
   private companion object {
     const val TAG = "DialogueManager"
     const val MIN_UPDATE_INTERVAL_MS = 80L
+    const val PAUSE_CHECK_MS = 1000L
     const val BOOST_STEP_DB = 0.25
     const val BOOST_STEP_MS = 20L
   }

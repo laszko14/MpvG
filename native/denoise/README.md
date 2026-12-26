@@ -1,0 +1,20 @@
+# Usuwanie szumu DeepFilterNet3
+
+`app/src/main/jniLibs/arm64-v8a/libmpvg_denoise.so` powstaje z tego folderu. Jedna biblioteka ma dwa wejścia:
+
+- **LADSPA** (`src/ladspa.rs`): wtyczki `dfn3_mono` i `dfn3_stereo` dla filtra `ladspa` w mpv. Kontrolka `c0` to limit
+  tłumienia w dB (0-24), `c1` = 1 oszczędza muzykę (`src/music.rs`: tłumi ją najwyżej o 3 dB). Działa
+  tylko przy 48 kHz, opóźnienie (1919 próbek) zgłasza przez port `latency`.
+- **JNI** (`src/jni.rs`): `DenoiseNative.kt`, czyli wczytanie modelu przed filmem i test szybkości.
+
+Obie strony korzystają z tego samego wczytanego modelu, więc nowy filtr (np. po przewinięciu) powstaje od razu.
+**Ochrona przed zacinaniem** (`src/guard.rs`): gdy model zajmuje ponad 80% dostępnego czasu, odpoczywa od 5 do 60 s, a dźwięk
+leci bez zmian. Po zwolnieniu filmu wraca od razu. Prędkość podaje `DenoiseNative.onSpeed`. Testy: `rustc --test --edition 2021 -o /tmp/guard src/guard.rs && /tmp/guard`.
+Gdy model zawiedzie, wtyczka przepuszcza dźwięk bez zmian.
+
+- **Model:** DeepFilterNet3 z repozytorium Rikorose/DeepFilterNet (commit w `Cargo.toml`), wbudowany w bibliotekę.
+  Nie używać wersji „low latency”: przy limicie tłumienia daje echo.
+- **Budowanie:** `ANDROID_NDK=/ścieżka/android-ndk-r29 native/denoise/build.sh` (Rust z celem `aarch64-linux-android`).
+  Potrzebny jest `Cargo.lock` z repozytorium, nowsze wersje bibliotek się nie kompilują.
+- **Wymaga** filtra `ladspa`, czyli `libavfilter.so` z `buildscripts/libavfilter`.
+- **Licencja:** DeepFilterNet na MIT lub Apache 2.0.

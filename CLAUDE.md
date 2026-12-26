@@ -13,6 +13,8 @@
 - Przyciski Lua: `J/ui/player/CustomButtonManager.kt`, `J/ui/preferences/CustomButtonScreen.kt` (ok. 1400), `CustomButtonPage.kt`; pola potrójnych i poczwórnego guzika: `PillFields.kt`, `PillFieldsGroup.kt`; foldery ustawień: `SettingsFolders.kt`.
 - Flagi funkcji: `J/config/FeatureFlags.kt`. `JELLYFIN` i `WEB_SHARE` niczego nie bramkują.
 - Baza Room: `J/database/MpvExDatabase.kt` (wersja 13), schematy w `app/schemas/`, migracje w `J/di/DatabaseModule.kt`. Zmiana schematu = podbicie wersji, nowa migracja i nowy plik schematu.
+- libavfilter: `app/src/main/jniLibs/arm64-v8a/libavfilter.so` zastępuje plik z `.aar` (dochodzi filtr `ladspa`). Po zmianie `.aar` trzeba go przebudować: `buildscripts/libavfilter/README.md`.
+- Usuwanie szumu DeepFilterNet3: `native/denoise/` (Rust, wtyczka dla filtra `ladspa` i JNI), `J/ui/player/DenoiseNative.kt`. Zmiana w Rust = przebudowa `libmpvg_denoise.so`: `native/denoise/README.md`.
 - Teksty: każdy nowy tekst w `res/values` (EN) i `res/values-pl` (PL).
 - Pomijaj bez potrzeby: `website/`, `fastlane/`, `app/libs/*.aar`.
 

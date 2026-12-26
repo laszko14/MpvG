@@ -510,6 +510,13 @@ object SearchablePreferences {
                 categoryRes = R.string.pref_audio,
                 screen = AudioPreferencesScreen,
             ))
+            add(SearchablePreference(
+                titleRes = R.string.denoise_test_title,
+                summaryRes = R.string.denoise_test_summary,
+                keywords = listOf("noise", "denoise", "deepfilternet", "test", "speed", "szum"),
+                categoryRes = R.string.pref_audio,
+                screen = DenoiseTestScreen,
+            ))
 
             // Advanced preferences
             add(SearchablePreference(

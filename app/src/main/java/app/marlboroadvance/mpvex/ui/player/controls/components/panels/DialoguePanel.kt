@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +29,7 @@ import app.marlboroadvance.mpvex.preferences.DialoguePresets
 import app.marlboroadvance.mpvex.preferences.preference.Preference
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.presentation.components.SliderItem
+import app.marlboroadvance.mpvex.ui.player.DenoiseNative
 import app.marlboroadvance.mpvex.ui.theme.spacing
 import org.koin.compose.koinInject
 
@@ -49,7 +51,9 @@ fun DialoguePanel(
   val clarityOn by preferences.dialogueClarityEnabled.collectAsState()
   val clarity by preferences.dialogueClarityStrength.collectAsState()
   val noiseOn by preferences.dialogueNoiseEnabled.collectAsState()
-  val noise by preferences.dialogueNoiseLevel.collectAsState()
+  val noise by preferences.dialogueNoiseDb.collectAsState()
+  val protectMusic by preferences.dialogueProtectMusic.collectAsState()
+  val noisePaused by DenoiseNative.paused.collectAsState()
   val normalization by preferences.volumeNormalization.collectAsState()
 
   val switches = preferences.dialogueSwitches
@@ -106,7 +110,7 @@ fun DialoguePanel(
           LEVELS.firstOrNull {
             allOn &&
               loudness == it &&
-              noise == it &&
+              noise == DialoguePresets.NOISE_DB[it - 1] &&
               voice == DialoguePresets.VOICE[it - 1] &&
               clarity == DialoguePresets.CLARITY[it - 1]
           },
@@ -114,7 +118,7 @@ fun DialoguePanel(
           preferences.dialogueVoiceStrength.set(DialoguePresets.VOICE[it - 1])
           preferences.dialogueClarityStrength.set(DialoguePresets.CLARITY[it - 1])
           preferences.dialogueLoudnessLevel.set(it)
-          preferences.dialogueNoiseLevel.set(it)
+          preferences.dialogueNoiseDb.set(DialoguePresets.NOISE_DB[it - 1])
           switches.forEach { switch -> switch.set(true) }
           preferences.dialogueEnabled.set(true)
         },
@@ -181,7 +185,34 @@ fun DialoguePanel(
         checked = enabled && noiseOn,
         onCheckedChange = { setSwitch(preferences.dialogueNoiseEnabled, it) },
       ) {
-        LevelChips(selected = noise, onSelect = { preferences.dialogueNoiseLevel.set(it) })
+        LevelChips(
+          selected = LEVELS.firstOrNull { noise == DialoguePresets.NOISE_DB[it - 1] },
+          onSelect = { preferences.dialogueNoiseDb.set(DialoguePresets.NOISE_DB[it - 1]) },
+        )
+        SliderItem(
+          label = stringResource(R.string.dialogue_noise_strength),
+          value = noise,
+          valueText = "$noise dB",
+          onChange = { preferences.dialogueNoiseDb.set(it) },
+          min = DialoguePresets.NOISE_DB.first(),
+          max = DialoguePresets.NOISE_DB.last(),
+        )
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium),
+          modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.spacing.medium),
+        ) {
+          Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.dialogue_protect_music), style = MaterialTheme.typography.bodyLarge)
+            Text(
+              stringResource(R.string.dialogue_protect_music_desc),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          Switch(checked = protectMusic, onCheckedChange = { preferences.dialogueProtectMusic.set(it) })
+        }
+        if (noisePaused) Note(R.string.dialogue_noise_paused, MaterialTheme.colorScheme.error)
       }
       Note(R.string.dialogue_note)
     }
