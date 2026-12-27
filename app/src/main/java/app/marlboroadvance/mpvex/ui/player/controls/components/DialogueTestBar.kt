@@ -49,9 +49,9 @@ fun DialogueTestBar(
           Text(
             stringResource(
               R.string.dialogue_test_step,
-              running.step.ordinal + 1,
-              DialogueTest.Step.entries.size,
-              stringResource(running.step.title),
+              running.index + 1,
+              DialogueTest.STEPS.size,
+              DialogueTest.STEPS[running.index].title(),
             ),
             style = MaterialTheme.typography.titleSmall,
             modifier = Modifier.weight(1f),
@@ -62,4 +62,15 @@ fun DialogueTestBar(
       }
     }
   }
+}
+
+/** For example "Czytelna mowa, mocno" or "Wszystkie naraz, 3×". */
+@Composable
+fun DialogueTest.Step.title(): String {
+  val level = level?.let { listOf(R.string.dialogue_weak, R.string.dialogue_medium, R.string.dialogue_strong)[it - 1] }
+  return listOfNotNull(
+    stringResource(kind.title),
+    level?.let { stringResource(it).lowercase() },
+    "${speed.toInt()}×".takeIf { speed > 1 },
+  ).joinToString(", ")
 }

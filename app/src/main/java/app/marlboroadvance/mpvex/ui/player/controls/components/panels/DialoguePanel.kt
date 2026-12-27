@@ -33,6 +33,7 @@ import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.presentation.components.SliderItem
 import app.marlboroadvance.mpvex.ui.player.DenoiseNative
 import app.marlboroadvance.mpvex.ui.player.DialogueTest
+import app.marlboroadvance.mpvex.ui.player.controls.components.title
 import app.marlboroadvance.mpvex.ui.theme.spacing
 import org.koin.compose.koinInject
 
@@ -253,7 +254,7 @@ private fun TestReport(
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
         modifier = Modifier.fillMaxWidth().padding(vertical = MaterialTheme.spacing.extraSmall),
       ) {
-        Text(stringResource(result.step.title), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(result.step.title(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Text(
           stringResource(result.verdict.text),
           style = MaterialTheme.typography.bodyMedium,
