@@ -28,12 +28,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.preferences.AudioChannels
-import app.marlboroadvance.mpvex.preferences.AudioFilterLabels
 import app.marlboroadvance.mpvex.preferences.AudioPreferences
+import app.marlboroadvance.mpvex.ui.player.applyAudioChannels
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.ui.player.TrackNode
 import app.marlboroadvance.mpvex.ui.theme.spacing
-import `is`.xyz.mpv.MPVLib
 import kotlinx.collections.immutable.ImmutableList
 import org.koin.compose.koinInject
 
@@ -107,19 +106,7 @@ fun AudioTracksSheet(
           items(AudioChannels.entries) {
             FilterChip(
               selected = audioChannels == it,
-              onClick = {
-                audioPreferences.audioChannels.set(it)
-                // Reversed stereo is a labeled filter, so toggling it leaves other audio filters untouched
-                runCatching { MPVLib.command("af", "remove", "@${AudioFilterLabels.REVERSE}") }
-                if (it == AudioChannels.ReverseStereo) {
-                  MPVLib.setPropertyString(AudioChannels.AutoSafe.property, AudioChannels.AutoSafe.value)
-                  runCatching {
-                    MPVLib.command("af", "add", "@${AudioFilterLabels.REVERSE}:${AudioChannels.ReverseStereo.value}")
-                  }
-                } else {
-                  MPVLib.setPropertyString(it.property, it.value)
-                }
-              },
+              onClick = { audioPreferences.applyAudioChannels(it) },
               label = { Text(text = stringResource(id = it.title)) },
               leadingIcon = null,
             )

@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.marlboroadvance.mpvex.R
+import app.marlboroadvance.mpvex.preferences.AudioChannels
 import app.marlboroadvance.mpvex.preferences.AudioPreferences
 import app.marlboroadvance.mpvex.preferences.DialoguePresets
 import app.marlboroadvance.mpvex.preferences.preference.Preference
@@ -33,6 +34,7 @@ import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.presentation.components.SliderItem
 import app.marlboroadvance.mpvex.ui.player.DenoiseNative
 import app.marlboroadvance.mpvex.ui.player.DialogueTest
+import app.marlboroadvance.mpvex.ui.player.applyAudioChannels
 import app.marlboroadvance.mpvex.ui.player.controls.components.title
 import app.marlboroadvance.mpvex.ui.theme.spacing
 import org.koin.compose.koinInject
@@ -60,6 +62,7 @@ fun DialoguePanel(
   val noisePreference = preferences.noiseDb(classic)
   val noise by noisePreference.collectAsState()
   val noiseLevels = DialoguePresets.noiseDb(classic)
+  val audioChannels by preferences.audioChannels.collectAsState()
   val protectMusic by preferences.dialogueProtectMusic.collectAsState()
   val noisePaused by DenoiseNative.paused.collectAsState()
   val testState by test.state.collectAsState()
@@ -124,6 +127,13 @@ fun DialoguePanel(
       )
       Note(if (classic) R.string.dialogue_sound_classic_desc else R.string.dialogue_sound_new_desc)
       if (noisePaused) Note(R.string.dialogue_noise_paused, MaterialTheme.colorScheme.error)
+      SwitchRow(
+        title = R.string.dialogue_mono,
+        description = R.string.dialogue_mono_desc,
+        checked = audioChannels == AudioChannels.Mono,
+        onChange = { preferences.applyAudioChannels(if (it) AudioChannels.Mono else AudioChannels.AutoSafe) },
+      )
+      HorizontalDivider(Modifier.padding(vertical = MaterialTheme.spacing.smaller))
       val allOn = enabled && voiceOn && loudnessOn && clarityOn && noiseOn
       Text(
         stringResource(R.string.dialogue_all),
@@ -224,21 +234,12 @@ fun DialoguePanel(
         )
         // The voice in front turns the music down anyway
         if (classic || !voiceOn) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.spacing.medium),
-          ) {
-            Column(Modifier.weight(1f)) {
-              Text(stringResource(R.string.dialogue_protect_music), style = MaterialTheme.typography.bodyLarge)
-              Text(
-                stringResource(R.string.dialogue_protect_music_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-            Switch(checked = protectMusic, onCheckedChange = { preferences.dialogueProtectMusic.set(it) })
-          }
+          SwitchRow(
+            title = R.string.dialogue_protect_music,
+            description = R.string.dialogue_protect_music_desc,
+            checked = protectMusic,
+            onChange = { preferences.dialogueProtectMusic.set(it) },
+          )
         }
       }
       HorizontalDivider(Modifier.padding(vertical = MaterialTheme.spacing.smaller))
@@ -352,6 +353,30 @@ private fun Chips(
         label = { Text(stringResource(label), maxLines = 1) },
       )
     }
+  }
+}
+
+@Composable
+private fun SwitchRow(
+  title: Int,
+  description: Int,
+  checked: Boolean,
+  onChange: (Boolean) -> Unit,
+) {
+  Row(
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium),
+    modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.spacing.medium),
+  ) {
+    Column(Modifier.weight(1f)) {
+      Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
+      Text(
+        stringResource(description),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+    Switch(checked = checked, onCheckedChange = onChange)
   }
 }
 

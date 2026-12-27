@@ -1104,6 +1104,8 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="dialogue_sound_new_desc">Oddziela głos od muzyki i efektów. Najwyraźniejsze dialogi.</string>
     <string name="dialogue_sound_classic_desc">Wcześniejsze, łagodniejsze brzmienie. Muzyka zostaje.</string>
     <string name="dialogue_voice_new_desc">Ścisza muzykę i efekty, głos zostaje.</string>
+    <string name="dialogue_mono">Mono</string>
+    <string name="dialogue_mono_desc">Ten sam dźwięk w obu słuchawkach. Działa też bez ulepszaczy.</string>
     <string name="dialogue_voice">Głos na wierzch</string>
     <string name="dialogue_voice_desc">Wysuwa rozmowę przed muzykę i efekty. W mono nic nie daje.</string>
     <string name="dialogue_voice_strength">Siła głosu</string>

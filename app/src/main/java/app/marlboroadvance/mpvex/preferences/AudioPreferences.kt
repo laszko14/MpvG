@@ -92,6 +92,14 @@ enum class AudioChannels(
   Stereo(R.string.pref_audio_channels_stereo, "audio-channels", "stereo"),
   // Applied as the labeled audio filter [AudioFilterLabels.REVERSE] so it does not replace other filters.
   ReverseStereo(R.string.pref_audio_channels_stereo_reversed, "af", "pan=[stereo|c0=c1|c1=c0]"),
+  ;
+
+  /** The value for [NORMALIZE_PROPERTY]. What left and right share gets 3 dB louder in mono, which distorts. */
+  val normalize get() = if (this == Mono) "yes" else "no"
+
+  companion object {
+    const val NORMALIZE_PROPERTY = "audio-normalize-downmix"
+  }
 }
 
 /**

@@ -1099,6 +1099,8 @@ To access private space, long press on the app name at the top of the main scree
     <string name="dialogue_sound_new_desc">Separates the voice from music and effects. The clearest dialogue.</string>
     <string name="dialogue_sound_classic_desc">The earlier, gentler sound. The music stays.</string>
     <string name="dialogue_voice_new_desc">Turns down music and effects, the voice stays.</string>
+    <string name="dialogue_mono">Mono</string>
+    <string name="dialogue_mono_desc">The same sound in both earphones. Works without the enhancers too.</string>
     <string name="dialogue_voice">Voice in front</string>
     <string name="dialogue_voice_desc">Brings speech ahead of music and effects. Does nothing for mono.</string>
     <string name="dialogue_voice_strength">Voice strength</string>

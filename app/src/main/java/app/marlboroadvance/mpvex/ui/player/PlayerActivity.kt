@@ -578,6 +578,7 @@ class PlayerActivity :
       val value = if (it == AudioChannels.ReverseStereo) AudioChannels.AutoSafe.value else it.value
       runCatching {
         safeSetPropertyString(property, value)
+        safeSetPropertyString(AudioChannels.NORMALIZE_PROPERTY, it.normalize)
       }.onFailure { e ->
         Log.e(TAG, "Error setting audio channels: $property=$value", e)
       }
