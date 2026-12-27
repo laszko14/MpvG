@@ -175,6 +175,15 @@ impl Engine {
         }
     }
 
+    /// Like [`Engine::run`], with the samples by channel.
+    pub fn run_in_place(&mut self, sound: &mut [Vec<f32>]) {
+        let samples = sound.iter().map(Vec::len).min().unwrap_or(0);
+        let output: Vec<*mut f32> = sound.iter_mut().map(|c| c.as_mut_ptr()).collect();
+        let input: Vec<*const f32> = output.iter().map(|&c| c as *const f32).collect();
+        // SAFETY: every channel holds at least `samples` values
+        unsafe { self.run(&input, &output, samples) }
+    }
+
     /// Cleans the full frame in `input`.
     pub fn process(&mut self) {
         let speed = guard::speed();

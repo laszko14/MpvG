@@ -6,7 +6,8 @@
 use std::ffi::{c_char, c_int, c_ulong, c_void};
 use std::ptr::null;
 
-use crate::engine::{Engine, DEFAULT_LIMIT_DB, LATENCY, SAMPLE_RATE};
+use crate::engine::{DEFAULT_LIMIT_DB, SAMPLE_RATE};
+use crate::worker::{Worker, WORKER_LATENCY};
 
 const INPUT: c_int = 1;
 const OUTPUT: c_int = 2;
@@ -151,7 +152,7 @@ static STEREO: Shared<Descriptor> = Shared(descriptor(
 ));
 
 struct Plugin {
-    engine: Engine,
+    worker: Worker,
     ports: Vec<*mut f32>,
 }
 
@@ -159,10 +160,13 @@ unsafe fn instantiate(channels: usize, rate: c_ulong) -> *mut c_void {
     if rate as usize != SAMPLE_RATE {
         return std::ptr::null_mut();
     }
-    Box::into_raw(Box::new(Plugin {
-        engine: Engine::new(channels, true),
-        ports: vec![std::ptr::null_mut(); 2 * channels + 3],
-    })) as *mut c_void
+    match Worker::new(channels) {
+        Ok(worker) => {
+            let ports = vec![std::ptr::null_mut(); 2 * channels + 3];
+            Box::into_raw(Box::new(Plugin { worker, ports })) as *mut c_void
+        }
+        Err(_) => std::ptr::null_mut(),
+    }
 }
 
 unsafe extern "C" fn instantiate_mono(_: *const Descriptor, rate: c_ulong) -> *mut c_void {
@@ -181,22 +185,22 @@ unsafe extern "C" fn connect_port(plugin: *mut c_void, port: c_ulong, data: *mut
 }
 
 unsafe extern "C" fn run(plugin: *mut c_void, samples: c_ulong) {
-    let Plugin { engine, ports } = &mut *(plugin as *mut Plugin);
+    let Plugin { worker, ports } = &mut *(plugin as *mut Plugin);
     let channels = (ports.len() - 3) / 2;
     let (audio, control) = ports.split_at(2 * channels);
     if !control[2].is_null() {
-        *control[2] = LATENCY as f32;
+        *control[2] = WORKER_LATENCY as f32;
     }
     if audio.iter().any(|p| p.is_null()) {
         return;
     }
-    engine.set_limit(if control[0].is_null() { DEFAULT_LIMIT_DB } else { *control[0] });
-    engine.set_protect_music(control[1].is_null() || *control[1] > 0.5);
+    let limit_db = if control[0].is_null() { DEFAULT_LIMIT_DB } else { *control[0] };
+    let protect_music = control[1].is_null() || *control[1] > 0.5;
     let mut input = [null(); 2];
     for (to, from) in input.iter_mut().zip(&audio[..channels]) {
         *to = *from as *const f32;
     }
-    engine.run(&input[..channels], &audio[channels..], samples as usize);
+    worker.run(&input[..channels], &audio[channels..], samples as usize, limit_db, protect_music);
 }
 
 unsafe extern "C" fn cleanup(plugin: *mut c_void) {

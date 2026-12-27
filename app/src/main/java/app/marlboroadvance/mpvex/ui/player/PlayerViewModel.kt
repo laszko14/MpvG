@@ -217,7 +217,8 @@ class PlayerViewModel(
         if (time != null) {
           _precisePosition.value = time.toFloat()
         }
-        delay(16) // ~60fps updates
+        // The HUD and the bars follow this, so every change redraws them; mpv also has to interrupt its work to answer
+        delay(POSITION_INTERVAL_MS)
       }
     }
 
@@ -582,6 +583,7 @@ class PlayerViewModel(
 
   private companion object {
     const val TAG = "PlayerViewModel"
+    const val POSITION_INTERVAL_MS = 100L
     val VALID_SUBTITLE_EXTENSIONS =
       setOf(
         // Common & modern

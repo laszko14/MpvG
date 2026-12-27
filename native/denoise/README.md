@@ -4,7 +4,9 @@
 
 - **LADSPA** (`src/ladspa.rs`): wtyczki `dfn3_mono` i `dfn3_stereo` dla filtra `ladspa` w mpv. Kontrolka `c0` to limit
   tłumienia w dB (0-24), `c1` = 1 oszczędza muzykę (`src/music.rs`: tłumi ją najwyżej o 3 dB). Działa
-  tylko przy 48 kHz, opóźnienie (1919 próbek) zgłasza przez port `latency`.
+  tylko przy 48 kHz, opóźnienie (0,54 s, w tym 0,5 s zapasu) zgłasza przez port `latency`, a filtr je wyrównuje.
+  Model liczy się w osobnym wątku (`src/worker.rs`), bo mpv filtruje dźwięk w tym samym wątku, który podaje obraz:
+  liczony tam gubił klatki.
 - **JNI** (`src/jni.rs`): `DenoiseNative.kt`, czyli wczytanie modelu przed filmem i test szybkości.
 
 Obie strony korzystają z tego samego wczytanego modelu, więc nowy filtr (np. po przewinięciu) powstaje od razu.

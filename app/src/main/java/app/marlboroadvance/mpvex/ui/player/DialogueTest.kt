@@ -408,13 +408,18 @@ class DialogueTest(
         )
       }
 
-      /** Processor time of the app's threads in clock ticks. Threads that differ only in a number count as one. */
+      /**
+       * Processor time of the app's threads in clock ticks. Threads that differ only in a number count as one,
+       * but mpv's own ones are all called "Thread-" and a number.
+       */
       private fun threadTimes(): Map<String, Long> {
         val times = mutableMapOf<String, Long>()
         File("/proc/self/task").listFiles().orEmpty().forEach { task ->
           // Threads can end at any moment
           val stat = runCatching { File(task, "stat").readText() }.getOrNull() ?: return@forEach
-          val name = stat.substringAfter('(').substringBeforeLast(')').replace(Regex("[-:#_ ]*\\d+"), "").ifBlank { "?" }
+          val fullName = stat.substringAfter('(').substringBeforeLast(')')
+          val name =
+            if (fullName.startsWith("Thread-")) fullName else fullName.replace(Regex("[-:#_ ]*\\d+"), "").ifBlank { "?" }
           val fields = stat.substringAfterLast(')').trim().split(' ')
           // Fields 14 and 15 of the whole line: utime and stime
           val ticks = (fields.getOrNull(11)?.toLongOrNull() ?: 0) + (fields.getOrNull(12)?.toLongOrNull() ?: 0)

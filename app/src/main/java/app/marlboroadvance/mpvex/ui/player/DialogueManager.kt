@@ -20,9 +20,9 @@ import kotlinx.coroutines.withContext
  * Keeps the dialogue enhancers' filter graph in mpv in sync with the preferences and the current audio track.
  *
  * The graph is one labeled `af` entry, so it coexists with volume normalization, reversed stereo and the user's own
- * mpv.conf filters. Turning an enhancer on or off replaces the entry (a gap of a few dozen ms). Sliders only send
- * commands to the running graph, which is seamless. mpv does not store those commands and rebuilds the graph from the
- * entry after every seek, so the entry is brought up to date right after the next seek.
+ * mpv.conf filters. Turning an enhancer on or off replaces the entry (a gap of a few dozen ms, longer when the denoiser
+ * was on). Sliders only send commands to the running graph, which is seamless. mpv does not store those commands and
+ * rebuilds the graph from the entry after every seek, so the entry is brought up to date right after the next seek.
  */
 class DialogueManager(
   private val audioPreferences: AudioPreferences,
@@ -180,6 +180,7 @@ class DialogueManager(
       graph == null -> {
         if (current != null || isInMpv()) {
           runCatching { MPVLib.command("af", "remove", "@${AudioFilterLabels.DIALOGUE}") }
+          recoverSound(current)
         }
         applied = null
         storedChain = null
@@ -209,8 +210,19 @@ class DialogueManager(
       onShowText(context.getString(R.string.dialogue_error))
       return
     }
+    recoverSound(applied)
     applied = result
     storedChain = result.chain
+  }
+
+  /**
+   * The denoiser holds about half a second of sound, which is lost together with the old graph. Without this the sound
+   * would jump ahead and the picture would take seconds to catch up. mpv does the same, but not in every case.
+   */
+  private fun recoverSound(removed: DialogueEnhancer.Graph?) {
+    if (removed?.denoises != true) return
+    runCatching { MPVLib.command("seek", "0", "relative+exact") }
+      .onFailure { e -> Log.e(TAG, "Could not recover the sound", e) }
   }
 
   private fun showDenoiserError() {
