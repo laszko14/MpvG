@@ -10,18 +10,46 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::thread::{Builder, JoinHandle};
 
+use crate::dialogue::{Dialogue, Settings, DIALOGUE_LATENCY};
 use crate::engine::{Engine, LATENCY, SAMPLE_RATE};
 
 /// Sound in stock, so that a request can be answered while the model still works on it.
 const STOCK: usize = SAMPLE_RATE / 2;
-/// Output is this many samples behind the input. FFmpeg takes the delay out again.
-pub const WORKER_LATENCY: usize = LATENCY + STOCK;
+
+/// What works on the sound.
+pub enum Processor {
+    /// Noise removal only
+    Classic(Engine),
+    Dialogue(Dialogue),
+}
+
+impl Processor {
+    fn latency(&self) -> usize {
+        match self {
+            Processor::Classic(_) => LATENCY,
+            Processor::Dialogue(_) => DIALOGUE_LATENCY,
+        }
+    }
+
+    fn run(&mut self, sound: &mut [Vec<f32>], settings: Settings) {
+        match self {
+            Processor::Classic(engine) => {
+                engine.set_limit(settings.noise_db);
+                engine.set_protect_music(settings.protect_music);
+                engine.run_in_place(sound);
+            }
+            Processor::Dialogue(dialogue) => {
+                dialogue.set(settings);
+                dialogue.run(sound);
+            }
+        }
+    }
+}
 
 struct Block {
     /// The samples by channel; cleaned in place
     sound: Vec<Vec<f32>>,
-    limit_db: f32,
-    protect_music: bool,
+    settings: Settings,
 }
 
 pub struct Worker {
@@ -29,13 +57,14 @@ pub struct Worker {
     todo: Option<Sender<Block>>,
     done: Receiver<Block>,
     ready: Vec<VecDeque<f32>>,
+    latency: usize,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Worker {
-    pub fn new(channels: usize) -> io::Result<Self> {
-        let mut engine = Engine::new(channels, true);
+    pub fn new(channels: usize, mut processor: Processor) -> io::Result<Self> {
+        let latency = STOCK + processor.latency();
         let (todo, inbox) = channel::<Block>();
         let (outbox, done) = channel();
         let stop = Arc::new(AtomicBool::new(false));
@@ -45,9 +74,7 @@ impl Worker {
                 if stopped.load(Relaxed) {
                     break;
                 }
-                engine.set_limit(block.limit_db);
-                engine.set_protect_music(block.protect_music);
-                engine.run_in_place(&mut block.sound);
+                processor.run(&mut block.sound, block.settings);
                 if outbox.send(block).is_err() {
                     break;
                 }
@@ -57,9 +84,15 @@ impl Worker {
             todo: Some(todo),
             done,
             ready: vec![VecDeque::from(vec![0.0; STOCK]); channels],
+            latency,
             stop,
             thread: Some(thread),
         })
+    }
+
+    /// Output is this many samples behind the input. FFmpeg takes the delay out again.
+    pub fn latency(&self) -> usize {
+        self.latency
     }
 
     /// Takes `samples` per channel from `input` and writes as many to `output`. Waits for the model only when the
@@ -72,13 +105,12 @@ impl Worker {
         input: &[*const f32],
         output: &[*mut f32],
         samples: usize,
-        limit_db: f32,
-        protect_music: bool,
+        settings: Settings,
     ) {
         let sound = input.iter().map(|&port| std::slice::from_raw_parts(port, samples).to_vec()).collect();
         if let Some(todo) = &self.todo {
             // Fails only when the thread has died; the sound then ends in silence below
-            let _ = todo.send(Block { sound, limit_db, protect_music });
+            let _ = todo.send(Block { sound, settings });
         }
         while let Ok(block) = self.done.try_recv() {
             self.store(block);

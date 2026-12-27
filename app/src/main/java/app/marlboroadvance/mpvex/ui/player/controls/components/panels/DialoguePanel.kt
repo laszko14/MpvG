@@ -56,7 +56,10 @@ fun DialoguePanel(
   val clarityOn by preferences.dialogueClarityEnabled.collectAsState()
   val clarity by preferences.dialogueClarityStrength.collectAsState()
   val noiseOn by preferences.dialogueNoiseEnabled.collectAsState()
-  val noise by preferences.dialogueNoiseDb.collectAsState()
+  val classic by preferences.dialogueClassic.collectAsState()
+  val noisePreference = preferences.noiseDb(classic)
+  val noise by noisePreference.collectAsState()
+  val noiseLevels = DialoguePresets.noiseDb(classic)
   val protectMusic by preferences.dialogueProtectMusic.collectAsState()
   val noisePaused by DenoiseNative.paused.collectAsState()
   val testState by test.state.collectAsState()
@@ -109,6 +112,18 @@ fun DialoguePanel(
         TestReport(done.report, onClose = test::closeReport)
         HorizontalDivider(Modifier.padding(vertical = MaterialTheme.spacing.smaller))
       }
+      Text(
+        stringResource(R.string.dialogue_sound),
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(horizontal = MaterialTheme.spacing.medium),
+      )
+      Chips(
+        labels = listOf(R.string.dialogue_sound_new, R.string.dialogue_sound_classic),
+        selected = if (classic) 1 else 0,
+        onSelect = { preferences.dialogueClassic.set(it == 1) },
+      )
+      Note(if (classic) R.string.dialogue_sound_classic_desc else R.string.dialogue_sound_new_desc)
+      if (noisePaused) Note(R.string.dialogue_noise_paused, MaterialTheme.colorScheme.error)
       val allOn = enabled && voiceOn && loudnessOn && clarityOn && noiseOn
       Text(
         stringResource(R.string.dialogue_all),
@@ -120,7 +135,7 @@ fun DialoguePanel(
           LEVELS.firstOrNull {
             allOn &&
               loudness == it &&
-              noise == DialoguePresets.NOISE_DB[it - 1] &&
+              noise == noiseLevels[it - 1] &&
               voice == DialoguePresets.VOICE[it - 1] &&
               clarity == DialoguePresets.CLARITY[it - 1]
           },
@@ -128,7 +143,7 @@ fun DialoguePanel(
           preferences.dialogueVoiceStrength.set(DialoguePresets.VOICE[it - 1])
           preferences.dialogueClarityStrength.set(DialoguePresets.CLARITY[it - 1])
           preferences.dialogueLoudnessLevel.set(it)
-          preferences.dialogueNoiseDb.set(DialoguePresets.NOISE_DB[it - 1])
+          noisePreference.set(noiseLevels[it - 1])
           switches.forEach { switch -> switch.set(true) }
           preferences.dialogueEnabled.set(true)
         },
@@ -137,7 +152,7 @@ fun DialoguePanel(
 
       Enhancer(
         title = R.string.dialogue_voice,
-        description = R.string.dialogue_voice_desc,
+        description = if (classic) R.string.dialogue_voice_desc else R.string.dialogue_voice_new_desc,
         checked = enabled && voiceOn,
         onCheckedChange = { setSwitch(preferences.dialogueVoiceEnabled, it) },
       ) {
@@ -196,33 +211,35 @@ fun DialoguePanel(
         onCheckedChange = { setSwitch(preferences.dialogueNoiseEnabled, it) },
       ) {
         LevelChips(
-          selected = LEVELS.firstOrNull { noise == DialoguePresets.NOISE_DB[it - 1] },
-          onSelect = { preferences.dialogueNoiseDb.set(DialoguePresets.NOISE_DB[it - 1]) },
+          selected = LEVELS.firstOrNull { noise == noiseLevels[it - 1] },
+          onSelect = { noisePreference.set(noiseLevels[it - 1]) },
         )
         SliderItem(
           label = stringResource(R.string.dialogue_noise_strength),
           value = noise,
           valueText = "$noise dB",
-          onChange = { preferences.dialogueNoiseDb.set(it) },
-          min = DialoguePresets.NOISE_DB.first(),
-          max = DialoguePresets.NOISE_DB.last(),
+          onChange = { noisePreference.set(it) },
+          min = noiseLevels.first(),
+          max = noiseLevels.last(),
         )
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium),
-          modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.spacing.medium),
-        ) {
-          Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.dialogue_protect_music), style = MaterialTheme.typography.bodyLarge)
-            Text(
-              stringResource(R.string.dialogue_protect_music_desc),
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        // The voice in front turns the music down anyway
+        if (classic || !voiceOn) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.spacing.medium),
+          ) {
+            Column(Modifier.weight(1f)) {
+              Text(stringResource(R.string.dialogue_protect_music), style = MaterialTheme.typography.bodyLarge)
+              Text(
+                stringResource(R.string.dialogue_protect_music_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Switch(checked = protectMusic, onCheckedChange = { preferences.dialogueProtectMusic.set(it) })
           }
-          Switch(checked = protectMusic, onCheckedChange = { preferences.dialogueProtectMusic.set(it) })
         }
-        if (noisePaused) Note(R.string.dialogue_noise_paused, MaterialTheme.colorScheme.error)
       }
       HorizontalDivider(Modifier.padding(vertical = MaterialTheme.spacing.smaller))
       Button(
@@ -312,15 +329,26 @@ private fun Enhancer(
 private fun LevelChips(
   selected: Int?,
   onSelect: (Int) -> Unit,
+) = Chips(
+  labels = listOf(R.string.dialogue_weak, R.string.dialogue_medium, R.string.dialogue_strong),
+  selected = selected?.minus(1),
+  onSelect = { onSelect(it + 1) },
+)
+
+@Composable
+private fun Chips(
+  labels: List<Int>,
+  selected: Int?,
+  onSelect: (Int) -> Unit,
 ) {
   Row(
     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
     modifier = Modifier.padding(horizontal = MaterialTheme.spacing.medium),
   ) {
-    listOf(R.string.dialogue_weak, R.string.dialogue_medium, R.string.dialogue_strong).forEachIndexed { index, label ->
+    labels.forEachIndexed { index, label ->
       FilterChip(
-        selected = selected == index + 1,
-        onClick = { onSelect(index + 1) },
+        selected = selected == index,
+        onClick = { onSelect(index) },
         label = { Text(stringResource(label), maxLines = 1) },
       )
     }

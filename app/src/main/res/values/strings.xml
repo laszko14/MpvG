@@ -1093,6 +1093,12 @@ To access private space, long press on the app name at the top of the main scree
     <string name="ctrl_ambient">Ambient</string>
     <string name="ctrl_interpolation">Interpolation</string>
     <string name="ctrl_dialogue">Dialogue</string>
+    <string name="dialogue_sound">Sound</string>
+    <string name="dialogue_sound_new">New</string>
+    <string name="dialogue_sound_classic">Classic</string>
+    <string name="dialogue_sound_new_desc">Separates the voice from music and effects. The clearest dialogue.</string>
+    <string name="dialogue_sound_classic_desc">The earlier, gentler sound. The music stays.</string>
+    <string name="dialogue_voice_new_desc">Turns down music and effects, the voice stays.</string>
     <string name="dialogue_voice">Voice in front</string>
     <string name="dialogue_voice_desc">Brings speech ahead of music and effects. Does nothing for mono.</string>
     <string name="dialogue_voice_strength">Voice strength</string>
@@ -1116,8 +1122,8 @@ To access private space, long press on the app name at the top of the main scree
     <string name="dialogue_on">Clear dialogue: on</string>
     <string name="dialogue_off">Clear dialogue: off</string>
     <string name="dialogue_error">Could not enable clear dialogue</string>
-    <string name="dialogue_noise_error">Could not start noise removal</string>
-    <string name="dialogue_noise_paused">Noise removal paused: the phone cannot keep up. It comes back by itself.</string>
+    <string name="dialogue_noise_error">Could not start the voice separation</string>
+    <string name="dialogue_noise_paused">Voice separation paused: the phone cannot keep up. It comes back by itself.</string>
     <string name="dialogue_test_start">Test during the film</string>
     <string name="dialogue_test_note">About 5.5 minutes. The film goes on, but the sound and the speed will change.</string>
     <string name="dialogue_test_none">No enhancers</string>
@@ -1133,7 +1139,7 @@ To access private space, long press on the app name at the top of the main scree
     <string name="dialogue_test_ok">works smoothly</string>
     <string name="dialogue_test_not_active">did not start</string>
     <string name="dialogue_test_audio_breaks">sound breaks up</string>
-    <string name="dialogue_test_noise_paused">noise removal paused</string>
+    <string name="dialogue_test_noise_paused">voice separation paused</string>
     <string name="dialogue_test_network">slow network</string>
     <string name="dialogue_test_out_of_sync">sound out of sync</string>
     <string name="dialogue_test_frames">picture drops frames</string>

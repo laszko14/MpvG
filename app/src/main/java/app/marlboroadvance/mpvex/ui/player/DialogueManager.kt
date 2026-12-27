@@ -64,9 +64,10 @@ class DialogueManager(
       return
     }
     started = true
-    if (audioPreferences.dialogueEnabled.get() && audioPreferences.dialogueNoiseEnabled.get()) {
+    val saved = savedSettings()
+    if (saved.needsModel) {
       // Loading the model takes a while, so start before the film does. Most streams are stereo.
-      scope.launch(Dispatchers.IO) { DenoiseNative.pluginPath(context, 2) }
+      scope.launch(Dispatchers.IO) { DenoiseNative.pluginPath(context, saved.modelChannels(2)) }
     }
     scope.launch {
       for (request in requests) {
@@ -88,6 +89,7 @@ class DialogueManager(
     with(audioPreferences) {
       merge(
         dialogueEnabled.changes(),
+        dialogueClassic.changes(),
         dialogueVoiceEnabled.changes(),
         dialogueVoiceStrength.changes(),
         dialogueLoudnessEnabled.changes(),
@@ -97,6 +99,7 @@ class DialogueManager(
         dialogueClarityStrength.changes(),
         dialogueNoiseEnabled.changes(),
         dialogueNoiseDb.changes(),
+        dialogueStrongNoiseDb.changes(),
         dialogueProtectMusic.changes(),
       )
     }.onEach { requests.trySend(Unit) }
@@ -132,20 +135,22 @@ class DialogueManager(
   fun runs(settings: DialogueEnhancer.Settings): Boolean =
     settings == handledSettings &&
       (applied != null) == !settings.isOff &&
-      (applied?.denoises == true) == (settings.noiseDb != null)
+      (applied?.denoises == true) == settings.needsModel
 
   private fun settings(): DialogueEnhancer.Settings = testSettings ?: savedSettings()
 
   private fun savedSettings(): DialogueEnhancer.Settings =
     with(audioPreferences) {
       val on = dialogueEnabled.get()
+      val classic = dialogueClassic.get()
       DialogueEnhancer.Settings(
         voiceStrength = dialogueVoiceStrength.get().takeIf { on && dialogueVoiceEnabled.get() },
         clarityStrength = dialogueClarityStrength.get().takeIf { on && dialogueClarityEnabled.get() },
         loudnessLevel = dialogueLoudnessLevel.get().takeIf { on && dialogueLoudnessEnabled.get() },
         boostDb = dialogueLoudnessBoost.get(),
-        noiseDb = dialogueNoiseDb.get().takeIf { on && dialogueNoiseEnabled.get() },
+        noiseDb = noiseDb(classic).get().takeIf { on && dialogueNoiseEnabled.get() },
         protectMusic = dialogueProtectMusic.get(),
+        classic = classic,
       )
     }
 
@@ -166,13 +171,13 @@ class DialogueManager(
     // Unknown before the first file; most streams are stereo
     val channels = runCatching { MPVLib.getPropertyInt("audio-params/channel-count") }.getOrNull()?.takeIf { it > 0 } ?: 2
     val denoiserPath =
-      if (settings.noiseDb == null || denoiserRefused) {
+      if (!settings.needsModel || denoiserRefused) {
         null
       } else {
         // Anything above stereo is mixed down before the denoiser
-        withContext(Dispatchers.IO) { DenoiseNative.pluginPath(context, channels.coerceAtMost(2)) }
+        withContext(Dispatchers.IO) { DenoiseNative.pluginPath(context, settings.modelChannels(channels)) }
       }
-    if (settings.noiseDb != null && denoiserPath == null) showDenoiserError()
+    if (settings.needsModel && denoiserPath == null) showDenoiserError()
     val graph = DialogueEnhancer.build(settings, channels, denoiserPath)
     val current = applied
 

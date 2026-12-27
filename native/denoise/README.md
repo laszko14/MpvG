@@ -7,6 +7,11 @@
   tylko przy 48 kHz, opóźnienie (0,54 s, w tym 0,5 s zapasu) zgłasza przez port `latency`, a filtr je wyrównuje.
   Model liczy się w osobnym wątku (`src/worker.rs`), bo mpv filtruje dźwięk w tym samym wątku, który podaje obraz:
   liczony tam gubił klatki.
+  To brzmienie „Klasyczne”.
+- Wtyczki `dialogue_mono`, `dialogue_middle` i `dialogue_stereo` (`src/dialogue.rs`), brzmienie „Nowe”. Model oddziela
+  głos, a reszta jest ściszana o wybraną liczbę dB. `dialogue_middle` liczy model tylko na środku (L+R)/2, co zajmuje ok.
+  1/3 mniej procesora. Kontrolki: `c0` szum (dB), `c1` oszczędzanie muzyki, `c2` wszystko poza głosem (dB), `c3` boki (dB),
+  `c4` wyrównanie głośności (0-1), sterowane poziomem samego głosu. Opóźnienie 0,69 s, też wyrównywane.
 - **JNI** (`src/jni.rs`): `DenoiseNative.kt`, czyli wczytanie modelu przed filmem i test szybkości.
 
 Obie strony korzystają z tego samego wczytanego modelu, więc nowy filtr (np. po przewinięciu) powstaje od razu.

@@ -47,9 +47,6 @@ class DialogueTest(
     CLARITY(R.string.dialogue_clarity),
     NOISE(R.string.dialogue_noise),
     ALL(R.string.dialogue_all),
-    ;
-
-    val denoises get() = this == NOISE || this == ALL
   }
 
   data class Step(
@@ -93,7 +90,9 @@ class DialogueTest(
     val droppedShare: Double?,
     /** Share of one core, for the whole app */
     val cpu: Double,
-    /** Share of the available time; null when the noise removal did not run */
+    /** Whether the model that separates the voice takes part */
+    val usesModel: Boolean,
+    /** Share of the available time; null when the model did not run */
     val noiseLoad: Double?,
     val noisePausedShare: Double,
     /** Mean distance between sound and picture in seconds, null without a picture */
@@ -246,8 +245,9 @@ class DialogueTest(
         clarityStrength = dialogueClarityStrength.get(),
         loudnessLevel = dialogueLoudnessLevel.get(),
         boostDb = dialogueLoudnessBoost.get(),
-        noiseDb = dialogueNoiseDb.get(),
+        noiseDb = noiseDb(dialogueClassic.get()).get(),
         protectMusic = dialogueProtectMusic.get(),
+        classic = dialogueClassic.get(),
       )
     }
 
@@ -261,7 +261,7 @@ class DialogueTest(
           voiceStrength = DialoguePresets.VOICE[step.level - 1],
           clarityStrength = DialoguePresets.CLARITY[step.level - 1],
           loudnessLevel = step.level,
-          noiseDb = DialoguePresets.NOISE_DB[step.level - 1],
+          noiseDb = DialoguePresets.noiseDb(own.classic)[step.level - 1],
         )
       }
     val none = all.copy(voiceStrength = null, clarityStrength = null, loudnessLevel = null, noiseDb = null)
@@ -336,7 +336,7 @@ class DialogueTest(
         continue
       }
       ticks++
-      totals.sample(mpv, settings.noiseDb != null)
+      totals.sample(mpv, settings.needsModel)
     }
     if (settling == 0) totals.add(counters, Counters.read(mpv, underruns))
     return StepResult(
@@ -352,6 +352,7 @@ class DialogueTest(
           (totals.frames * 1000 / (fps * step.speed * totals.time)).coerceAtMost(1.0)
         },
       cpu = totals.cpu(),
+      usesModel = settings.needsModel,
       noiseLoad = totals.noiseLoads.takeIf { it.isNotEmpty() }?.average(),
       noisePausedShare = if (ticks > 0) totals.noisePaused.toDouble() / ticks else 0.0,
       avSync = totals.avSyncs.takeIf { it.isNotEmpty() }?.average(),

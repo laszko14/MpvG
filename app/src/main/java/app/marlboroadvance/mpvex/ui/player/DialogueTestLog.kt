@@ -129,7 +129,7 @@ object DialogueTestLog {
       appendLine("Obraz: ${film.video}")
       appendLine("Wyświetlanie: ${film.rendering}")
       appendLine(
-        "Twoje ustawienia: głos ${tenths(settings.voiceStrength)} | głośność poziom ${settings.loudnessLevel}, " +
+        "Twoje ustawienia: brzmienie ${if (settings.classic) "klasyczne" else "nowe"} | głos ${tenths(settings.voiceStrength)} | głośność poziom ${settings.loudnessLevel}, " +
           "+${settings.boostDb} dB | mowa ${tenths(settings.clarityStrength)} | szum ${settings.noiseDb} dB, " +
           "oszczędzanie muzyki: ${if (settings.protectMusic) "tak" else "nie"}",
       )
@@ -138,7 +138,7 @@ object DialogueTestLog {
       val rows =
         listOf(
           listOf(
-            "Krok", "Wynik", "Głośność przed", "po", "Barwa", "Zacięcia", "Klatki", "Procesor", "Szum", "Wstrzymany",
+            "Krok", "Wynik", "Głośność przed", "po", "Barwa", "Zacięcia", "Klatki", "Procesor", "Model", "Wstrzymany",
             "Rozjazd", "Zapas", "Sieć",
           ),
         ) + steps.mapIndexed(::row)
@@ -157,8 +157,8 @@ object DialogueTestLog {
       appendLine("Zacięcia: ile razy zabrakło dźwięku. Klatki: ile klatek obrazu wypadło i jaka to część filmu.")
       appendLine("Przy 2x i 3x porównaj klatki z krokiem „Bez ulepszaczy” przy tej samej prędkości.")
       appendLine("Procesor: cała aplikacja, 100% to jeden cały rdzeń.")
-      appendLine("Szum: ile dostępnego czasu zajmuje usuwanie szumu. Powyżej 80% samo się wstrzymuje.")
-      appendLine("Wstrzymany: przez jaką część kroku usuwanie szumu odpoczywało.")
+      appendLine("Model: ile dostępnego czasu zajmuje oddzielanie głosu od tła. Powyżej 80% samo się wstrzymuje.")
+      appendLine("Wstrzymany: przez jaką część kroku model odpoczywał.")
       appendLine("Czas: ile sekund kroku policzono. Zastój: najdłuższe oczekiwanie na odpowiedź głównego wątku odtwarzania.")
       appendLine("Niezdekodowane: klatki pominięte już przy dekodowaniu, są też wliczone w kolumnę Klatki.")
       appendLine("Wątki: części aplikacji, 100% to jeden cały rdzeń.")
@@ -201,7 +201,7 @@ object DialogueTestLog {
       "${result.droppedFrames}${result.droppedShare?.let { " (${percent(it)})" }.orEmpty()}",
       percent(result.cpu),
       result.noiseLoad?.let(::percent) ?: "-",
-      if (result.step.kind.denoises) percent(result.noisePausedShare) else "-",
+      if (result.usesModel) percent(result.noisePausedShare) else "-",
       milliseconds(result.avSync),
       result.minCache?.let { "${it.roundToInt()} s" } ?: "-",
       "${result.networkStalls}${if (result.repeated) " (2)" else ""}",
@@ -227,7 +227,7 @@ object DialogueTestLog {
       DialogueTest.Verdict.OK -> "płynnie"
       DialogueTest.Verdict.NOT_ACTIVE -> "NIE WŁĄCZYŁ SIĘ"
       DialogueTest.Verdict.AUDIO_BREAKS -> "ZACINA SIĘ"
-      DialogueTest.Verdict.NOISE_PAUSED -> "SZUM WSTRZYMANY"
+      DialogueTest.Verdict.NOISE_PAUSED -> "MODEL WSTRZYMANY"
       DialogueTest.Verdict.NETWORK -> "SŁABA SIEĆ"
       DialogueTest.Verdict.OUT_OF_SYNC -> "ROZJAZD Z OBRAZEM"
       DialogueTest.Verdict.FRAMES -> "GUBI KLATKI"

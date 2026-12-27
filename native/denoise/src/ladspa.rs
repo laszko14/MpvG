@@ -1,13 +1,17 @@
 //! The LADSPA interface (ladspa.h 1.1), as far as FFmpeg's `ladspa` filter uses it.
 //!
-//! Plugins: `dfn3_mono` and `dfn3_stereo`. Controls: `c0` = the most that noise is turned down, in dB; `c1` = 1 to
-//! turn music down less than noise, 0 to treat both the same.
+//! Plugins: `dfn3_mono` and `dfn3_stereo` remove noise and nothing else. Controls: `c0` = the most that noise is turned
+//! down, in dB; `c1` = 1 to turn music down less than noise, 0 to treat both the same.
+//! `dialogue_mono`, `dialogue_middle` and `dialogue_stereo` (see `dialogue.rs`) have three more: `c2` = the most that
+//! everything but the voice is turned down, in dB; `c3` = by how many dB the sides are turned down (`dialogue_middle`
+//! only); `c4` = how even the loudness of the voice gets, 0 to 1.
 
 use std::ffi::{c_char, c_int, c_ulong, c_void};
 use std::ptr::null;
 
-use crate::engine::{DEFAULT_LIMIT_DB, SAMPLE_RATE};
-use crate::worker::{Worker, WORKER_LATENCY};
+use crate::dialogue::{Dialogue, Layout, Settings};
+use crate::engine::{Engine, DEFAULT_LIMIT_DB, SAMPLE_RATE};
+use crate::worker::{Processor, Worker};
 
 const INPUT: c_int = 1;
 const OUTPUT: c_int = 2;
@@ -16,8 +20,9 @@ const AUDIO: c_int = 8;
 
 const BOUNDED_BELOW: c_int = 0x1;
 const BOUNDED_ABOVE: c_int = 0x2;
-/// Default = the arithmetic mean of a range from 0 to 2 * DEFAULT_LIMIT_DB
+/// Default = the arithmetic mean of the range
 const DEFAULT_MIDDLE: c_int = 0xC0;
+const DEFAULT_0: c_int = 0x200;
 const TOGGLED: c_int = 0x4;
 const DEFAULT_1: c_int = 0x240;
 
@@ -61,6 +66,13 @@ macro_rules! text {
     };
 }
 
+const LIMIT_NAME: *const c_char = text!("Attenuation limit (dB)");
+const MUSIC_NAME: *const c_char = text!("Protect music");
+const VOICE_NAME: *const c_char = text!("Background attenuation (dB)");
+const SIDES_NAME: *const c_char = text!("Side attenuation (dB)");
+const LEVELING_NAME: *const c_char = text!("Leveling");
+const LATENCY_NAME: *const c_char = text!("latency");
+
 const NO_HINT: RangeHint = RangeHint { descriptor: 0, lower: 0.0, upper: 0.0 };
 const LIMIT_HINT: RangeHint = RangeHint {
     descriptor: BOUNDED_BELOW | BOUNDED_ABOVE | DEFAULT_MIDDLE,
@@ -69,39 +81,95 @@ const LIMIT_HINT: RangeHint = RangeHint {
 };
 
 const MUSIC_HINT: RangeHint = RangeHint { descriptor: TOGGLED | DEFAULT_1, lower: 0.0, upper: 1.0 };
+const AMOUNT_HINT: RangeHint =
+    RangeHint { descriptor: BOUNDED_BELOW | BOUNDED_ABOVE | DEFAULT_0, lower: 0.0, upper: 60.0 };
+const LEVELING_HINT: RangeHint =
+    RangeHint { descriptor: BOUNDED_BELOW | BOUNDED_ABOVE | DEFAULT_0, lower: 0.0, upper: 1.0 };
 
-// Ports: inputs, outputs, limit, protect music, latency
-static MONO_PORTS: [c_int; 5] =
-    [INPUT | AUDIO, OUTPUT | AUDIO, INPUT | CONTROL, INPUT | CONTROL, OUTPUT | CONTROL];
-static MONO_NAMES: Shared<[*const c_char; 5]> = Shared([
-    text!("Input"),
-    text!("Output"),
-    text!("Attenuation limit (dB)"),
-    text!("Protect music"),
-    text!("latency"),
-]);
+const AUDIO_IN: c_int = INPUT | AUDIO;
+const AUDIO_OUT: c_int = OUTPUT | AUDIO;
+const CONTROL_IN: c_int = INPUT | CONTROL;
+const CONTROL_OUT: c_int = OUTPUT | CONTROL;
+
+// Ports: inputs, outputs, controls, latency
+static MONO_PORTS: [c_int; 5] = [AUDIO_IN, AUDIO_OUT, CONTROL_IN, CONTROL_IN, CONTROL_OUT];
+static MONO_NAMES: Shared<[*const c_char; 5]> =
+    Shared([text!("Input"), text!("Output"), LIMIT_NAME, MUSIC_NAME, LATENCY_NAME]);
 static MONO_HINTS: Shared<[RangeHint; 5]> = Shared([NO_HINT, NO_HINT, LIMIT_HINT, MUSIC_HINT, NO_HINT]);
 
-static STEREO_PORTS: [c_int; 7] = [
-    INPUT | AUDIO,
-    INPUT | AUDIO,
-    OUTPUT | AUDIO,
-    OUTPUT | AUDIO,
-    INPUT | CONTROL,
-    INPUT | CONTROL,
-    OUTPUT | CONTROL,
-];
+static STEREO_PORTS: [c_int; 7] =
+    [AUDIO_IN, AUDIO_IN, AUDIO_OUT, AUDIO_OUT, CONTROL_IN, CONTROL_IN, CONTROL_OUT];
 static STEREO_NAMES: Shared<[*const c_char; 7]> = Shared([
     text!("Input L"),
     text!("Input R"),
     text!("Output L"),
     text!("Output R"),
-    text!("Attenuation limit (dB)"),
-    text!("Protect music"),
-    text!("latency"),
+    LIMIT_NAME,
+    MUSIC_NAME,
+    LATENCY_NAME,
 ]);
 static STEREO_HINTS: Shared<[RangeHint; 7]> =
     Shared([NO_HINT, NO_HINT, NO_HINT, NO_HINT, LIMIT_HINT, MUSIC_HINT, NO_HINT]);
+
+static DIALOGUE_MONO_PORTS: [c_int; 8] =
+    [AUDIO_IN, AUDIO_OUT, CONTROL_IN, CONTROL_IN, CONTROL_IN, CONTROL_IN, CONTROL_IN, CONTROL_OUT];
+static DIALOGUE_MONO_NAMES: Shared<[*const c_char; 8]> = Shared([
+    text!("Input"),
+    text!("Output"),
+    LIMIT_NAME,
+    MUSIC_NAME,
+    VOICE_NAME,
+    SIDES_NAME,
+    LEVELING_NAME,
+    LATENCY_NAME,
+]);
+static DIALOGUE_MONO_HINTS: Shared<[RangeHint; 8]> = Shared([
+    NO_HINT,
+    NO_HINT,
+    AMOUNT_HINT,
+    MUSIC_HINT,
+    AMOUNT_HINT,
+    AMOUNT_HINT,
+    LEVELING_HINT,
+    NO_HINT,
+]);
+
+static DIALOGUE_STEREO_PORTS: [c_int; 10] = [
+    AUDIO_IN,
+    AUDIO_IN,
+    AUDIO_OUT,
+    AUDIO_OUT,
+    CONTROL_IN,
+    CONTROL_IN,
+    CONTROL_IN,
+    CONTROL_IN,
+    CONTROL_IN,
+    CONTROL_OUT,
+];
+static DIALOGUE_STEREO_NAMES: Shared<[*const c_char; 10]> = Shared([
+    text!("Input L"),
+    text!("Input R"),
+    text!("Output L"),
+    text!("Output R"),
+    LIMIT_NAME,
+    MUSIC_NAME,
+    VOICE_NAME,
+    SIDES_NAME,
+    LEVELING_NAME,
+    LATENCY_NAME,
+]);
+static DIALOGUE_STEREO_HINTS: Shared<[RangeHint; 10]> = Shared([
+    NO_HINT,
+    NO_HINT,
+    NO_HINT,
+    NO_HINT,
+    AMOUNT_HINT,
+    MUSIC_HINT,
+    AMOUNT_HINT,
+    AMOUNT_HINT,
+    LEVELING_HINT,
+    NO_HINT,
+]);
 
 const fn descriptor(
     id: c_ulong,
@@ -151,30 +219,73 @@ static STEREO: Shared<Descriptor> = Shared(descriptor(
     instantiate_stereo,
 ));
 
+static DIALOGUE_MONO: Shared<Descriptor> = Shared(descriptor(
+    7_843_303,
+    text!("dialogue_mono"),
+    &DIALOGUE_MONO_PORTS,
+    &DIALOGUE_MONO_NAMES.0 as *const _,
+    &DIALOGUE_MONO_HINTS.0 as *const _,
+    instantiate_dialogue_mono,
+));
+static DIALOGUE_MIDDLE: Shared<Descriptor> = Shared(descriptor(
+    7_843_304,
+    text!("dialogue_middle"),
+    &DIALOGUE_STEREO_PORTS,
+    &DIALOGUE_STEREO_NAMES.0 as *const _,
+    &DIALOGUE_STEREO_HINTS.0 as *const _,
+    instantiate_dialogue_middle,
+));
+static DIALOGUE_STEREO: Shared<Descriptor> = Shared(descriptor(
+    7_843_305,
+    text!("dialogue_stereo"),
+    &DIALOGUE_STEREO_PORTS,
+    &DIALOGUE_STEREO_NAMES.0 as *const _,
+    &DIALOGUE_STEREO_HINTS.0 as *const _,
+    instantiate_dialogue_stereo,
+));
+
 struct Plugin {
     worker: Worker,
+    channels: usize,
     ports: Vec<*mut f32>,
 }
 
-unsafe fn instantiate(channels: usize, rate: c_ulong) -> *mut c_void {
+unsafe fn instantiate(
+    descriptor: *const Descriptor,
+    rate: c_ulong,
+    channels: usize,
+    processor: impl FnOnce() -> Processor,
+) -> *mut c_void {
     if rate as usize != SAMPLE_RATE {
         return std::ptr::null_mut();
     }
-    match Worker::new(channels) {
+    match Worker::new(channels, processor()) {
         Ok(worker) => {
-            let ports = vec![std::ptr::null_mut(); 2 * channels + 3];
-            Box::into_raw(Box::new(Plugin { worker, ports })) as *mut c_void
+            let ports = vec![std::ptr::null_mut(); (*descriptor).port_count as usize];
+            Box::into_raw(Box::new(Plugin { worker, channels, ports })) as *mut c_void
         }
         Err(_) => std::ptr::null_mut(),
     }
 }
 
-unsafe extern "C" fn instantiate_mono(_: *const Descriptor, rate: c_ulong) -> *mut c_void {
-    instantiate(1, rate)
+unsafe extern "C" fn instantiate_mono(d: *const Descriptor, rate: c_ulong) -> *mut c_void {
+    instantiate(d, rate, 1, || Processor::Classic(Engine::new(1, true)))
 }
 
-unsafe extern "C" fn instantiate_stereo(_: *const Descriptor, rate: c_ulong) -> *mut c_void {
-    instantiate(2, rate)
+unsafe extern "C" fn instantiate_stereo(d: *const Descriptor, rate: c_ulong) -> *mut c_void {
+    instantiate(d, rate, 2, || Processor::Classic(Engine::new(2, true)))
+}
+
+unsafe extern "C" fn instantiate_dialogue_mono(d: *const Descriptor, rate: c_ulong) -> *mut c_void {
+    instantiate(d, rate, 1, || Processor::Dialogue(Dialogue::new(Layout::Mono)))
+}
+
+unsafe extern "C" fn instantiate_dialogue_middle(d: *const Descriptor, rate: c_ulong) -> *mut c_void {
+    instantiate(d, rate, 2, || Processor::Dialogue(Dialogue::new(Layout::Middle)))
+}
+
+unsafe extern "C" fn instantiate_dialogue_stereo(d: *const Descriptor, rate: c_ulong) -> *mut c_void {
+    instantiate(d, rate, 2, || Processor::Dialogue(Dialogue::new(Layout::Stereo)))
 }
 
 unsafe extern "C" fn connect_port(plugin: *mut c_void, port: c_ulong, data: *mut f32) {
@@ -185,22 +296,32 @@ unsafe extern "C" fn connect_port(plugin: *mut c_void, port: c_ulong, data: *mut
 }
 
 unsafe extern "C" fn run(plugin: *mut c_void, samples: c_ulong) {
-    let Plugin { worker, ports } = &mut *(plugin as *mut Plugin);
-    let channels = (ports.len() - 3) / 2;
+    let Plugin { worker, channels, ports } = &mut *(plugin as *mut Plugin);
+    let channels = *channels;
     let (audio, control) = ports.split_at(2 * channels);
-    if !control[2].is_null() {
-        *control[2] = WORKER_LATENCY as f32;
+    let Some((latency, control)) = control.split_last() else { return };
+    if !latency.is_null() {
+        **latency = worker.latency() as f32;
     }
     if audio.iter().any(|p| p.is_null()) {
         return;
     }
-    let limit_db = if control[0].is_null() { DEFAULT_LIMIT_DB } else { *control[0] };
-    let protect_music = control[1].is_null() || *control[1] > 0.5;
+    let value = |index: usize, default: f32, max: f32| match control.get(index) {
+        Some(port) if !port.is_null() && (**port).is_finite() => (**port).clamp(0.0, max),
+        _ => default,
+    };
+    let settings = Settings {
+        noise_db: value(0, 0.0, 60.0),
+        protect_music: value(1, 1.0, 1.0) > 0.5,
+        voice_db: value(2, 0.0, 60.0),
+        sides_db: value(3, 0.0, 60.0),
+        leveling: value(4, 0.0, 1.0),
+    };
     let mut input = [null(); 2];
     for (to, from) in input.iter_mut().zip(&audio[..channels]) {
         *to = *from as *const f32;
     }
-    worker.run(&input[..channels], &audio[channels..], samples as usize, limit_db, protect_music);
+    worker.run(&input[..channels], &audio[channels..], samples as usize, settings);
 }
 
 unsafe extern "C" fn cleanup(plugin: *mut c_void) {
@@ -212,6 +333,9 @@ pub extern "C" fn ladspa_descriptor(index: c_ulong) -> *const Descriptor {
     match index {
         0 => &MONO.0,
         1 => &STEREO.0,
+        2 => &DIALOGUE_MONO.0,
+        3 => &DIALOGUE_MIDDLE.0,
+        4 => &DIALOGUE_STEREO.0,
         _ => null(),
     }
 }

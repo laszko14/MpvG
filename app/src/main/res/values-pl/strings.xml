@@ -1098,6 +1098,12 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="ctrl_ambient">Ambient</string>
     <string name="ctrl_interpolation">Interpolacja</string>
     <string name="ctrl_dialogue">Dialogi</string>
+    <string name="dialogue_sound">Brzmienie</string>
+    <string name="dialogue_sound_new">Nowe</string>
+    <string name="dialogue_sound_classic">Klasyczne</string>
+    <string name="dialogue_sound_new_desc">Oddziela głos od muzyki i efektów. Najwyraźniejsze dialogi.</string>
+    <string name="dialogue_sound_classic_desc">Wcześniejsze, łagodniejsze brzmienie. Muzyka zostaje.</string>
+    <string name="dialogue_voice_new_desc">Ścisza muzykę i efekty, głos zostaje.</string>
     <string name="dialogue_voice">Głos na wierzch</string>
     <string name="dialogue_voice_desc">Wysuwa rozmowę przed muzykę i efekty. W mono nic nie daje.</string>
     <string name="dialogue_voice_strength">Siła głosu</string>
@@ -1121,8 +1127,8 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="dialogue_on">Wyraźne dialogi: włączone</string>
     <string name="dialogue_off">Wyraźne dialogi: wyłączone</string>
     <string name="dialogue_error">Nie udało się włączyć wyraźnych dialogów</string>
-    <string name="dialogue_noise_error">Nie udało się włączyć usuwania szumu</string>
-    <string name="dialogue_noise_paused">Usuwanie szumu wstrzymane, bo telefon nie nadąża. Wróci samo.</string>
+    <string name="dialogue_noise_error">Nie udało się włączyć oddzielania głosu</string>
+    <string name="dialogue_noise_paused">Oddzielanie głosu wstrzymane, bo telefon nie nadąża. Wróci samo.</string>
     <string name="dialogue_test_start">Test podczas filmu</string>
     <string name="dialogue_test_note">Około 5,5 minuty. Film gra dalej, ale dźwięk i prędkość będą się zmieniać.</string>
     <string name="dialogue_test_none">Bez ulepszaczy</string>
@@ -1138,7 +1144,7 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="dialogue_test_ok">działa płynnie</string>
     <string name="dialogue_test_not_active">nie włączył się</string>
     <string name="dialogue_test_audio_breaks">dźwięk się zacina</string>
-    <string name="dialogue_test_noise_paused">szum wstrzymany</string>
+    <string name="dialogue_test_noise_paused">oddzielanie głosu wstrzymane</string>
     <string name="dialogue_test_network">słaba sieć</string>
     <string name="dialogue_test_out_of_sync">dźwięk nie w parze z obrazem</string>
     <string name="dialogue_test_frames">obraz gubi klatki</string>

@@ -7,12 +7,18 @@ import kotlin.math.abs
 /**
  * Builds the audio filter graph of the dialogue enhancers. Applying it to mpv is the job of [DialogueManager].
  *
- * Four independent enhancers in one graph, in this order:
- *  1. noise: DeepFilterNet3 (`ladspa`), first, because everything after it would amplify the noise as well,
- *  2. voice: pulls out what both stereo channels share (usually speech) and lowers the rest,
- *  3. clarity: less boom at 250 Hz, more presence at 2.8 kHz while there is signal, less harsh "s" at 7 kHz,
- *  4. loudness: compressor with make-up gain,
+ * Four independent enhancers in one graph:
+ *  - noise, voice and loudness: one plugin (`ladspa`, see `native/denoise/src/dialogue.rs`). DeepFilterNet3 separates the
+ *    voice, everything else is turned down, and the loudness of the voice alone decides what the leveler does,
+ *  - clarity: less boom at 250 Hz, more presence at 2.8 kHz while there is signal, less harsh "s" at 7 kHz. After the
+ *    leveler, which would raise the "s" again,
  * and a limiter that always comes last.
+ *
+ * The classic sound (also used when the plugin does not work) has this order instead:
+ *  1. noise: DeepFilterNet3, first, because everything after it would amplify the noise as well,
+ *  2. voice: pulls out what both stereo channels share (usually speech) and lowers the rest,
+ *  3. clarity,
+ *  4. loudness: compressor with make-up gain.
  */
 object DialogueEnhancer {
   /** What the user chose. A null means that the enhancer is off. Voice and clarity are preference values (tenths). */
@@ -23,8 +29,19 @@ object DialogueEnhancer {
     val boostDb: Int,
     val noiseDb: Int?,
     val protectMusic: Boolean,
+    val classic: Boolean,
   ) {
     val isOff get() = voiceStrength == null && clarityStrength == null && loudnessLevel == null && noiseDb == null
+
+    /** Whether DeepFilterNet3 takes part. */
+    val needsModel get() = noiseDb != null || (!classic && (voiceStrength != null || loudnessLevel != null))
+
+    /**
+     * How many channels of a film with [channels] the model has to work on. For the voice the middle is enough: that is
+     * where voices are, and it takes 40 % less time. To take noise away and nothing else it needs left and right.
+     */
+    fun modelChannels(channels: Int) =
+      if (channels == 1 || (!classic && (voiceStrength != null || noiseDb == null))) 1 else 2
   }
 
   /** A filter option that can be changed while playing with `af-command`. */
@@ -56,6 +73,7 @@ object DialogueEnhancer {
     channels: Int,
     denoiserPath: String?,
   ): Graph? {
+    if (!settings.classic && denoiserPath == null) return build(settings.copy(classic = true), channels, null)
     val noiseOff = settings.noiseDb == null || denoiserPath == null
     if (settings.copy(noiseDb = settings.noiseDb.takeUnless { noiseOff }).isOff) return null
     val chain = mutableListOf<String>()
@@ -92,10 +110,30 @@ object DialogueEnhancer {
       )
     }
 
-    if (settings.noiseDb != null && denoiserPath != null) {
-      // The plugin works at 48 kHz only. `latency=1` takes its delay out again, so the picture stays in sync.
+    if (!settings.classic && settings.needsModel) {
+      val plugin =
+        when {
+          channels == 1 -> "dialogue_mono"
+          settings.modelChannels(channels) == 1 -> "dialogue_middle"
+          else -> "dialogue_stereo"
+        }
+      val filter = "$PLUGIN_INPUT,ladspa=file=$denoiserPath:plugin=$plugin:latency=1"
+      val controls =
+        listOf(
+          settings.noiseDb?.toDouble() ?: 0.0,
+          if (settings.protectMusic) 1.0 else 0.0,
+          voice?.let { interpolate(it, 15.0, 20.0, 30.0) } ?: 0.0,
+          voice?.let { interpolate(it, 12.0, 18.0, 24.0) } ?: 0.0,
+          settings.loudnessLevel?.let { byLevel(it, 0.5, 0.7, 0.85) } ?: 0.0,
+        )
+      chain += "$filter:controls=" + controls.withIndex().joinToString("|") { (index, value) -> "c$index=${num(value)}" }
+      structure += filter
+      controls.forEachIndexed { index, value -> live += LiveOption("ladspa", "c$index", value) }
+    }
+
+    if (settings.classic && settings.noiseDb != null && denoiserPath != null) {
       val plugin = if (channels == 1) "dfn3_mono" else "dfn3_stereo"
-      val filter = "aformat=sample_fmts=fltp:sample_rates=48000,ladspa=file=$denoiserPath:plugin=$plugin:latency=1"
+      val filter = "$PLUGIN_INPUT,ladspa=file=$denoiserPath:plugin=$plugin:latency=1"
       val limitDb = settings.noiseDb.toDouble()
       val protect = if (settings.protectMusic) 1.0 else 0.0
       chain += "$filter:controls=c0=${num(limitDb)}|c1=${num(protect)}"
@@ -105,7 +143,7 @@ object DialogueEnhancer {
     }
 
     // In mono everything is "shared by both channels", so the filter would only make it louder
-    if (voice != null && channels == 2) {
+    if (settings.classic && voice != null && channels == 2) {
       adjustable("dialoguenhance", "original=1:voice=4", "enhance" to voice)
       // Left and right still contain the voice, hence the lowered original plus a part of the extracted center
       fixed("pan=stereo|FL=0.5*FL+0.3*FC|FR=0.5*FR+0.3*FC")
@@ -123,12 +161,17 @@ object DialogueEnhancer {
       )
       adjustable(
         "adynamicequalizer@syb",
-        "mode=cutabove:threshold=0.02:dfrequency=7000:dqfactor=1:tfrequency=7000:tqfactor=1:attack=2:release=60:ratio=0.5",
-        "range" to 1 + strength / 2,
+        if (settings.classic) {
+          "mode=cutabove:threshold=0.02:dfrequency=7000:dqfactor=1:tfrequency=7000:tqfactor=1:attack=2:release=60"
+        } else {
+          "mode=cutabove:threshold=0.01:dfrequency=7000:dqfactor=0.7:tfrequency=7000:tqfactor=0.6:attack=1:release=50"
+        },
+        "ratio" to if (settings.classic) 0.5 else 1 + strength,
+        "range" to if (settings.classic) 1 + strength / 2 else 4 + 2 * strength,
       )
     }
 
-    settings.loudnessLevel?.let { level ->
+    settings.loudnessLevel?.takeIf { settings.classic }?.let { level ->
       fixed(
         byLevel(
           level,
@@ -147,6 +190,9 @@ object DialogueEnhancer {
 
   private const val LIMITER = "limit=0.89:attack=5:release=80:level=0:latency=1"
 
+  /** The plugin works at 48 kHz only. Its `latency=1` takes the delay out again, so the picture stays in sync. */
+  private const val PLUGIN_INPUT = "aformat=sample_fmts=fltp:sample_rates=48000"
+
   /** Always with a dot, never in the phone's locale. */
   fun num(value: Double): String = String.format(Locale.US, "%.3f", value)
 
@@ -155,12 +201,12 @@ object DialogueEnhancer {
     b: Double,
   ): Boolean = abs(a - b) < 0.0005
 
-  private fun byLevel(
+  private fun <T> byLevel(
     level: Int,
-    weak: String,
-    medium: String,
-    strong: String,
-  ) = when {
+    weak: T,
+    medium: T,
+    strong: T,
+  ): T = when {
     level <= 1 -> weak
     level == 2 -> medium
     else -> strong

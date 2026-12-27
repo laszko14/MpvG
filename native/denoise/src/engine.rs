@@ -81,6 +81,7 @@ pub struct Engine {
     /// The limit in use, on its way to `limit_db` or to the one for music
     current_db: f32,
     protect_music: bool,
+    detect_music: bool,
     detector: MusicDetector,
     /// Whether the model pauses when it takes too long
     guarded: bool,
@@ -101,6 +102,7 @@ impl Engine {
             limit_db: DEFAULT_LIMIT_DB,
             current_db: f32::NAN,
             protect_music: true,
+            detect_music: true,
             detector: MusicDetector::new(),
             guarded,
             // A pause goes on after a seek
@@ -125,6 +127,17 @@ impl Engine {
     /// Whether music is turned down by `MUSIC_LIMIT_DB` at most.
     pub fn set_protect_music(&mut self, protect: bool) {
         self.protect_music = protect;
+        self.detect_music = protect;
+    }
+
+    /// Whether [`Engine::music`] is kept up to date, without any effect on the sound.
+    pub fn set_detect_music(&mut self, detect: bool) {
+        self.detect_music = detect;
+    }
+
+    /// Whether the sound that the model takes away is noise (0) or music (1).
+    pub fn music(&self) -> f32 {
+        self.detector.music()
     }
 
     fn update_limit(&mut self) {
@@ -237,7 +250,7 @@ impl Engine {
         if !ok {
             self.model = None;
         }
-        if ok && self.protect_music {
+        if ok && self.detect_music {
             // Scaled up to what the model would remove without a limit
             let scale = 1.0 / (self.channels as f32 * (1.0 - 10f32.powf(-self.current_db / 20.0)));
             let Self { detector, dry, output, input, channels, .. } = self;
