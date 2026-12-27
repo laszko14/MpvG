@@ -72,7 +72,7 @@ class DenoiseBenchmark(
 
   suspend fun run(onProgress: (Progress) -> Unit): Result {
     onProgress(Progress.Loading)
-    val batteryBefore = batteryTemperature()
+    val batteryBefore = batteryTemperature(context)
     val loadStart = System.nanoTime()
     return withContext(Dispatchers.Default) {
       val handle = DenoiseNative.createBenchmark(CHANNELS)
@@ -96,7 +96,7 @@ class DenoiseBenchmark(
               }
             LongRun(whole, loads.take(EDGE_SECONDS).average(), loads.takeLast(EDGE_SECONDS).average())
           }
-        Result(loadSeconds, topSpeed, speeds, longRun, batteryBefore, batteryTemperature())
+        Result(loadSeconds, topSpeed, speeds, longRun, batteryBefore, batteryTemperature(context))
       } finally {
         DenoiseNative.benchmarkFree(handle)
       }
@@ -159,13 +159,6 @@ class DenoiseBenchmark(
 
   private suspend fun currentContextEnsureActive() = kotlin.coroutines.coroutineContext.ensureActive()
 
-  private fun batteryTemperature(): Double? =
-    context
-      .registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-      ?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
-      ?.takeIf { it != Int.MIN_VALUE }
-      ?.let { it / 10.0 }
-
   private companion object {
     const val CHANNELS = 2
     const val FRAMES_PER_SECOND = 100
@@ -177,3 +170,10 @@ class DenoiseBenchmark(
     val SPEEDS = listOf(1, 2, 3)
   }
 }
+
+internal fun batteryTemperature(context: Context): Double? =
+  context
+    .registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    ?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+    ?.takeIf { it != Int.MIN_VALUE }
+    ?.let { it / 10.0 }

@@ -40,6 +40,9 @@ class DialogueManager(
   /** The chain as written in mpv's `af` property. */
   private var storedChain: String? = null
 
+  /** What [apply] has last dealt with; null when mpv rejected it. */
+  private var handledSettings: DialogueEnhancer.Settings? = null
+
   /** A chain that mpv rejected; not tried again until the next file. */
   private var rejectedChain: String? = null
 
@@ -47,6 +50,9 @@ class DialogueManager(
   private var denoiserRefused = false
   private var denoiserErrorShown = false
   private var pauseShown = false
+
+  /** Used instead of the preferences while [DialogueTest] runs, so that an interrupted test cannot change them. */
+  private var testSettings: DialogueEnhancer.Settings? = null
   // Set on the mpv event thread, read on the main thread
   @Volatile private var fileLoaded = false
   @Volatile private var seeked = false
@@ -116,7 +122,21 @@ class DialogueManager(
     requests.close()
   }
 
-  private fun settings(): DialogueEnhancer.Settings =
+  /** Replaces the preferences until it is called with null. */
+  fun overrideSettings(settings: DialogueEnhancer.Settings?) {
+    testSettings = settings
+    requests.trySend(Unit)
+  }
+
+  /** Whether mpv runs the graph for [settings], with nothing left out. */
+  fun runs(settings: DialogueEnhancer.Settings): Boolean =
+    settings == handledSettings &&
+      (applied != null) == !settings.isOff &&
+      (applied?.denoises == true) == (settings.noiseDb != null)
+
+  private fun settings(): DialogueEnhancer.Settings = testSettings ?: savedSettings()
+
+  private fun savedSettings(): DialogueEnhancer.Settings =
     with(audioPreferences) {
       val on = dialogueEnabled.get()
       DialogueEnhancer.Settings(
@@ -169,6 +189,7 @@ class DialogueManager(
         replace(settings, channels, graph)
       else -> update(current, graph)
     }
+    handledSettings = settings.takeUnless { graph != null && graph.chain == rejectedChain }
   }
 
   private fun replace(

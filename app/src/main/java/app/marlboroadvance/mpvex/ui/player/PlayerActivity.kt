@@ -686,6 +686,7 @@ class PlayerActivity :
     // (finishing, or the system reclaiming the activity) must free the native instance.
     if (isChangingConfigurations || isManualBackgroundPlayback) return
 
+    viewModel.dialogueTest.shutDown()
     runCatching {
       MPVLib.removeObserver(playerObserver)
 
@@ -2880,7 +2881,8 @@ class PlayerActivity :
     // Capture current playback state before switching files
     val currentPos = viewModel.pos ?: 0
     val currentDuration = viewModel.duration ?: 0
-    val currentSpeed = MPVLib.getPropertyDouble("speed") ?: DEFAULT_PLAYBACK_SPEED
+    val currentSpeed =
+      viewModel.dialogueTest.savedSpeed ?: MPVLib.getPropertyDouble("speed") ?: DEFAULT_PLAYBACK_SPEED
     val currentZoom = viewModel.videoZoom.value
     val currentSid = player.sid
     val currentSecondarySid = player.secondarySid

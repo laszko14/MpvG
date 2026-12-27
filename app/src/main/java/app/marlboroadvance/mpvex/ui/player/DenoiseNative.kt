@@ -68,6 +68,9 @@ object DenoiseNative {
     mutablePaused.value = active && inUse && isPaused()
   }
 
+  /** Share of the available time that the filter takes, or null while it is paused. For [DialogueTest]. */
+  fun load(): Double? = if (!inUse || isPaused()) null else currentLoad()
+
   /** Returns a handle for [benchmarkFrame] and [benchmarkFree], or 0 when the library or the model does not work. */
   fun createBenchmark(channels: Int): Long = if (loaded) benchmarkCreate(channels) else 0L
 
@@ -76,6 +79,8 @@ object DenoiseNative {
   private external fun setSpeed(speed: Double)
 
   private external fun isPaused(): Boolean
+
+  private external fun currentLoad(): Double
 
   private external fun benchmarkCreate(channels: Int): Long
 

@@ -247,6 +247,11 @@ fn shared_guard<T>(use_it: impl FnOnce(&mut guard::Guard) -> T) -> T {
     use_it(&mut guard::SHARED.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
+/// Share of the available time that the model takes, 0 while it rests.
+pub fn current_load() -> f32 {
+    shared_guard(|g| g.load())
+}
+
 /// Whether the model rests because the phone cannot keep up.
 pub fn is_paused() -> bool {
     shared_guard(|g| g.is_paused())

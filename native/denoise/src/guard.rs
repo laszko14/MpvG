@@ -109,6 +109,11 @@ impl Guard {
         self.pause = (self.pause * 2).min(LONGEST_PAUSE);
     }
 
+    /// Share of the available time that the model takes on average.
+    pub fn load(&self) -> f32 {
+        if self.is_paused() { 0.0 } else { self.load }
+    }
+
     pub fn is_paused(&self) -> bool {
         !matches!(self.state, State::Running { .. })
     }

@@ -95,4 +95,6 @@ object AudioFilterLabels {
   const val NORMALIZE = "mpvex_norm"
   const val REVERSE = "mpvex_reverse"
   const val DIALOGUE = "mpvex_dialogue"
+  const val TEST_IN = "mpvex_test_in"
+  const val TEST_OUT = "mpvex_test_out"
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -16,6 +17,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -30,6 +32,7 @@ import app.marlboroadvance.mpvex.preferences.preference.Preference
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.presentation.components.SliderItem
 import app.marlboroadvance.mpvex.ui.player.DenoiseNative
+import app.marlboroadvance.mpvex.ui.player.DialogueTest
 import app.marlboroadvance.mpvex.ui.theme.spacing
 import org.koin.compose.koinInject
 
@@ -38,6 +41,7 @@ private val LEVELS = listOf(1, 2, 3)
 /** The four dialogue enhancers, each with its own switch, and one row that sets them all. */
 @Composable
 fun DialoguePanel(
+  test: DialogueTest,
   onDismissRequest: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -54,6 +58,7 @@ fun DialoguePanel(
   val noise by preferences.dialogueNoiseDb.collectAsState()
   val protectMusic by preferences.dialogueProtectMusic.collectAsState()
   val noisePaused by DenoiseNative.paused.collectAsState()
+  val testState by test.state.collectAsState()
   val normalization by preferences.volumeNormalization.collectAsState()
 
   val switches = preferences.dialogueSwitches
@@ -99,6 +104,10 @@ fun DialoguePanel(
     },
   ) {
     Column(Modifier.padding(bottom = MaterialTheme.spacing.medium)) {
+      (testState as? DialogueTest.State.Done)?.let { done ->
+        TestReport(done.report, onClose = test::closeReport)
+        HorizontalDivider(Modifier.padding(vertical = MaterialTheme.spacing.smaller))
+      }
       val allOn = enabled && voiceOn && loudnessOn && clarityOn && noiseOn
       Text(
         stringResource(R.string.dialogue_all),
@@ -214,7 +223,56 @@ fun DialoguePanel(
         }
         if (noisePaused) Note(R.string.dialogue_noise_paused, MaterialTheme.colorScheme.error)
       }
+      HorizontalDivider(Modifier.padding(vertical = MaterialTheme.spacing.smaller))
+      Button(
+        onClick = {
+          test.closeReport()
+          onDismissRequest()
+          test.start()
+        },
+        enabled = testState !is DialogueTest.State.Running,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.spacing.medium),
+      ) {
+        Text(stringResource(R.string.dialogue_test_start))
+      }
+      Note(R.string.dialogue_test_note)
       Note(R.string.dialogue_note)
+    }
+  }
+}
+
+@Composable
+private fun TestReport(
+  report: DialogueTest.Report,
+  onClose: () -> Unit,
+) {
+  Column(Modifier.padding(horizontal = MaterialTheme.spacing.medium)) {
+    Text(stringResource(R.string.dialogue_test_result), style = MaterialTheme.typography.titleMedium)
+    report.steps.forEach { result ->
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+        modifier = Modifier.fillMaxWidth().padding(vertical = MaterialTheme.spacing.extraSmall),
+      ) {
+        Text(stringResource(result.step.title), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(
+          stringResource(result.verdict.text),
+          style = MaterialTheme.typography.bodyMedium,
+          color =
+            if (result.verdict == DialogueTest.Verdict.OK) {
+              MaterialTheme.colorScheme.primary
+            } else {
+              MaterialTheme.colorScheme.error
+            },
+        )
+      }
+    }
+    Text(
+      report.fileName?.let { stringResource(R.string.dialogue_test_saved, it) }
+        ?: stringResource(R.string.dialogue_test_not_saved),
+      style = MaterialTheme.typography.bodySmall,
+    )
+    TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) {
+      Text(stringResource(R.string.dialogue_test_close))
     }
   }
 }

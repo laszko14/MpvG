@@ -120,6 +120,7 @@ import app.marlboroadvance.mpvex.ui.player.controls.components.LockHint
 import app.marlboroadvance.mpvex.ui.player.controls.components.MultipleSpeedPlayerUpdate
 import app.marlboroadvance.mpvex.ui.player.controls.components.SeekPlayerUpdate
 import app.marlboroadvance.mpvex.ui.player.controls.components.HudOverlay
+import app.marlboroadvance.mpvex.ui.player.controls.components.DialogueTestBar
 import app.marlboroadvance.mpvex.ui.player.controls.components.HudTimes
 import app.marlboroadvance.mpvex.ui.player.controls.components.MiniProgressBar
 import app.marlboroadvance.mpvex.ui.player.controls.components.SeekbarWithTimers
@@ -1562,6 +1563,8 @@ fun PlayerControls(
       onDismissRequest = { onOpenPanel(Panels.None) },
       customButtonsEditor = customButtonsEditor,
       hudTimes = HudTimes(position?.toFloat() ?: 0f, duration?.toFloat() ?: 0f, playbackSpeed ?: 1f),
+      dialogueTest = viewModel.dialogueTest,
     )
+    DialogueTestBar(viewModel.dialogueTest)
   }
 }

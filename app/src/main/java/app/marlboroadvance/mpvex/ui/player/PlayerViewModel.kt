@@ -393,6 +393,15 @@ class PlayerViewModel(
     onShowText = { text -> playerUpdate.value = PlayerUpdates.ShowText(text) },
   )
 
+  val dialogueTest = DialogueTest(
+    context = appContext,
+    preferences = audioPreferences,
+    manager = dialogueManager,
+    scope = viewModelScope,
+    onShowText = { text -> playerUpdate.value = PlayerUpdates.ShowText(text) },
+    onFinished = { panelShown.value = Panels.Dialogue },
+  )
+
   // Expose ambient mode state through the manager
   val isAmbientEnabled: StateFlow<Boolean> = ambientModeManager.isAmbientEnabled
 

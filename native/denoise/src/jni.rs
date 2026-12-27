@@ -7,7 +7,7 @@ use std::panic::catch_unwind;
 use std::time::Instant;
 
 use crate::guard::set_speed;
-use crate::engine::{is_paused, prepare, Engine, DEFAULT_LIMIT_DB, FRAME, SAMPLE_RATE};
+use crate::engine::{current_load, is_paused, prepare, Engine, DEFAULT_LIMIT_DB, FRAME, SAMPLE_RATE};
 
 #[no_mangle]
 pub extern "C" fn Java_app_marlboroadvance_mpvex_ui_player_DenoiseNative_prepare(
@@ -35,6 +35,15 @@ pub extern "C" fn Java_app_marlboroadvance_mpvex_ui_player_DenoiseNative_isPause
     _object: *mut c_void,
 ) -> u8 {
     is_paused() as u8
+}
+
+/// Share of the available time that the filter takes during playback, 0 while it is paused.
+#[no_mangle]
+pub extern "C" fn Java_app_marlboroadvance_mpvex_ui_player_DenoiseNative_currentLoad(
+    _env: *mut c_void,
+    _object: *mut c_void,
+) -> f64 {
+    current_load() as f64
 }
 
 struct Benchmark {
