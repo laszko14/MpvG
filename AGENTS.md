@@ -13,6 +13,13 @@ Aplikacja służy tylko do odtwarzania linków do strumieni wideo z 1DM (Android
 - O zgodę na commit, push i build oraz o inne wybory pytaj kartą z przyciskami.
 - Kompilacja kontrolna przy każdej zmianie w kodzie. Pełne próby na komputerze tylko przy większych zmianach w dźwięku, obrazie i odtwarzaniu; drobiazgi (napisy, kolory, suwaki) Łukasz sprawdza na telefonie.
 
+## Jedna gałąź
+- Najnowszy kod jest zawsze na `master`. Stąd zaczyna się każda zmiana, tu trafia każdy commit i stąd idzie każdy build.
+- Na początku pracy i tuż przed pushem: `git fetch origin master`. Gdy ktoś dołożył commit, przenieś swoje zmiany na `origin/master` i sprawdź je ponownie.
+- Zatwierdzony commit wypychaj prosto na master: `git push origin HEAD:master`. Bez `--force`, bez osobnych gałęzi na GitHubie i bez pull requestów, chyba że Łukasz o nie poprosi. Dotyczy to także wątków, które dostały własną gałąź `claude/...`.
+- Build uruchamiaj z `ref=master`, wtedy korzysta z pamięci podręcznej poprzednich buildów.
+- `rex-player` to kopia oryginalnego REX Playera, tylko do podglądu.
+
 ## Funkcje
 - Zachowaj: odtwarzanie strumieni z 1DM i BrowserG, mpv.conf, Ambient, filtry audio, skrypty, gesty.
 - Wyłączone na razie (w konfiguracji, bez usuwania kodu): yt-dlp, Jellyfin, SMB, FTP, WebDAV, Web Share, Shorts, skanowanie biblioteki, aktualizator REX Playera. Kod usuwamy dopiero po osobnej zgodzie Łukasza.
