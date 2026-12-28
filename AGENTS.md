@@ -10,6 +10,8 @@ Aplikacja służy tylko do odtwarzania linków do strumieni wideo z 1DM (Android
 - Oszczędzaj limit: czytaj tylko potrzebne pliki i fragmenty, nie przeszukuj całego repo bez potrzeby, nie powtarzaj poleceń, nie uruchamiaj zbędnych buildów i testów.
 - Nie kosztem jakości: zrozum kod przed zmianą, po zmianie sprawdź diff, błędy naprawiaj u przyczyny.
 - Nie zmieniaj niczego w GitHubie (commit, push, merge, ustawienia, workflow) bez wyraźnej zgody Łukasza.
+- O zgodę na commit, push i build oraz o inne wybory pytaj kartą z przyciskami.
+- Kompilacja kontrolna przy każdej zmianie w kodzie. Pełne próby na komputerze tylko przy większych zmianach w dźwięku, obrazie i odtwarzaniu; drobiazgi (napisy, kolory, suwaki) Łukasz sprawdza na telefonie.
 
 ## Funkcje
 - Zachowaj: odtwarzanie strumieni z 1DM i BrowserG, mpv.conf, Ambient, filtry audio, skrypty, gesty.
@@ -17,6 +19,7 @@ Aplikacja służy tylko do odtwarzania linków do strumieni wideo z 1DM (Android
 
 ## Build i wersje
 - APK buduj tylko w GitHub Actions, po zatwierdzonej zmianie. Po uruchomieniu workflow zatrzymaj się i czekaj na informację od Łukasza, bez odpytywania statusu.
+- Po każdym buildzie podaj krótką, prostą instrukcję: co doszło i gdzie są opcje.
 - Wersje: v0.1, v0.2 itd., rosnący versionCode, stały podpis.
 - applicationId: io.github.laszko14.mpvg.
 
