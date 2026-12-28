@@ -122,8 +122,8 @@ object DialogueEnhancer {
         listOf(
           settings.noiseDb?.toDouble() ?: 0.0,
           if (settings.protectMusic) 1.0 else 0.0,
-          voice?.let { interpolate(it, 15.0, 20.0, 30.0) } ?: 0.0,
-          voice?.let { interpolate(it, 12.0, 18.0, 24.0) } ?: 0.0,
+          voice?.let { interpolate(it, 6.0, 9.0, 14.0) } ?: 0.0,
+          voice?.let { interpolate(it, 4.0, 7.0, 11.0) } ?: 0.0,
           settings.loudnessLevel?.let { byLevel(it, 0.5, 0.7, 0.85) } ?: 0.0,
         )
       chain += "$filter:controls=" + controls.withIndex().joinToString("|") { (index, value) -> "c$index=${num(value)}" }
@@ -150,7 +150,8 @@ object DialogueEnhancer {
     }
 
     settings.clarityStrength?.let { it / 10.0 }?.let { strength ->
-      adjustable("highpass", "poles=2", "frequency" to 55 + 15 * strength)
+      // The new sound keeps more of the bass, or the background gets thin
+      adjustable("highpass", "poles=2", "frequency" to if (settings.classic) 55 + 15 * strength else 35 + 8 * strength)
       adjustable("equalizer", "frequency=250:width_type=q:width=1", "gain" to -(strength + 0.5))
       // Note: the filter applies twice the `range` in dB, so 3 means up to +6 dB
       adjustable(

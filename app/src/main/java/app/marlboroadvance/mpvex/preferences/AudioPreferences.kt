@@ -42,7 +42,7 @@ class AudioPreferences(
   val dialogueClarityStrength =
     preferenceStore.getInt("audio_dialogue_clarity_strength", DialoguePresets.CLARITY[defaultDialogueLevel - 1])
 
-  /** Noise removal (DeepFilterNet3): by how many dB at most, see [DialoguePresets.NOISE_DB]. For the classic sound. */
+  /** Noise removal (DeepFilterNet3): by how many dB at most, see [DialoguePresets.NOISE_DB]. */
   val dialogueNoiseEnabled = preferenceStore.getBoolean("audio_dialogue_noise", legacyDialogueLevel > 0)
   val dialogueNoiseDb =
     preferenceStore.getInt(
@@ -52,18 +52,6 @@ class AudioPreferences(
         preferenceStore.getInt("audio_dialogue_noise_level", defaultDialogueLevel).get().coerceIn(1, 3) - 1,
       ],
     )
-
-  /** The same for the new sound, see [DialoguePresets.STRONG_NOISE_DB]. Starts at the level chosen for the classic one. */
-  val dialogueStrongNoiseDb =
-    preferenceStore.getInt(
-      "audio_dialogue_strong_noise_db",
-      DialoguePresets.STRONG_NOISE_DB[
-        DialoguePresets.NOISE_DB.indexOfFirst { dialogueNoiseDb.get() <= it }.coerceAtLeast(0),
-      ],
-    )
-
-  /** The strength of the noise removal for the chosen sound. */
-  fun noiseDb(classic: Boolean) = if (classic) dialogueNoiseDb else dialogueStrongNoiseDb
 
   /** Music counts as noise for the model; this turns it down by 3 dB at most. */
   val dialogueProtectMusic = preferenceStore.getBoolean("audio_dialogue_protect_music", true)
@@ -110,10 +98,7 @@ object DialoguePresets {
   val VOICE = listOf(5, 15, 30)
   val CLARITY = listOf(10, 20, 30)
   val NOISE_DB = listOf(6, 9, 12)
-  val STRONG_NOISE_DB = listOf(15, 20, 30)
   const val MAX_BOOST_DB = 6
-
-  fun noiseDb(classic: Boolean) = if (classic) NOISE_DB else STRONG_NOISE_DB
 }
 
 /** Labels of the audio filters managed by the app, so they can be added and removed independently. */

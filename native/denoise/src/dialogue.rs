@@ -1,7 +1,10 @@
 //! Puts the voice in front: takes music, effects and noise away from it and keeps its loudness even.
 //!
 //! The model gives the voice alone, and that is what everything here goes by. So quiet speech is raised by its own
-//! level and not by that of the music, and in the gaps between words the background is not pulled up.
+//! level and not by that of the music, and only the voice is: the background keeps its loudness.
+//!
+//! The background stays audible. It makes room while somebody speaks and comes back slowly afterwards, so a scene
+//! without dialogue sounds almost as it was made, and a conversation does not start with a leap.
 
 use std::collections::VecDeque;
 
@@ -18,12 +21,26 @@ const MUSIC_LIMIT_DB: f32 = 3.0;
 /// The amounts never change faster than this per frame.
 const AMOUNT_STEP_DB: f32 = 0.5;
 
+/// How much of the attenuation is left while nobody speaks. More of it for noise, which should not come back.
+const VOICE_REST: f32 = 0.3;
+const NOISE_REST: f32 = 0.3;
+/// It makes room only once this many of the last frames have a voice. In music and effects the model now and then
+/// takes something short for one.
+const SPEECH_FRAMES: usize = 12;
+const SPEECH_WINDOW_FRAMES: usize = 30;
+/// The background makes room within the lookahead, waits this long after the last word, and then comes back in 2 s.
+const ROOM_FRAMES: f32 = 40.0;
+const ROOM_HOLD_FRAMES: u32 = 80;
+const ROOM_BACK_FRAMES: f32 = 200.0;
+
 /// Loudness of the voice that the leveler aims at, in dBFS (RMS).
-const TARGET_DB: f32 = -20.0;
+const TARGET_DB: f32 = -22.0;
 /// A quieter "voice" is a leftover of something else, and so is what is this much below the loudest voice. That one is
 /// forgotten by 1.5 dB per second.
-const SILENCE_DB: f32 = -58.0;
+const SILENCE_DB: f32 = -54.0;
 const SILENCE_RANGE_DB: f32 = 32.0;
+/// What the model takes for a voice this much below everything else is not heard, and must not be raised.
+const HIDDEN_DB: f32 = 16.0;
 const LOUDEST_STEP_DB: f32 = 0.015;
 /// The level is that of the loudest `MEAN_FRAMES` among the last `LEVEL_FRAMES` of the sentence, a bit less.
 const MEAN_FRAMES: usize = 20;
@@ -44,11 +61,7 @@ const GAIN_STEP_PAUSE_DB: f32 = 0.7;
 const SHOUT_FRAMES: usize = 10;
 const SHOUT_DB: f32 = 8.0;
 const GAIN_STEP_SHOUT_DB: f32 = 1.0;
-/// Everything together is raised to this much above the target at most. So a quiet voice in loud music is not raised,
-/// because the music would be, too.
-const MIX_FRAMES: usize = 40;
-const MIX_DB: f32 = 4.0;
-/// After this long without a voice the gain goes back to 0 dB, 10 dB per second. Until then it stays.
+/// After this long without a voice its gain goes back to 0 dB, 10 dB per second. Until then it stays.
 const HOLD_FRAMES: u32 = 100;
 const GAIN_STEP_BACK_DB: f32 = 0.1;
 
@@ -88,10 +101,12 @@ pub struct Dialogue {
     /// The amounts in use, on their way to the settings
     limit_db: Option<f32>,
     sides_db: Option<f32>,
+    /// Whether the background makes room for a voice (1) or not (0)
+    room: f32,
     /// By channel of the model: sound that waits for the model
     dry: Vec<VecDeque<f32>>,
-    /// By channel of the model, sound that waits for the leveler
-    waiting: Vec<VecDeque<f32>>,
+    /// By channel of the model, the voice and everything else, waiting for the leveler
+    waiting: Vec<VecDeque<(f32, f32)>>,
     /// The sides, as late as `waiting`
     sides: VecDeque<f32>,
     leveler: Leveler,
@@ -114,8 +129,9 @@ impl Dialogue {
             settings: Settings::default(),
             limit_db: None,
             sides_db: None,
+            room: 0.0,
             dry: vec![VecDeque::from(vec![0.0; LATENCY]); channels],
-            waiting: vec![VecDeque::from(vec![0.0; LOOKAHEAD_FRAMES * FRAME]); channels],
+            waiting: vec![VecDeque::from(vec![(0.0, 0.0); LOOKAHEAD_FRAMES * FRAME]); channels],
             sides: VecDeque::from(vec![0.0; DIALOGUE_LATENCY]),
             leveler: Leveler::new(),
             position: 0,
@@ -159,20 +175,15 @@ impl Dialogue {
                 let dry = self.dry[c].pop_front().unwrap_or(0.0);
                 let voice = voice[c][i];
                 power += voice * voice;
-                let mixed = voice + background * (dry - voice);
-                mix += mixed * mixed;
-                self.waiting[c].push_back(mixed);
-                sound[c][i] = self.waiting[c].pop_front().unwrap_or(0.0) * level;
-            }
-            if self.layout == Layout::Middle {
-                // The oldest side sample belongs to the sound that leaves now
-                let side = self.sides.get(LOOKAHEAD_FRAMES * FRAME).map_or(0.0, |side| side * at(self.side_gain));
-                mix += side * side;
+                mix += dry * dry;
+                self.waiting[c].push_back((voice, dry - voice));
+                let (voice, rest) = self.waiting[c].pop_front().unwrap_or((0.0, 0.0));
+                sound[c][i] = voice * level + rest * background;
             }
             self.leveler.push(power / channels as f32, mix / channels as f32);
             if self.layout == Layout::Middle {
                 let middle = sound[0][i];
-                let side = self.sides.pop_front().unwrap_or(0.0) * at(self.side_gain) * level;
+                let side = self.sides.pop_front().unwrap_or(0.0) * at(self.side_gain);
                 sound[0][i] = middle + side;
                 sound[1][i] = middle - side;
             }
@@ -187,13 +198,21 @@ impl Dialogue {
             None => target,
             Some(now) => now + (target - now).clamp(-AMOUNT_STEP_DB, AMOUNT_STEP_DB),
         };
-        let limit_db = step(self.limit_db, voice_db.max(noise_db));
-        let sides_db = step(self.sides_db, sides_db);
+        let level_db = self.leveler.next_gain(leveling);
+        if self.leveler.quiet == 0 {
+            self.room = (self.room + 1.0 / ROOM_FRAMES).min(1.0);
+        } else if self.leveler.quiet > ROOM_HOLD_FRAMES {
+            self.room = (self.room - 1.0 / ROOM_BACK_FRAMES).max(0.0);
+        }
+        // Without the voice in front there is nothing to make room for, and noise is turned down all the time
+        let rest = |db: f32, rest: f32| if voice_db > 0.0 { db * (rest + (1.0 - rest) * self.room) } else { db };
+        let limit_db = step(self.limit_db, rest(voice_db, VOICE_REST).max(rest(noise_db, NOISE_REST)));
+        let sides_db = step(self.sides_db, rest(sides_db, VOICE_REST));
         self.background = (gain(-self.limit_db.unwrap_or(limit_db)), gain(-limit_db));
         self.side_gain = (gain(-self.sides_db.unwrap_or(sides_db)), gain(-sides_db));
         self.limit_db = Some(limit_db);
         self.sides_db = Some(sides_db);
-        self.level_gain = (self.level_gain.1, gain(self.leveler.next_gain(leveling)));
+        self.level_gain = (self.level_gain.1, gain(level_db));
     }
 }
 
@@ -206,8 +225,6 @@ struct Leveler {
     /// older than the newest one.
     frames: VecDeque<(f32, bool)>,
     loudest: f32,
-    /// Power of everything together, for the same frames
-    mixes: VecDeque<f32>,
     /// Loudness of the last `LEVEL_FRAMES` of the sentence that is heard now
     means: VecDeque<f32>,
     /// Frames since that sentence started, and since its last voice
@@ -216,6 +233,10 @@ struct Leveler {
     level_db: Option<f32>,
     level_before_db: Option<f32>,
     silent: u32,
+    /// Frames since somebody really spoke, not just a short sound like a voice
+    quiet: u32,
+    /// Frames until the last speech has left
+    speech_left: usize,
     gain_db: f32,
 }
 
@@ -227,13 +248,14 @@ impl Leveler {
             samples: 0,
             frames: VecDeque::from(vec![(0.0, false); LOOKAHEAD_FRAMES + MEAN_FRAMES]),
             loudest: 0.0,
-            mixes: VecDeque::from(vec![0.0; LOOKAHEAD_FRAMES + MEAN_FRAMES]),
             means: VecDeque::new(),
             age: 0,
             pause: PAUSE_FRAMES,
             level_db: None,
             level_before_db: None,
             silent: 0,
+            quiet: 0,
+            speech_left: 0,
             gain_db: 0.0,
         }
     }
@@ -247,27 +269,29 @@ impl Leveler {
     /// Ends a frame and returns the gain in dB.
     fn next_gain(&mut self, leveling: f32) -> f32 {
         if self.samples > 0 {
-            self.measure(self.power / self.samples as f32);
-            self.mixes.push_back(self.mix / self.samples as f32);
-            self.mixes.pop_front();
+            self.measure(self.power / self.samples as f32, self.mix / self.samples as f32);
             (self.power, self.mix, self.samples) = (0.0, 0.0, 0);
-        }
-        if leveling <= 0.0 {
-            self.move_gain(0.0, GAIN_STEP_PAUSE_DB, GAIN_STEP_PAUSE_DB);
-            return self.gain_db;
         }
         // Around the sound that is about to leave
         let now = self.frames.len() - LOOKAHEAD_FRAMES;
         let speaking = self.frames.range(now - 15..now + 3).any(|frame| frame.1);
         let voice_ahead = self.frames.range(now..).any(|frame| frame.1);
         self.silent = if speaking || voice_ahead { 0 } else { self.silent + 1 };
+        let speech = self.frames.range(self.frames.len() - SPEECH_WINDOW_FRAMES..).filter(|frame| frame.1).count();
+        if speech >= SPEECH_FRAMES {
+            self.speech_left = LOOKAHEAD_FRAMES;
+        }
+        self.quiet = if self.speech_left > 0 { 0 } else { self.quiet.saturating_add(1) };
+        self.speech_left = self.speech_left.saturating_sub(1);
+        if leveling <= 0.0 {
+            self.move_gain(0.0, GAIN_STEP_PAUSE_DB, GAIN_STEP_PAUSE_DB);
+            return self.gain_db;
+        }
         match self.level_db {
             Some(level) if self.silent == 0 => {
-                // 12 dB at 0.5, 20 dB at 0.85
-                let max_boost = (12.0 + (leveling - 0.5) * 8.0 / 0.35).max(0.0);
+                // 9 dB at 0.5, 14 dB at 0.85
+                let max_boost = (9.0 + (leveling - 0.5) * 5.0 / 0.35).max(0.0);
                 let target = ((TARGET_DB - level) * leveling).clamp(-MAX_CUT_DB, max_boost);
-                let mix = self.mixes.range(now..now + MIX_FRAMES).sum::<f32>() / MIX_FRAMES as f32;
-                let target = target.min((TARGET_DB + MIX_DB - decibels(mix)).max(0.0));
                 if !speaking {
                     self.move_gain(target, GAIN_STEP_PAUSE_DB, GAIN_STEP_PAUSE_DB);
                 } else if self.age + 3 > LOOKAHEAD_FRAMES {
@@ -286,9 +310,10 @@ impl Leveler {
     }
 
     /// Takes the newest frame.
-    fn measure(&mut self, frame: f32) {
+    fn measure(&mut self, frame: f32, mix: f32) {
         self.loudest = frame.max(self.loudest * power(-LOUDEST_STEP_DB));
-        let voice = frame > power(SILENCE_DB).max(self.loudest * power(-SILENCE_RANGE_DB));
+        let floor = power(SILENCE_DB).max(self.loudest * power(-SILENCE_RANGE_DB)).max(mix * power(-HIDDEN_DB));
+        let voice = frame > floor;
         self.frames.push_back((frame, voice));
         self.frames.pop_front();
         self.age += 1;

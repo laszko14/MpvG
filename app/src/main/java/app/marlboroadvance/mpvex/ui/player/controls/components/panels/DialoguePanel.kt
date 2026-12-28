@@ -59,9 +59,7 @@ fun DialoguePanel(
   val clarity by preferences.dialogueClarityStrength.collectAsState()
   val noiseOn by preferences.dialogueNoiseEnabled.collectAsState()
   val classic by preferences.dialogueClassic.collectAsState()
-  val noisePreference = preferences.noiseDb(classic)
-  val noise by noisePreference.collectAsState()
-  val noiseLevels = DialoguePresets.noiseDb(classic)
+  val noise by preferences.dialogueNoiseDb.collectAsState()
   val audioChannels by preferences.audioChannels.collectAsState()
   val protectMusic by preferences.dialogueProtectMusic.collectAsState()
   val noisePaused by DenoiseNative.paused.collectAsState()
@@ -145,7 +143,7 @@ fun DialoguePanel(
           LEVELS.firstOrNull {
             allOn &&
               loudness == it &&
-              noise == noiseLevels[it - 1] &&
+              noise == DialoguePresets.NOISE_DB[it - 1] &&
               voice == DialoguePresets.VOICE[it - 1] &&
               clarity == DialoguePresets.CLARITY[it - 1]
           },
@@ -153,7 +151,7 @@ fun DialoguePanel(
           preferences.dialogueVoiceStrength.set(DialoguePresets.VOICE[it - 1])
           preferences.dialogueClarityStrength.set(DialoguePresets.CLARITY[it - 1])
           preferences.dialogueLoudnessLevel.set(it)
-          noisePreference.set(noiseLevels[it - 1])
+          preferences.dialogueNoiseDb.set(DialoguePresets.NOISE_DB[it - 1])
           switches.forEach { switch -> switch.set(true) }
           preferences.dialogueEnabled.set(true)
         },
@@ -221,16 +219,16 @@ fun DialoguePanel(
         onCheckedChange = { setSwitch(preferences.dialogueNoiseEnabled, it) },
       ) {
         LevelChips(
-          selected = LEVELS.firstOrNull { noise == noiseLevels[it - 1] },
-          onSelect = { noisePreference.set(noiseLevels[it - 1]) },
+          selected = LEVELS.firstOrNull { noise == DialoguePresets.NOISE_DB[it - 1] },
+          onSelect = { preferences.dialogueNoiseDb.set(DialoguePresets.NOISE_DB[it - 1]) },
         )
         SliderItem(
           label = stringResource(R.string.dialogue_noise_strength),
           value = noise,
           valueText = "$noise dB",
-          onChange = { noisePreference.set(it) },
-          min = noiseLevels.first(),
-          max = noiseLevels.last(),
+          onChange = { preferences.dialogueNoiseDb.set(it) },
+          min = DialoguePresets.NOISE_DB.first(),
+          max = DialoguePresets.NOISE_DB.last(),
         )
         // The voice in front turns the music down anyway
         if (classic || !voiceOn) {

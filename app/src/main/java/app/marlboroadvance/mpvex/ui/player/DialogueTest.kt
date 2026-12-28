@@ -245,7 +245,7 @@ class DialogueTest(
         clarityStrength = dialogueClarityStrength.get(),
         loudnessLevel = dialogueLoudnessLevel.get(),
         boostDb = dialogueLoudnessBoost.get(),
-        noiseDb = noiseDb(dialogueClassic.get()).get(),
+        noiseDb = dialogueNoiseDb.get(),
         protectMusic = dialogueProtectMusic.get(),
         classic = dialogueClassic.get(),
       )
@@ -261,7 +261,7 @@ class DialogueTest(
           voiceStrength = DialoguePresets.VOICE[step.level - 1],
           clarityStrength = DialoguePresets.CLARITY[step.level - 1],
           loudnessLevel = step.level,
-          noiseDb = DialoguePresets.noiseDb(own.classic)[step.level - 1],
+          noiseDb = DialoguePresets.NOISE_DB[step.level - 1],
         )
       }
     val none = all.copy(voiceStrength = null, clarityStrength = null, loudnessLevel = null, noiseDb = null)

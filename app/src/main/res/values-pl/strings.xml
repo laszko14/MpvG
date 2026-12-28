@@ -1101,9 +1101,9 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="dialogue_sound">Brzmienie</string>
     <string name="dialogue_sound_new">Nowe</string>
     <string name="dialogue_sound_classic">Klasyczne</string>
-    <string name="dialogue_sound_new_desc">Oddziela głos od muzyki i efektów. Najwyraźniejsze dialogi.</string>
+    <string name="dialogue_sound_new_desc">Oddziela głos od tła, a tło ustępuje mu miejsca. Najwyraźniejsze dialogi.</string>
     <string name="dialogue_sound_classic_desc">Wcześniejsze, łagodniejsze brzmienie. Muzyka zostaje.</string>
-    <string name="dialogue_voice_new_desc">Ścisza muzykę i efekty, głos zostaje.</string>
+    <string name="dialogue_voice_new_desc">Ścisza muzykę i efekty, gdy ktoś mówi. Trochę tła zostaje.</string>
     <string name="dialogue_mono">Mono</string>
     <string name="dialogue_mono_desc">Ten sam dźwięk w obu słuchawkach. Działa też bez ulepszaczy.</string>
     <string name="dialogue_voice">Głos na wierzch</string>

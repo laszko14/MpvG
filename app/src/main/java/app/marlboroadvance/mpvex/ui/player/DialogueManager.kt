@@ -99,7 +99,6 @@ class DialogueManager(
         dialogueClarityStrength.changes(),
         dialogueNoiseEnabled.changes(),
         dialogueNoiseDb.changes(),
-        dialogueStrongNoiseDb.changes(),
         dialogueProtectMusic.changes(),
       )
     }.onEach { requests.trySend(Unit) }
@@ -148,7 +147,7 @@ class DialogueManager(
         clarityStrength = dialogueClarityStrength.get().takeIf { on && dialogueClarityEnabled.get() },
         loudnessLevel = dialogueLoudnessLevel.get().takeIf { on && dialogueLoudnessEnabled.get() },
         boostDb = dialogueLoudnessBoost.get(),
-        noiseDb = noiseDb(classic).get().takeIf { on && dialogueNoiseEnabled.get() },
+        noiseDb = dialogueNoiseDb.get().takeIf { on && dialogueNoiseEnabled.get() },
         protectMusic = dialogueProtectMusic.get(),
         classic = classic,
       )
