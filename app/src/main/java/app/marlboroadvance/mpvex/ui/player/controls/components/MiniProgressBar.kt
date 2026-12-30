@@ -70,6 +70,7 @@ fun MiniProgressBar(
   val bufferColor by prefs.miniBarBufferColor.collectAsState()
   val opacity by prefs.miniBarOpacity.collectAsState()
   val bottomMargin by prefs.miniBarBottomMargin.collectAsState()
+  val sideMargin by prefs.miniBarSideMargin.collectAsState()
   val showWhenPaused by prefs.miniBarShowWhenPaused.collectAsState()
   var settingsOpen by remember { mutableStateOf(false) }
 
@@ -80,7 +81,7 @@ fun MiniProgressBar(
     val alpha = opacity.coerceIn(10, 100) / 100f
     Box(
       modifier = modifier
-        .padding(bottom = navPadding + bottomMargin.dp)
+        .padding(start = sideMargin.dp, end = sideMargin.dp, bottom = navPadding + bottomMargin.dp)
         .height(touchHeight)
         .pointerInput(Unit) { detectTapGestures(onLongPress = { settingsOpen = true }) },
       contentAlignment = Alignment.BottomStart,
@@ -115,6 +116,7 @@ private fun MiniBarSettingsDialog(
   val bufferColor by prefs.miniBarBufferColor.collectAsState()
   val opacity by prefs.miniBarOpacity.collectAsState()
   val bottomMargin by prefs.miniBarBottomMargin.collectAsState()
+  val sideMargin by prefs.miniBarSideMargin.collectAsState()
   val showWhenPaused by prefs.miniBarShowWhenPaused.collectAsState()
 
   AlertDialog(
@@ -127,6 +129,7 @@ private fun MiniBarSettingsDialog(
         SliderRow(stringResource(R.string.mini_bar_thickness), "$thickness dp", thickness, 1..8) { prefs.miniBarThickness.set(it) }
         SliderRow(stringResource(R.string.mini_bar_opacity), "$opacity%", opacity, 10..100) { prefs.miniBarOpacity.set(it) }
         SliderRow(stringResource(R.string.mini_bar_bottom_margin), "$bottomMargin dp", bottomMargin, 0..48) { prefs.miniBarBottomMargin.set(it) }
+        SliderRow(stringResource(R.string.mini_bar_side_margin), "$sideMargin dp", sideMargin, 0..64) { prefs.miniBarSideMargin.set(it) }
         ColorRow(stringResource(R.string.mini_bar_progress_color), progressColor) { prefs.miniBarProgressColor.set(it) }
         ColorRow(stringResource(R.string.mini_bar_buffer_color), bufferColor) { prefs.miniBarBufferColor.set(it) }
       }
@@ -141,6 +144,7 @@ private fun MiniBarSettingsDialog(
           prefs.miniBarBufferColor.delete()
           prefs.miniBarOpacity.delete()
           prefs.miniBarBottomMargin.delete()
+          prefs.miniBarSideMargin.delete()
           prefs.miniBarShowWhenPaused.delete()
         },
       ) { Text(stringResource(R.string.generic_reset)) }

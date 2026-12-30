@@ -1290,6 +1290,7 @@ To access private space, long press on the app name at the top of the main scree
     <string name="mini_bar_thickness">Thickness</string>
     <string name="mini_bar_opacity">Opacity</string>
     <string name="mini_bar_bottom_margin">Bottom margin</string>
+    <string name="mini_bar_side_margin">Side margin</string>
     <string name="mini_bar_progress_color">Progress color</string>
     <string name="mini_bar_buffer_color">Buffer color</string>
     <string name="cb_always_on_top">Always on top</string>

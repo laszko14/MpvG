@@ -33,6 +33,7 @@ class PlayerPreferences(
   val miniBarBufferColor = preferenceStore.getInt("mini_bar_buffer_color", 0xFFFFFFFF.toInt())
   val miniBarOpacity = preferenceStore.getInt("mini_bar_opacity_percent", 90)
   val miniBarBottomMargin = preferenceStore.getInt("mini_bar_bottom_margin_dp", 0)
+  val miniBarSideMargin = preferenceStore.getInt("mini_bar_side_margin_dp", 0)
   val miniBarShowWhenPaused = preferenceStore.getBoolean("mini_bar_show_when_paused", true)
 
   val brightnessGesture = preferenceStore.getBoolean("gestures_brightness", true)

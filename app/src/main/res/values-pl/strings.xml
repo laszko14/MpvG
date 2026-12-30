@@ -1295,6 +1295,7 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="mini_bar_thickness">Grubość</string>
     <string name="mini_bar_opacity">Przezroczystość</string>
     <string name="mini_bar_bottom_margin">Dolny margines</string>
+    <string name="mini_bar_side_margin">Boczny margines</string>
     <string name="mini_bar_progress_color">Kolor postępu</string>
     <string name="mini_bar_buffer_color">Kolor bufora</string>
     <string name="cb_always_on_top">Zawsze na wierzchu</string>
