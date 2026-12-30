@@ -10,8 +10,10 @@ Aplikacja służy tylko do odtwarzania linków do strumieni wideo z 1DM (Android
 - Oszczędzaj limit: czytaj tylko potrzebne pliki i fragmenty, nie przeszukuj całego repo bez potrzeby, nie powtarzaj poleceń, nie uruchamiaj zbędnych buildów i testów.
 - Nie kosztem jakości: zrozum kod przed zmianą, po zmianie sprawdź diff, błędy naprawiaj u przyczyny.
 - Nie zmieniaj niczego w GitHubie (commit, push, merge, ustawienia, workflow) bez wyraźnej zgody Łukasza.
+- Repo jest publiczne: żadnych haseł, linków do filmów, ciasteczek, adresów z sieci domowej ani prywatnych danych w kodzie, commitach i opisach PR.
 - O zgodę na commit, push i build oraz o inne wybory pytaj kartą z przyciskami.
 - Kompilacja kontrolna przy każdej zmianie w kodzie. Pełne próby na komputerze tylko przy większych zmianach w dźwięku, obrazie i odtwarzaniu; drobiazgi (napisy, kolory, suwaki) Łukasz sprawdza na telefonie.
+- Bez emulatora: na telefonie sprawdza Łukasz.
 
 ## Jedna gałąź
 - Najnowszy kod jest zawsze na `master`. Stąd zaczyna się każda zmiana, tu trafia każdy commit i stąd idzie każdy build.
