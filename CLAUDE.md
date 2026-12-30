@@ -38,7 +38,7 @@
 
 ## Build
 - Kompilacja kontrolna Kotlina: `./gradlew :app:compileDebugKotlin`. Nie obejmuje kodu w Rust.
-- Gdy w chmurze nie działa pobieranie z Maven Central, dodaj lustro `https://maven-central.storage-download.googleapis.com/maven2` w skrypcie podanym przez `-I`, poza repo.
+- Maven Central często odmawia w chmurze (błąd 429). Lustro ustawia skrypt startowy środowiska w `/root/.gradle/init.d/central-mirror.gradle`; gdy tego pliku brak, utwórz go z lustrem `https://maven-central.storage-download.googleapis.com/maven2`, poza repo.
 - `.github/workflows/build.yml`, uruchamiany ręcznie, buduje podpisany release.
 - Sekrety (tylko nazwy): `SIGNING_KEYSTORE`, `SIGNING_KEY_ALIAS`, `SIGNING_STORE_PASSWORD`, `KEY_PASSWORD`.
 

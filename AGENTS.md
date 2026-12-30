@@ -14,6 +14,7 @@ Aplikacja służy tylko do odtwarzania linków do strumieni wideo z 1DM (Android
 - O zgodę na commit, push i build oraz o inne wybory pytaj kartą z przyciskami.
 - Kompilacja kontrolna przy każdej zmianie w kodzie. Pełne próby na komputerze tylko przy większych zmianach w dźwięku, obrazie i odtwarzaniu; drobiazgi (napisy, kolory, suwaki) Łukasz sprawdza na telefonie.
 - Bez emulatora: na telefonie sprawdza Łukasz.
+- Superpowers tylko przy błędach o nieoczywistej przyczynie (systematic-debugging), przed zgłoszeniem większej zmiany (verification-before-completion) i przy dużej nowej funkcji (brainstorming, najpierw uzgodnij projekt z Łukaszem). Przy drobiazgach i pytaniach nie używaj. Nigdy umiejętności opartych na subagentach. Zasady projektu mają pierwszeństwo. Gdy użyjesz umiejętności, napisz w jednym zdaniu której.
 
 ## Jedna gałąź
 - Najnowszy kod jest zawsze na `master`. Stąd zaczyna się każda zmiana, tu trafia każdy commit i stąd idzie każdy build.
