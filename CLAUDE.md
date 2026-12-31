@@ -21,7 +21,7 @@
 - Własne guziki (Lua):
   - W filmie: `J/ui/player/CustomButtonManager.kt` (skrypty Lua), w `controls/`: `CustomButtonsOverlay.kt` (rysowanie), `GestureButtons.kt` (guziki z gestem), `TripleSeekButton.kt`, `QuadSpeedButton.kt`.
   - Ustawienia w `J/ui/preferences/`: `CustomButtonScreen.kt` (ok. 1400, całość), `CustomButtonPage.kt` (jeden guzik), `CustomButtonModel.kt` (dane), `CustomButtonsEditor.kt` i `ButtonLayoutEditor.kt` (układ), `PillFields.kt` i `PillFieldsGroup.kt` (pola potrójnych i poczwórnego guzika), `SettingsFolders.kt` (foldery). Te same ustawienia otwiera w filmie `CustomButtonsPanel.kt`.
-- Wyraźne dialogi: `DialogueEnhancer.kt` buduje łańcuch filtrów, `DialogueManager.kt` pilnuje go w mpv (oba w `J/ui/player/`), `DialoguePanel.kt` to okno.
+- Wyraźne dialogi: `DialogueEnhancer.kt` buduje łańcuch filtrów, `DialogueManager.kt` pilnuje go w mpv (oba w `J/ui/player/`), `DialoguePanel.kt` to okno z kartami: „Moje” i „Scena” (guziki plus i minus, `DialogueLevels.kt`) oraz „Obecny” (przełączniki, brzmienia Nowe i Klasyczne). Źródło „Moje” albo „Obecny” wybiera `dialogueSource`, „Scena” działa z każdym.
 - Ustawienia: ekrany w `J/ui/preferences/` (lista główna: `PreferencesScreen.kt`), zapisane wartości w `J/preferences/*Preferences.kt`. Nową opcję dodaj w obu miejscach.
 - Poza filmem: `J/ui/browser/` (`MainScreen.kt`, wklejanie linku: `sheets/PlayLinkSheet.kt`), dane od BrowserG: `J/utils/media/BrowserGStreamInfo.kt`.
 - Flagi funkcji: `J/config/FeatureFlags.kt`. `JELLYFIN` i `WEB_SHARE` niczego nie bramkują.

@@ -5,6 +5,9 @@ import android.util.Log
 import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.preferences.AudioFilterLabels
 import app.marlboroadvance.mpvex.preferences.AudioPreferences
+import app.marlboroadvance.mpvex.preferences.DialogueMine
+import app.marlboroadvance.mpvex.preferences.DialoguePresets
+import app.marlboroadvance.mpvex.preferences.DialogueSource
 import `is`.xyz.mpv.MPVLib
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -100,6 +103,8 @@ class DialogueManager(
         dialogueNoiseEnabled.changes(),
         dialogueNoiseDb.changes(),
         dialogueProtectMusic.changes(),
+        dialogueSource.changes(),
+        *(dialogueMine.values + dialogueScene.values).map { it.changes() }.toTypedArray(),
       )
     }.onEach { requests.trySend(Unit) }
       .launchIn(scope)
@@ -140,7 +145,23 @@ class DialogueManager(
 
   private fun savedSettings(): DialogueEnhancer.Settings =
     with(audioPreferences) {
-      val on = dialogueEnabled.get()
+      val enabled = dialogueEnabled.get()
+      val scene = dialogueScene.mapValues { it.value.get() }.filterValues { enabled && it > 0 }
+      if (dialogueSource.get() == DialogueSource.Mine) {
+        val mine = dialogueMine.mapValues { it.value.get() }.filterValues { enabled && it > 0 }
+        return DialogueEnhancer.Settings(
+          voiceStrength = null,
+          clarityStrength = null,
+          loudnessLevel = null,
+          boostDb = 0,
+          noiseDb = mine[DialogueMine.Noise]?.let { DialoguePresets.MINE_NOISE_DB[it - 1] },
+          protectMusic = true,
+          classic = false,
+          mine = mine - DialogueMine.Noise,
+          scene = scene,
+        )
+      }
+      val on = enabled && dialogueSource.get() == DialogueSource.Switches
       val classic = dialogueClassic.get()
       DialogueEnhancer.Settings(
         voiceStrength = dialogueVoiceStrength.get().takeIf { on && dialogueVoiceEnabled.get() },
@@ -150,6 +171,7 @@ class DialogueManager(
         noiseDb = dialogueNoiseDb.get().takeIf { on && dialogueNoiseEnabled.get() },
         protectMusic = dialogueProtectMusic.get(),
         classic = classic,
+        scene = scene,
       )
     }
 

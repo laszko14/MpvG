@@ -1,8 +1,11 @@
 package app.marlboroadvance.mpvex.ui.player
 
+import app.marlboroadvance.mpvex.preferences.DialogueMine
 import app.marlboroadvance.mpvex.preferences.DialoguePresets
+import app.marlboroadvance.mpvex.preferences.DialogueScene
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.pow
 
 /**
  * Builds the audio filter graph of the dialogue enhancers. Applying it to mpv is the job of [DialogueManager].
@@ -19,6 +22,8 @@ import kotlin.math.abs
  *  2. voice: pulls out what both stereo channels share (usually speech) and lowers the rest,
  *  3. clarity,
  *  4. loudness: compressor with make-up gain.
+ *
+ * The user's own set ([Settings.mine]) replaces the enhancers above, and [Settings.scene] comes after either of them.
  */
 object DialogueEnhancer {
   /** What the user chose. A null means that the enhancer is off. Voice and clarity are preference values (tenths). */
@@ -30,11 +35,22 @@ object DialogueEnhancer {
     val noiseDb: Int?,
     val protectMusic: Boolean,
     val classic: Boolean,
+    /** Levels above 0. Its noise removal is in [noiseDb]. */
+    val mine: Map<DialogueMine, Int> = emptyMap(),
+    /** Levels above 0. */
+    val scene: Map<DialogueScene, Int> = emptyMap(),
   ) {
-    val isOff get() = voiceStrength == null && clarityStrength == null && loudnessLevel == null && noiseDb == null
+    val isOff
+      get() =
+        voiceStrength == null && clarityStrength == null && loudnessLevel == null && noiseDb == null &&
+          mine.isEmpty() && scene.isEmpty()
+
+    /** How even the plugin makes the loudness of the voice, 0 to 1. */
+    val leveling
+      get() = mine[DialogueMine.Quiet]?.let { it / 10.0 } ?: loudnessLevel?.let { byLevel(it, 0.5, 0.7, 0.85) } ?: 0.0
 
     /** Whether DeepFilterNet3 takes part. */
-    val needsModel get() = noiseDb != null || (!classic && (voiceStrength != null || loudnessLevel != null))
+    val needsModel get() = noiseDb != null || (!classic && (voiceStrength != null || leveling > 0))
 
     /**
      * How many channels of a film with [channels] the model has to work on. For the voice the middle is enough: that is
@@ -73,9 +89,11 @@ object DialogueEnhancer {
     channels: Int,
     denoiserPath: String?,
   ): Graph? {
-    if (!settings.classic && denoiserPath == null) return build(settings.copy(classic = true), channels, null)
-    val noiseOff = settings.noiseDb == null || denoiserPath == null
-    if (settings.copy(noiseDb = settings.noiseDb.takeUnless { noiseOff }).isOff) return null
+    if (denoiserPath == null && (!settings.classic || settings.noiseDb != null)) {
+      val rest = settings.copy(classic = true, noiseDb = null, mine = settings.mine - DialogueMine.Quiet)
+      return build(rest, channels, null)
+    }
+    if (settings.isOff) return null
     val chain = mutableListOf<String>()
     val structure = mutableListOf<String>()
     val live = mutableListOf<LiveOption>()
@@ -85,16 +103,18 @@ object DialogueEnhancer {
       structure += filter
     }
 
-    /** [name] is a filter name, optionally with an instance name (`filter@name`) to address it. */
+    /** Adds one or more filters, some of them [Adjustable]. */
+    fun add(vararg parts: Any) {
+      chain += parts.joinToString("")
+      structure += parts.joinToString("") { if (it is Adjustable) it.structure else it.toString() }
+      parts.filterIsInstance<Adjustable>().forEach { live += it.live }
+    }
+
     fun adjustable(
       name: String,
       fixedOptions: String,
       vararg options: Pair<String, Double>,
-    ) {
-      chain += "$name=$fixedOptions:" + options.joinToString(":") { (option, value) -> "$option=${num(value)}" }
-      structure += "$name=$fixedOptions"
-      options.forEach { (option, value) -> live += LiveOption(name, option, value) }
-    }
+    ) = add(Adjustable(name, fixedOptions, *options))
 
     // `dialoguenhance` accepts stereo only. Surround has a real center channel, so that one is raised instead.
     val voice = settings.voiceStrength?.let { it / 10.0 }
@@ -124,14 +144,14 @@ object DialogueEnhancer {
           if (settings.protectMusic) 1.0 else 0.0,
           voice?.let { interpolate(it, 6.0, 9.0, 14.0) } ?: 0.0,
           voice?.let { interpolate(it, 4.0, 7.0, 11.0) } ?: 0.0,
-          settings.loudnessLevel?.let { byLevel(it, 0.5, 0.7, 0.85) } ?: 0.0,
+          settings.leveling,
         )
       chain += "$filter:controls=" + controls.withIndex().joinToString("|") { (index, value) -> "c$index=${num(value)}" }
       structure += filter
       controls.forEachIndexed { index, value -> live += LiveOption("ladspa", "c$index", value) }
     }
 
-    if (settings.classic && settings.noiseDb != null && denoiserPath != null) {
+    if (settings.classic && settings.noiseDb != null) {
       val plugin = if (channels == 1) "dfn3_mono" else "dfn3_stereo"
       val filter = "$PLUGIN_INPUT,ladspa=file=$denoiserPath:plugin=$plugin:latency=1"
       val limitDb = settings.noiseDb.toDouble()
@@ -151,8 +171,8 @@ object DialogueEnhancer {
 
     settings.clarityStrength?.let { it / 10.0 }?.let { strength ->
       // The new sound keeps more of the bass, or the background gets thin
-      adjustable("highpass", "poles=2", "frequency" to if (settings.classic) 55 + 15 * strength else 35 + 8 * strength)
-      adjustable("equalizer", "frequency=250:width_type=q:width=1", "gain" to -(strength + 0.5))
+      adjustable("highpass@low", "poles=2", "frequency" to if (settings.classic) 55 + 15 * strength else 35 + 8 * strength)
+      adjustable("equalizer@boom", "frequency=250:width_type=q:width=1", "gain" to -(strength + 0.5))
       // Note: the filter applies twice the `range` in dB, so 3 means up to +6 dB
       adjustable(
         "adynamicequalizer@pres",
@@ -183,11 +203,150 @@ object DialogueEnhancer {
       )
     }
 
+    settings.mine[DialogueMine.Softer]?.let { it / 10.0 }?.let { strength ->
+      adjustable("treble@soft", "frequency=5000:width_type=q:width=0.6", "gain" to -3.5 * strength)
+      // The higher the level, the sooner they act and the more they take. Both apply twice the `range` in dB.
+      val threshold = "threshold" to 0.05 * 0.16.pow(strength)
+      adjustable(
+        "adynamicequalizer@shrill",
+        "mode=cutabove:dfrequency=3300:dqfactor=0.8:tfrequency=3300:tqfactor=0.8:attack=3:release=80",
+        threshold,
+        "ratio" to 1 + 1.5 * strength,
+        "range" to 1 + 2 * strength,
+      )
+      adjustable(
+        "adynamicequalizer@hiss",
+        "mode=cutabove:dfrequency=7000:dqfactor=0.7:tfrequency=7000:tqfactor=0.6:attack=1:release=50",
+        threshold,
+        "ratio" to 1 + 2 * strength,
+        "range" to 1 + 3 * strength,
+      )
+    }
+
+    settings.mine[DialogueMine.Brighter]?.let { it / 10.0 }?.let { strength ->
+      adjustable("highpass@rumble", "poles=2", "frequency" to 40 + 70 * strength)
+      adjustable("bass@bright", "frequency=230:width_type=q:width=0.7", "gain" to -8 * strength)
+      adjustable("equalizer@mud", "frequency=300:width_type=q:width=0.8", "gain" to -4 * strength)
+      adjustable("equalizer@words", "frequency=2600:width_type=q:width=0.7", "gain" to 5 * strength)
+      adjustable("treble@bright", "frequency=5500:width_type=q:width=0.7", "gain" to 3 * strength)
+    }
+
+    // The values of this one and of DRC are those of the REX Player that the user had before
+    settings.mine[DialogueMine.Enhance]?.takeIf { channels != 1 }?.let { level ->
+      val (enhance, center) = ENHANCE_LEVELS[level - 1]
+      adjustable("dialoguenhance@mine", "original=1", "enhance" to enhance, "voice" to center)
+      fixed("pan=stereo|FL=FL+0.707*FC|FR=FR+0.707*FC")
+    }
+
+    settings.mine[DialogueMine.Drc]?.let { level ->
+      val drc = DRC_LEVELS[level - 1]
+      adjustable(
+        "acompressor@drc",
+        "link=average",
+        "threshold" to drc.threshold,
+        "ratio" to drc.ratio,
+        "attack" to drc.attack,
+        "release" to drc.release,
+        "makeup" to drc.makeup,
+      )
+    }
+
+    // The sides are what differs between left and right, so in mono there are none
+    settings.scene[DialogueScene.Background]?.takeIf { channels != 1 }?.let { level ->
+      add(
+        "asplit=3[bg_a][bg_b][bg_c];[bg_a]pan=mono|c0=0.5*c0+0.5*c1[bg_mid];[bg_b]pan=mono|c0=0.5*c0-0.5*c1[bg_side];" +
+          "[bg_c]pan=mono|c0=0.5*c0+0.5*c1,highpass@bg=f=300,lowpass@bg=f=3400[bg_key];[bg_side][bg_key]",
+        Adjustable(
+          "sidechaincompress@bg",
+          "threshold=0.01:attack=30:release=600:knee=4",
+          "ratio" to BACKGROUND_RATIOS[level - 1],
+        ),
+        "[bg_quiet];[bg_mid][bg_quiet]join=inputs=2:channel_layout=stereo:map=0.0-FL|1.0-FR," +
+          "pan=stereo|c0=c0+c1|c1=c0-c1",
+      )
+    }
+
+    settings.scene[DialogueScene.Booms]?.let { level ->
+      add(
+        "acrossover=split=160:order=4th[boom_low][boom_rest];[boom_low]",
+        Adjustable(
+          "acompressor@booms",
+          "attack=8:release=250:knee=2",
+          "threshold" to BOOM_THRESHOLDS[level - 1],
+          "ratio" to BOOM_RATIOS[level - 1],
+        ),
+        "[boom_quiet];[boom_quiet][boom_rest]amix=inputs=2:normalize=0",
+      )
+    }
+
+    // Quiet consonants are raised by adding a strongly compressed copy of their range
+    settings.scene[DialogueScene.Syllables]?.let { level ->
+      add(
+        "asplit=2[syl_a][syl_b];[syl_b]highpass@syl=f=1800,lowpass@syl=f=7000," +
+          "acompressor@syl=threshold=-45dB:ratio=6:attack=2:release=60,",
+        Adjustable("volume@syl", "precision=float", "volume" to SYLLABLE_VOLUMES[level - 1]),
+        "[syl_c];[syl_a][syl_c]amix=inputs=2:normalize=0",
+      )
+    }
+
+    settings.scene[DialogueScene.Shine]?.let { level ->
+      adjustable("aexciter@shine", "drive=8.5:freq=3500:ceil=16000:blend=0", "amount" to SHINE_AMOUNTS[level - 1])
+    }
+
+    settings.scene[DialogueScene.Headphones]?.takeIf { channels != 1 }?.let { level ->
+      adjustable(
+        "crossfeed@phones",
+        "slope=0.5:level_in=1",
+        "strength" to CROSSFEED_STRENGTHS[level - 1],
+        "range" to 0.2 + 0.1 * level,
+      )
+    }
+
+    if (chain.isEmpty()) return null
     val boostDb = if (settings.loudnessLevel != null) settings.boostDb.toDouble() else 0.0
     chain += "alimiter=level_in=${num(boostDb)}dB:$LIMITER"
     structure += "alimiter=$LIMITER"
     return Graph(chain.joinToString(","), structure.joinToString(","), live, boostDb)
   }
+
+  /** A filter with options that can change while playing. [name] can have an instance name (`filter@name`). */
+  private class Adjustable(
+    name: String,
+    fixedOptions: String,
+    vararg options: Pair<String, Double>,
+  ) {
+    val structure = "$name=$fixedOptions"
+    val live = options.map { (option, value) -> LiveOption(name, option, value) }
+
+    override fun toString() = structure + live.joinToString("") { ":${it.option}=${num(it.value)}" }
+  }
+
+  private class Drc(
+    thresholdDb: Double,
+    val ratio: Double,
+    val attack: Double,
+    val release: Double,
+    val makeup: Double,
+  ) {
+    val threshold = fromDb(thresholdDb)
+  }
+
+  /** `enhance` and `voice` */
+  private val ENHANCE_LEVELS = listOf(0.55 to 2.0, 0.85 to 3.0, 1.2 to 4.0, 1.7 to 6.0, 2.3 to 8.0)
+  private val DRC_LEVELS =
+    listOf(
+      Drc(-16.0, 2.0, 8.0, 100.0, 1.0),
+      Drc(-20.0, 4.0, 5.0, 50.0, 2.0),
+      Drc(-24.0, 6.0, 5.0, 70.0, 2.0),
+    )
+  private val BACKGROUND_RATIOS = listOf(1.15, 1.35, 1.7, 2.4, 4.0)
+  private val BOOM_THRESHOLDS = listOf(-24.0, -27.0, -30.0, -33.0, -36.0).map(::fromDb)
+  private val BOOM_RATIOS = listOf(2.0, 3.0, 4.0, 6.0, 10.0)
+  private val SYLLABLE_VOLUMES = listOf(0.8, 1.4, 2.2, 3.2, 4.4)
+  private val SHINE_AMOUNTS = listOf(0.7, 1.0, 1.3, 1.7, 2.2)
+  private val CROSSFEED_STRENGTHS = listOf(0.08, 0.15, 0.25, 0.4, 0.6)
+
+  private fun fromDb(db: Double) = 10.0.pow(db / 20)
 
   private const val LIMITER = "limit=0.89:attack=5:release=80:level=0:latency=1"
 
@@ -195,12 +354,12 @@ object DialogueEnhancer {
   private const val PLUGIN_INPUT = "aformat=sample_fmts=fltp:sample_rates=48000"
 
   /** Always with a dot, never in the phone's locale. */
-  fun num(value: Double): String = String.format(Locale.US, "%.3f", value)
+  fun num(value: Double): String = String.format(Locale.US, "%.4f", value)
 
   fun sameValue(
     a: Double,
     b: Double,
-  ): Boolean = abs(a - b) < 0.0005
+  ): Boolean = abs(a - b) < 0.00005
 
   private fun <T> byLevel(
     level: Int,

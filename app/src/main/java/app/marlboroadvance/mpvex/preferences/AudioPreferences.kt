@@ -59,14 +59,111 @@ class AudioPreferences(
   val dialogueSwitches =
     listOf(dialogueVoiceEnabled, dialogueLoudnessEnabled, dialogueClarityEnabled, dialogueNoiseEnabled)
 
-  /** Sets the master switch. With nothing chosen, turning it on also picks the two most useful enhancers. */
-  fun setDialogueEnabled(enabled: Boolean) {
-    if (enabled && dialogueSwitches.none { it.get() }) {
-      dialogueVoiceEnabled.set(true)
-      dialogueLoudnessEnabled.set(true)
+  /** Which set of enhancers is in use besides [dialogueScene]. Only one at a time, or noise would be removed twice. */
+  val dialogueSource = preferenceStore.getEnum("audio_dialogue_source", DialogueSource.None)
+
+  /** The panel with a plus and a minus for each enhancer. */
+  val dialogueMine =
+    DialogueMine.entries.associateWith { preferenceStore.getInt("audio_dialogue_mine_${it.name.lowercase()}", 0) }
+
+  /** Filters for a kind of film; they work together with either source, and on their own. */
+  val dialogueScene =
+    DialogueScene.entries.associateWith { preferenceStore.getInt("audio_dialogue_scene_${it.name.lowercase()}", 0) }
+
+  init {
+    // Up to v0.72 there was one source only. Saved at once, because dialogueEnabled changes later.
+    if (!dialogueSource.isSet()) {
+      dialogueSource.set(if (dialogueEnabled.get()) DialogueSource.Switches else DialogueSource.None)
     }
-    dialogueEnabled.set(enabled)
   }
+
+  private val sceneIsSet get() = dialogueScene.values.any { it.get() > 0 }
+
+  /** Sets the master switch. With nothing chosen, turning it on also picks the enhancers with switches. */
+  fun setDialogueEnabled(enabled: Boolean) {
+    if (enabled && dialogueSource.get() == DialogueSource.None && !sceneIsSet) {
+      setDialogueSwitchesEnabled(true)
+    } else {
+      dialogueEnabled.set(enabled)
+    }
+  }
+
+  /** Turns the enhancers with switches on or off. With none of them chosen, it picks the two most useful ones. */
+  fun setDialogueSwitchesEnabled(enabled: Boolean) {
+    if (enabled) {
+      if (dialogueSwitches.none { it.get() }) {
+        dialogueVoiceEnabled.set(true)
+        dialogueLoudnessEnabled.set(true)
+      }
+      dialogueSource.set(DialogueSource.Switches)
+      dialogueEnabled.set(true)
+    } else {
+      if (dialogueSource.get() == DialogueSource.Switches) dialogueSource.set(DialogueSource.None)
+      turnOffWhenEmpty()
+    }
+  }
+
+  /** Changes levels of [dialogueMine], which takes over from the enhancers with switches. */
+  fun setDialogueMine(levels: Map<DialogueMine, Int>) {
+    levels.forEach { (enhancer, level) -> dialogueMine.getValue(enhancer).set(level.coerceIn(0, enhancer.max)) }
+    if (dialogueMine.values.any { it.get() > 0 }) {
+      dialogueSource.set(DialogueSource.Mine)
+      dialogueEnabled.set(true)
+    } else {
+      if (dialogueSource.get() == DialogueSource.Mine) dialogueSource.set(DialogueSource.None)
+      turnOffWhenEmpty()
+    }
+  }
+
+  fun setDialogueScene(levels: Map<DialogueScene, Int>) {
+    levels.forEach { (filter, level) -> dialogueScene.getValue(filter).set(level.coerceIn(0, filter.max)) }
+    if (sceneIsSet) dialogueEnabled.set(true) else turnOffWhenEmpty()
+  }
+
+  private fun turnOffWhenEmpty() {
+    if (dialogueSource.get() == DialogueSource.None && !sceneIsSet) dialogueEnabled.set(false)
+  }
+}
+
+enum class DialogueSource {
+  None,
+
+  /** Each enhancer has a switch: voice, loudness, clarity, noise. */
+  Switches,
+
+  /** [DialogueMine] */
+  Mine,
+}
+
+/** Enhancers from level 0 (off) to [max]. */
+enum class DialogueMine(
+  @StringRes val title: Int,
+  val max: Int,
+) {
+  Noise(R.string.dialogue_mine_noise, 10),
+
+  /** For a shrill, harsh or hissing voice */
+  Softer(R.string.dialogue_mine_softer, 10),
+
+  /** For a voice that is too low, boomy or muffled */
+  Brighter(R.string.dialogue_mine_brighter, 10),
+
+  /** Raises quiet speech only */
+  Quiet(R.string.dialogue_mine_quiet, 10),
+  Enhance(R.string.dialogue_mine_enhance, 5),
+  Drc(R.string.dialogue_mine_drc, 3),
+}
+
+/** Filters for a kind of film, from level 0 (off) to [max]. */
+enum class DialogueScene(
+  @StringRes val title: Int,
+  val max: Int = 5,
+) {
+  Background(R.string.dialogue_scene_background),
+  Booms(R.string.dialogue_scene_booms),
+  Syllables(R.string.dialogue_scene_syllables),
+  Shine(R.string.dialogue_scene_shine),
+  Headphones(R.string.dialogue_scene_headphones),
 }
 
 enum class AudioChannels(
@@ -99,6 +196,20 @@ object DialoguePresets {
   val CLARITY = listOf(10, 20, 30)
   val NOISE_DB = listOf(6, 9, 12)
   const val MAX_BOOST_DB = 6
+
+  /** Noise removal in dB for the levels of [DialogueMine.Noise] */
+  val MINE_NOISE_DB = listOf(3, 5, 7, 9, 11, 13, 16, 20, 25, 30)
+
+  /** Ready levels for a kind of film; what is missing is off. */
+  val SCENES =
+    listOf(
+      R.string.dialogue_scene_action to
+        mapOf(DialogueScene.Background to 3, DialogueScene.Booms to 3, DialogueScene.Syllables to 1),
+      R.string.dialogue_scene_old to mapOf(DialogueScene.Syllables to 2, DialogueScene.Shine to 2),
+      R.string.dialogue_scene_phones to mapOf(DialogueScene.Booms to 2, DialogueScene.Headphones to 3),
+      R.string.dialogue_scene_night to
+        mapOf(DialogueScene.Background to 2, DialogueScene.Booms to 5, DialogueScene.Syllables to 2),
+    ).map { (title, levels) -> title to DialogueScene.entries.associateWith { levels[it] ?: 0 } }
 }
 
 /** Labels of the audio filters managed by the app, so they can be added and removed independently. */
