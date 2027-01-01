@@ -2,6 +2,7 @@ package app.marlboroadvance.mpvex.preferences
 
 import androidx.annotation.StringRes
 import app.marlboroadvance.mpvex.R
+import app.marlboroadvance.mpvex.preferences.preference.Preference
 import app.marlboroadvance.mpvex.preferences.preference.PreferenceStore
 import app.marlboroadvance.mpvex.preferences.preference.getEnum
 
@@ -66,6 +67,13 @@ class AudioPreferences(
   val dialogueMine =
     DialogueMine.entries.associateWith { preferenceStore.getInt("audio_dialogue_mine_${it.name.lowercase()}", 0) }
 
+  /** The same for recordings of one or two people talking, with hardly any music. */
+  val dialogueVoice =
+    DialogueVoice.entries.associateWith { preferenceStore.getInt("audio_dialogue_speech_${it.name.lowercase()}", 0) }
+
+  /** How much [DialogueSource.Auto] does, 1 to 3. */
+  val dialogueAutoStrength = preferenceStore.getInt("audio_dialogue_auto_strength", 2)
+
   /** Filters for a kind of film; they work together with either source, and on their own. */
   val dialogueScene =
     DialogueScene.entries.associateWith { preferenceStore.getInt("audio_dialogue_scene_${it.name.lowercase()}", 0) }
@@ -103,14 +111,34 @@ class AudioPreferences(
     }
   }
 
-  /** Changes levels of [dialogueMine], which takes over from the enhancers with switches. */
-  fun setDialogueMine(levels: Map<DialogueMine, Int>) {
-    levels.forEach { (enhancer, level) -> dialogueMine.getValue(enhancer).set(level.coerceIn(0, enhancer.max)) }
-    if (dialogueMine.values.any { it.get() > 0 }) {
-      dialogueSource.set(DialogueSource.Mine)
+  /** Lets the plugin find out by itself what the voice needs, instead of any other source. */
+  fun setDialogueAuto(enabled: Boolean) {
+    if (enabled) {
+      dialogueSource.set(DialogueSource.Auto)
       dialogueEnabled.set(true)
     } else {
-      if (dialogueSource.get() == DialogueSource.Mine) dialogueSource.set(DialogueSource.None)
+      if (dialogueSource.get() == DialogueSource.Auto) dialogueSource.set(DialogueSource.None)
+      turnOffWhenEmpty()
+    }
+  }
+
+  /** Changes levels of [dialogueMine], which takes over from the other sources. */
+  fun setDialogueMine(levels: Map<DialogueMine, Int>) = setSource(DialogueSource.Mine, dialogueMine, levels)
+
+  /** Changes levels of [dialogueVoice], which takes over from the other sources. */
+  fun setDialogueVoice(levels: Map<DialogueVoice, Int>) = setSource(DialogueSource.Voice, dialogueVoice, levels)
+
+  private fun <T : DialogueLevel> setSource(
+    source: DialogueSource,
+    preferences: Map<T, Preference<Int>>,
+    levels: Map<T, Int>,
+  ) {
+    levels.forEach { (enhancer, level) -> preferences.getValue(enhancer).set(level.coerceIn(0, enhancer.max)) }
+    if (preferences.values.any { it.get() > 0 }) {
+      dialogueSource.set(source)
+      dialogueEnabled.set(true)
+    } else {
+      if (dialogueSource.get() == source) dialogueSource.set(DialogueSource.None)
       turnOffWhenEmpty()
     }
   }
@@ -133,13 +161,25 @@ enum class DialogueSource {
 
   /** [DialogueMine] */
   Mine,
+
+  /** [DialogueVoice] */
+  Voice,
+
+  /** The plugin listens to the recording and decides, see `native/denoise/src/auto.rs`. */
+  Auto,
+}
+
+/** Something with a level from 0 (off) to [max]. */
+interface DialogueLevel {
+  val title: Int
+  val max: Int
 }
 
 /** Enhancers from level 0 (off) to [max]. */
 enum class DialogueMine(
-  @StringRes val title: Int,
-  val max: Int,
-) {
+  @StringRes override val title: Int,
+  override val max: Int,
+) : DialogueLevel {
   Noise(R.string.dialogue_mine_noise, 10),
 
   /** For a shrill, harsh or hissing voice */
@@ -152,6 +192,26 @@ enum class DialogueMine(
   Quiet(R.string.dialogue_mine_quiet, 10),
   Enhance(R.string.dialogue_mine_enhance, 5),
   Drc(R.string.dialogue_mine_drc, 3),
+}
+
+/** Enhancers for recordings of speech: noisy, with any voice, heard in earphones. */
+enum class DialogueVoice(
+  @StringRes override val title: Int,
+  override val max: Int = 10,
+) : DialogueLevel {
+  /** Fans, hiss, washing machines */
+  Noise(R.string.dialogue_voice_noise),
+
+  /** Everything below the voice */
+  Hum(R.string.dialogue_voice_hum),
+
+  /** Piercing tones, as they come */
+  Shrill(R.string.dialogue_voice_shrill),
+
+  /** For a voice like from a telephone */
+  Thin(R.string.dialogue_voice_thin),
+  Whisper(R.string.dialogue_voice_whisper),
+  Shout(R.string.dialogue_voice_shout),
 }
 
 /** Filters for a kind of film, from level 0 (off) to [max]. */
@@ -199,6 +259,9 @@ object DialoguePresets {
 
   /** Noise removal in dB for the levels of [DialogueMine.Noise] */
   val MINE_NOISE_DB = listOf(3, 5, 7, 9, 11, 13, 16, 20, 25, 30)
+
+  /** The same for [DialogueVoice.Noise]. */
+  val VOICE_NOISE_DB = listOf(4, 6, 8, 10, 12, 14, 17, 20, 24, 30)
 
   /** Ready levels for a kind of film; what is missing is off. */
   val SCENES =

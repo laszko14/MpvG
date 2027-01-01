@@ -1,3 +1,4 @@
+mod auto;
 mod dialogue;
 mod engine;
 mod guard;

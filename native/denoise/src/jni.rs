@@ -6,6 +6,7 @@ use std::ffi::c_void;
 use std::panic::catch_unwind;
 use std::time::Instant;
 
+use crate::auto;
 use crate::guard::set_speed;
 use crate::engine::{current_load, is_paused, prepare, Engine, DEFAULT_LIMIT_DB, FRAME, SAMPLE_RATE};
 
@@ -44,6 +45,24 @@ pub extern "C" fn Java_app_marlboroadvance_mpvex_ui_player_DenoiseNative_current
     _object: *mut c_void,
 ) -> f64 {
     current_load() as f64
+}
+
+/// What the plugin is doing by itself right now: the bits at the top of `auto.rs`.
+#[no_mangle]
+pub extern "C" fn Java_app_marlboroadvance_mpvex_ui_player_DenoiseNative_autoState(
+    _env: *mut c_void,
+    _object: *mut c_void,
+) -> i32 {
+    auto::state() as i32
+}
+
+/// Forgets what is known about the recording, because another one starts.
+#[no_mangle]
+pub extern "C" fn Java_app_marlboroadvance_mpvex_ui_player_DenoiseNative_startAutoOver(
+    _env: *mut c_void,
+    _object: *mut c_void,
+) {
+    auto::start_over();
 }
 
 struct Benchmark {

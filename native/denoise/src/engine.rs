@@ -119,6 +119,11 @@ impl Engine {
         self.model.is_some()
     }
 
+    /// Whether the output is the voice alone, and not the sound as it came because of a pause.
+    pub fn is_at_work(&self) -> bool {
+        self.model.is_some() && self.wet == 1.0
+    }
+
     /// The most that noise is turned down, in dB.
     pub fn set_limit(&mut self, db: f32) {
         self.limit_db = if db.is_finite() { db.clamp(MIN_LIMIT_DB, 60.0) } else { DEFAULT_LIMIT_DB };

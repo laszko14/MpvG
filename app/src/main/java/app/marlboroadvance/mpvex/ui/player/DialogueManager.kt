@@ -8,6 +8,7 @@ import app.marlboroadvance.mpvex.preferences.AudioPreferences
 import app.marlboroadvance.mpvex.preferences.DialogueMine
 import app.marlboroadvance.mpvex.preferences.DialoguePresets
 import app.marlboroadvance.mpvex.preferences.DialogueSource
+import app.marlboroadvance.mpvex.preferences.DialogueVoice
 import `is`.xyz.mpv.MPVLib
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -104,7 +105,8 @@ class DialogueManager(
         dialogueNoiseDb.changes(),
         dialogueProtectMusic.changes(),
         dialogueSource.changes(),
-        *(dialogueMine.values + dialogueScene.values).map { it.changes() }.toTypedArray(),
+        dialogueAutoStrength.changes(),
+        *(dialogueMine.values + dialogueVoice.values + dialogueScene.values).map { it.changes() }.toTypedArray(),
       )
     }.onEach { requests.trySend(Unit) }
       .launchIn(scope)
@@ -113,6 +115,7 @@ class DialogueManager(
   /** Checks that the graph is really there (the attempt before the first file may have come too early). */
   fun onFileLoaded() {
     fileLoaded = true
+    DenoiseNative.onNewRecording()
     requests.trySend(Unit)
   }
 
@@ -147,21 +150,41 @@ class DialogueManager(
     with(audioPreferences) {
       val enabled = dialogueEnabled.get()
       val scene = dialogueScene.mapValues { it.value.get() }.filterValues { enabled && it > 0 }
-      if (dialogueSource.get() == DialogueSource.Mine) {
-        val mine = dialogueMine.mapValues { it.value.get() }.filterValues { enabled && it > 0 }
+      val source = dialogueSource.get()
+      if (source == DialogueSource.Mine || source == DialogueSource.Voice) {
+        val on = enabled && source == DialogueSource.Mine
+        val mine = dialogueMine.mapValues { it.value.get() }.filterValues { on && it > 0 }
+        val speech = dialogueVoice.mapValues { it.value.get() }.filterValues { enabled && !on && it > 0 }
         return DialogueEnhancer.Settings(
           voiceStrength = null,
           clarityStrength = null,
           loudnessLevel = null,
           boostDb = 0,
-          noiseDb = mine[DialogueMine.Noise]?.let { DialoguePresets.MINE_NOISE_DB[it - 1] },
-          protectMusic = true,
+          noiseDb =
+            mine[DialogueMine.Noise]?.let { DialoguePresets.MINE_NOISE_DB[it - 1] }
+              ?: speech[DialogueVoice.Noise]?.let { DialoguePresets.VOICE_NOISE_DB[it - 1] },
+          // A steady hum passes for music, and recordings of speech have hardly any
+          protectMusic = source == DialogueSource.Mine,
           classic = false,
           mine = mine - DialogueMine.Noise,
+          speech = speech,
           scene = scene,
         )
       }
-      val on = enabled && dialogueSource.get() == DialogueSource.Switches
+      if (source == DialogueSource.Auto) {
+        return DialogueEnhancer.Settings(
+          voiceStrength = null,
+          clarityStrength = null,
+          loudnessLevel = null,
+          boostDb = 0,
+          noiseDb = null,
+          protectMusic = false,
+          classic = false,
+          auto = dialogueAutoStrength.get().coerceIn(1, 3).takeIf { enabled },
+          scene = scene,
+        )
+      }
+      val on = enabled && source == DialogueSource.Switches
       val classic = dialogueClassic.get()
       DialogueEnhancer.Settings(
         voiceStrength = dialogueVoiceStrength.get().takeIf { on && dialogueVoiceEnabled.get() },

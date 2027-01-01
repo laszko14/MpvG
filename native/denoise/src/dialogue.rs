@@ -8,6 +8,7 @@
 
 use std::collections::VecDeque;
 
+use crate::auto::{self, Observer, Sharpness, Shares, Tone};
 use crate::engine::{Engine, FRAME, LATENCY, SAMPLE_RATE};
 
 /// The sound waits this long, so that the leveler knows how loud a sentence is before it starts.
@@ -65,11 +66,29 @@ const GAIN_STEP_SHOUT_DB: f32 = 1.0;
 const HOLD_FRAMES: u32 = 100;
 const GAIN_STEP_BACK_DB: f32 = 0.1;
 
+/// On its own it aims at the usual loudness of the speaker, unless that is outside this range,
+const USUAL_LEAST_DB: f32 = -24.0;
+const USUAL_MOST_DB: f32 = -13.0;
+/// and leaves sentences alone that differ less than this.
+const AUTO_RANGE_DB: f32 = 3.0;
+const AUTO_BOOST_DB: f32 = 12.0;
+const AUTO_CUT_DB: f32 = 6.0;
+/// The usual loudness is the mean of this many frames of speech (20 s), and is not relied on before it has the first.
+const USUAL_FRAMES: f32 = 2000.0;
+const USUAL_FIRST_FRAMES: f32 = 50.0;
+const QUIETER_DB: f32 = 6.0;
+/// The model takes some of the voice away together with the noise: 1.4 dB of it at a limit of 12 dB.
+const VOICE_LOSS: f32 = 0.12;
+/// Of a whisper it takes more, 2 to 3.5 dB at 6 dB.
+const WHISPER_LOSS: f32 = 0.3;
+/// What the user is told stays true for this long at least.
+const SHOWN_FRAMES: u32 = 300;
+
 fn gain(db: f32) -> f32 {
     10f32.powf(db / 20.0)
 }
 
-/// What the user chose, in the order of the controls `c0`..`c4`.
+/// What the user chose, in the order of the controls `c0`..`c5`.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Settings {
     /// The most that noise is turned down
@@ -82,6 +101,9 @@ pub struct Settings {
     pub sides_db: f32,
     /// Share of the distance to the target loudness that the leveler covers, 0 = off
     pub leveling: f32,
+    /// 1 to 3: the plugin finds out by itself what to do, and how much of it is the user's choice. The amounts above
+    /// do not count then. 0 = off
+    pub auto: f32,
 }
 
 /// Which sound the model works on.
@@ -110,11 +132,57 @@ pub struct Dialogue {
     /// The sides, as late as `waiting`
     sides: VecDeque<f32>,
     leveler: Leveler,
+    auto: Option<Auto>,
     /// Sound of the current frame that has been written, and the amounts at both of its ends
     position: usize,
     background: (f32, f32),
     side_gain: (f32, f32),
     level_gain: (f32, f32),
+}
+
+/// What takes part only while the plugin decides by itself
+struct Auto {
+    observer: Observer,
+    sharpness: Sharpness,
+    /// By channel of the model
+    tones: Vec<Tone>,
+    shares: (Shares, Shares),
+    /// Frames since each of the things in [`auto::state`] was done
+    unseen: [u32; 7],
+}
+
+impl Auto {
+    fn new(channels: usize) -> Self {
+        Self {
+            observer: Observer::new(),
+            sharpness: Sharpness::new(LOOKAHEAD_FRAMES),
+            tones: (0..channels).map(|_| Tone::new()).collect(),
+            shares: Default::default(),
+            unseen: [u32::MAX; 7],
+        }
+    }
+
+    /// Tells the user what is being done.
+    fn show(&mut self, level_db: f32) {
+        let plan = &self.observer.memory.now;
+        let doing = [
+            (auto::LISTENING, self.observer.is_listening()),
+            (auto::NOISE, plan.noise_db > 2.0),
+            (auto::HUM, plan.hum_db.iter().any(|&db| db > 2.0)),
+            (auto::SHRILL, plan.shrill > 0.1),
+            (auto::THIN, plan.thin > 0.1),
+            (auto::QUIET, level_db > 2.0),
+            (auto::SHOUT, level_db < -2.0),
+        ];
+        let mut state = 0;
+        for (unseen, (bit, now)) in self.unseen.iter_mut().zip(doing) {
+            *unseen = if now { 0 } else { unseen.saturating_add(1) };
+            if now || (bit != auto::LISTENING && *unseen < SHOWN_FRAMES) {
+                state |= bit;
+            }
+        }
+        auto::set_state(state);
+    }
 }
 
 impl Dialogue {
@@ -134,6 +202,7 @@ impl Dialogue {
             waiting: vec![VecDeque::from(vec![(0.0, 0.0); LOOKAHEAD_FRAMES * FRAME]); channels],
             sides: VecDeque::from(vec![0.0; DIALOGUE_LATENCY]),
             leveler: Leveler::new(),
+            auto: None,
             position: 0,
             background: (1.0, 1.0),
             side_gain: (1.0, 1.0),
@@ -142,12 +211,21 @@ impl Dialogue {
     }
 
     pub fn set(&mut self, settings: Settings) {
-        self.engine.set_detect_music(settings.protect_music && settings.voice_db < settings.noise_db);
+        let auto = settings.auto > 0.5;
+        self.engine.set_detect_music(auto || (settings.protect_music && settings.voice_db < settings.noise_db));
+        if auto != self.auto.is_some() {
+            self.auto = auto.then(|| Auto::new(self.dry.len()));
+        }
+        if let Some(auto) = &mut self.auto {
+            auto.observer.set_level(settings.auto);
+        }
         self.settings = settings;
     }
 
     /// Replaces the sound, by channel. It comes back `DIALOGUE_LATENCY` samples later.
     pub fn run(&mut self, sound: &mut [Vec<f32>]) {
+        // One broken sample would stay in the filters for good
+        sound.iter_mut().flatten().filter(|sample| !sample.is_finite()).for_each(|sample| *sample = 0.0);
         if self.layout == Layout::Middle {
             let (left, right) = sound.split_at_mut(1);
             for (l, r) in left[0].iter_mut().zip(right[0].iter_mut()) {
@@ -171,14 +249,27 @@ impl Dialogue {
             let at = |(from, to): (f32, f32)| from + (to - from) * part;
             let (background, level) = (at(self.background), at(self.level_gain));
             let (mut power, mut mix) = (0.0, 0.0);
+            let (mut voices, mut rests) = (0.0, 0.0);
             for c in 0..channels {
                 let dry = self.dry[c].pop_front().unwrap_or(0.0);
                 let voice = voice[c][i];
                 power += voice * voice;
                 mix += dry * dry;
+                voices += voice;
+                rests += dry - voice;
                 self.waiting[c].push_back((voice, dry - voice));
                 let (voice, rest) = self.waiting[c].pop_front().unwrap_or((0.0, 0.0));
-                sound[c][i] = voice * level + rest * background;
+                sound[c][i] = match &mut self.auto {
+                    None => voice * level + rest * background,
+                    Some(Auto { tones, shares: (from, to), .. }) => {
+                        let rest = tones[c].rest(rest, from, to, part);
+                        tones[c].all(voice * level + rest * background, from, to, part)
+                    }
+                };
+            }
+            if let Some(auto) = &mut self.auto {
+                let side = if self.layout == Layout::Middle { sound[1][i] } else { 0.0 };
+                auto.observer.push(voices / channels as f32, rests / channels as f32, side);
             }
             self.leveler.push(power / channels as f32, mix / channels as f32);
             if self.layout == Layout::Middle {
@@ -191,14 +282,17 @@ impl Dialogue {
     }
 
     fn next_frame(&mut self) {
-        let Settings { noise_db, protect_music, voice_db, sides_db, leveling } = self.settings;
+        if self.auto.is_some() {
+            return self.next_auto_frame();
+        }
+        let Settings { noise_db, protect_music, voice_db, sides_db, leveling, .. } = self.settings;
         let music = if protect_music { self.engine.music() } else { 0.0 };
         let noise_db = noise_db + music * (noise_db.min(MUSIC_LIMIT_DB) - noise_db);
         let step = |now: Option<f32>, target: f32| match now {
             None => target,
             Some(now) => now + (target - now).clamp(-AMOUNT_STEP_DB, AMOUNT_STEP_DB),
         };
-        let level_db = self.leveler.next_gain(leveling);
+        let level_db = self.leveler.next_gain(Leveling::Fixed(leveling));
         if self.leveler.quiet == 0 {
             self.room = (self.room + 1.0 / ROOM_FRAMES).min(1.0);
         } else if self.leveler.quiet > ROOM_HOLD_FRAMES {
@@ -214,6 +308,37 @@ impl Dialogue {
         self.sides_db = Some(sides_db);
         self.level_gain = (self.level_gain.1, gain(level_db));
     }
+
+    fn next_auto_frame(&mut self) {
+        let Some(auto) = &mut self.auto else { return };
+        let sharp = auto.observer.end_frame(self.engine.is_at_work(), self.engine.music());
+        let strength = auto.observer.strength();
+        let memory = &mut auto.observer.memory;
+        let level_db = self.leveler.next_gain(Leveling::Auto { strength, usual: &mut memory.usual });
+        if let (Some(level), true) = (self.leveler.level_db, memory.usual.1 >= USUAL_FIRST_FRAMES) {
+            auto.observer.quieter = ((memory.usual.0 - level - QUIETER_DB) / 4.0).clamp(0.0, 1.0);
+        }
+        let plan = memory.now;
+        let loss_db = (VOICE_LOSS + WHISPER_LOSS * auto.observer.whisper.max(auto.observer.quieter)) * plan.noise_db;
+        for tone in &mut auto.tones {
+            tone.set_mains(plan.mains);
+        }
+        auto.shares = (auto.shares.1, Shares::new(&plan, auto.sharpness.next(sharp)));
+        auto.show(level_db);
+        self.background = (self.background.1, gain(-plan.noise_db));
+        self.side_gain = (self.side_gain.1, gain(-plan.sides_db));
+        self.level_gain = (self.level_gain.1, gain(level_db + loss_db));
+        // Where the amounts start when the user takes over again
+        (self.limit_db, self.sides_db) = (Some(plan.noise_db), Some(plan.sides_db));
+    }
+}
+
+/// How the leveler knows what to aim at
+enum Leveling<'a> {
+    /// The share of the distance to `TARGET_DB` that it covers
+    Fixed(f32),
+    /// The usual loudness of the speaker, as far as it is known. Good recordings keep theirs.
+    Auto { strength: f32, usual: &'a mut (f32, f32) },
 }
 
 /// Measures the voice and says how much louder or quieter it should be.
@@ -267,7 +392,7 @@ impl Leveler {
     }
 
     /// Ends a frame and returns the gain in dB.
-    fn next_gain(&mut self, leveling: f32) -> f32 {
+    fn next_gain(&mut self, leveling: Leveling) -> f32 {
         if self.samples > 0 {
             self.measure(self.power / self.samples as f32, self.mix / self.samples as f32);
             (self.power, self.mix, self.samples) = (0.0, 0.0, 0);
@@ -283,22 +408,43 @@ impl Leveler {
         }
         self.quiet = if self.speech_left > 0 { 0 } else { self.quiet.saturating_add(1) };
         self.speech_left = self.speech_left.saturating_sub(1);
-        if leveling <= 0.0 {
+        if matches!(leveling, Leveling::Fixed(share) if share <= 0.0) {
             self.move_gain(0.0, GAIN_STEP_PAUSE_DB, GAIN_STEP_PAUSE_DB);
             return self.gain_db;
         }
         match self.level_db {
-            Some(level) if self.silent == 0 => {
-                // 9 dB at 0.5, 14 dB at 0.85
-                let max_boost = (9.0 + (leveling - 0.5) * 5.0 / 0.35).max(0.0);
-                let target = ((TARGET_DB - level) * leveling).clamp(-MAX_CUT_DB, max_boost);
+            Some(level) if self.silent == 0 && !matches!(&leveling, Leveling::Auto { usual, .. } if usual.1 == 0.0 && self.quiet > 0) => {
+                let (target, loudest) = match leveling {
+                    Leveling::Fixed(share) => {
+                        // 9 dB at 0.5, 14 dB at 0.85
+                        let max_boost = (9.0 + (share - 0.5) * 5.0 / 0.35).max(0.0);
+                        (((TARGET_DB - level) * share).clamp(-MAX_CUT_DB, max_boost), TARGET_DB + SHOUT_DB)
+                    }
+                    Leveling::Auto { strength, usual } => {
+                        if speaking && self.quiet == 0 && self.age > UNSURE_FRAMES {
+                            usual.1 += 1.0;
+                            // Whispered sentences say little about how somebody usually talks
+                            let weight = if level < usual.0 - QUIETER_DB { 0.2 } else { 1.0 };
+                            usual.0 += (level - usual.0) * weight / usual.1.min(USUAL_FRAMES);
+                        }
+                        let known = usual.1 >= USUAL_FIRST_FRAMES;
+                        let aim = if known { usual.0 } else { level }.clamp(USUAL_LEAST_DB, USUAL_MOST_DB);
+                        // Nothing up to `AUTO_RANGE_DB`, everything from twice that on
+                        let missing = aim - level;
+                        let boost = missing.min(2.0 * (missing - AUTO_RANGE_DB));
+                        let boost = (boost * strength).clamp(0.0, AUTO_BOOST_DB);
+                        let cut = ((level - aim - AUTO_RANGE_DB) * strength).clamp(0.0, AUTO_CUT_DB);
+                        // 10, 8 or 7 dB above the usual loudness
+                        (boost - cut, aim + 6.0 + 2.0 / strength)
+                    }
+                };
                 if !speaking {
                     self.move_gain(target, GAIN_STEP_PAUSE_DB, GAIN_STEP_PAUSE_DB);
                 } else if self.age + 3 > LOOKAHEAD_FRAMES {
                     self.move_gain(target, GAIN_STEP_DOWN_DB, GAIN_STEP_UP_DB);
                 } // else the end of the sentence before is leaving, and its gain stays
                 let shout = self.frames.range(now..now + SHOUT_FRAMES).map(|frame| frame.0).sum::<f32>();
-                let most = (TARGET_DB + SHOUT_DB - decibels(shout / SHOUT_FRAMES as f32)).max(-MAX_CUT_DB);
+                let most = (loudest - decibels(shout / SHOUT_FRAMES as f32)).max(-MAX_CUT_DB);
                 if self.gain_db > most {
                     self.move_gain(most, GAIN_STEP_SHOUT_DB, 0.0);
                 }

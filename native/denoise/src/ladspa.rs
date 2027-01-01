@@ -2,9 +2,10 @@
 //!
 //! Plugins: `dfn3_mono` and `dfn3_stereo` remove noise and nothing else. Controls: `c0` = the most that noise is turned
 //! down, in dB; `c1` = 1 to turn music down less than noise, 0 to treat both the same.
-//! `dialogue_mono`, `dialogue_middle` and `dialogue_stereo` (see `dialogue.rs`) have three more: `c2` = the most that
+//! `dialogue_mono`, `dialogue_middle` and `dialogue_stereo` (see `dialogue.rs`) have four more: `c2` = the most that
 //! everything but the voice is turned down, in dB; `c3` = by how many dB the sides are turned down (`dialogue_middle`
-//! only); `c4` = how even the loudness of the voice gets, 0 to 1.
+//! only); `c4` = how even the loudness of the voice gets, 0 to 1; `c5` = 1 to 3 to let the plugin find out what to do by
+//! itself (see `auto.rs`), instead of `c0` to `c4`.
 
 use std::ffi::{c_char, c_int, c_ulong, c_void};
 use std::ptr::null;
@@ -71,6 +72,7 @@ const MUSIC_NAME: *const c_char = text!("Protect music");
 const VOICE_NAME: *const c_char = text!("Background attenuation (dB)");
 const SIDES_NAME: *const c_char = text!("Side attenuation (dB)");
 const LEVELING_NAME: *const c_char = text!("Leveling");
+const AUTO_NAME: *const c_char = text!("Auto");
 const LATENCY_NAME: *const c_char = text!("latency");
 
 const NO_HINT: RangeHint = RangeHint { descriptor: 0, lower: 0.0, upper: 0.0 };
@@ -85,6 +87,8 @@ const AMOUNT_HINT: RangeHint =
     RangeHint { descriptor: BOUNDED_BELOW | BOUNDED_ABOVE | DEFAULT_0, lower: 0.0, upper: 60.0 };
 const LEVELING_HINT: RangeHint =
     RangeHint { descriptor: BOUNDED_BELOW | BOUNDED_ABOVE | DEFAULT_0, lower: 0.0, upper: 1.0 };
+const AUTO_HINT: RangeHint =
+    RangeHint { descriptor: BOUNDED_BELOW | BOUNDED_ABOVE | DEFAULT_0, lower: 0.0, upper: 3.0 };
 
 const AUDIO_IN: c_int = INPUT | AUDIO;
 const AUDIO_OUT: c_int = OUTPUT | AUDIO;
@@ -111,34 +115,10 @@ static STEREO_NAMES: Shared<[*const c_char; 7]> = Shared([
 static STEREO_HINTS: Shared<[RangeHint; 7]> =
     Shared([NO_HINT, NO_HINT, NO_HINT, NO_HINT, LIMIT_HINT, MUSIC_HINT, NO_HINT]);
 
-static DIALOGUE_MONO_PORTS: [c_int; 8] =
-    [AUDIO_IN, AUDIO_OUT, CONTROL_IN, CONTROL_IN, CONTROL_IN, CONTROL_IN, CONTROL_IN, CONTROL_OUT];
-static DIALOGUE_MONO_NAMES: Shared<[*const c_char; 8]> = Shared([
-    text!("Input"),
-    text!("Output"),
-    LIMIT_NAME,
-    MUSIC_NAME,
-    VOICE_NAME,
-    SIDES_NAME,
-    LEVELING_NAME,
-    LATENCY_NAME,
-]);
-static DIALOGUE_MONO_HINTS: Shared<[RangeHint; 8]> = Shared([
-    NO_HINT,
-    NO_HINT,
-    AMOUNT_HINT,
-    MUSIC_HINT,
-    AMOUNT_HINT,
-    AMOUNT_HINT,
-    LEVELING_HINT,
-    NO_HINT,
-]);
-
-static DIALOGUE_STEREO_PORTS: [c_int; 10] = [
-    AUDIO_IN,
+static DIALOGUE_MONO_PORTS: [c_int; 9] = [
     AUDIO_IN,
     AUDIO_OUT,
-    AUDIO_OUT,
+    CONTROL_IN,
     CONTROL_IN,
     CONTROL_IN,
     CONTROL_IN,
@@ -146,7 +126,43 @@ static DIALOGUE_STEREO_PORTS: [c_int; 10] = [
     CONTROL_IN,
     CONTROL_OUT,
 ];
-static DIALOGUE_STEREO_NAMES: Shared<[*const c_char; 10]> = Shared([
+static DIALOGUE_MONO_NAMES: Shared<[*const c_char; 9]> = Shared([
+    text!("Input"),
+    text!("Output"),
+    LIMIT_NAME,
+    MUSIC_NAME,
+    VOICE_NAME,
+    SIDES_NAME,
+    LEVELING_NAME,
+    AUTO_NAME,
+    LATENCY_NAME,
+]);
+static DIALOGUE_MONO_HINTS: Shared<[RangeHint; 9]> = Shared([
+    NO_HINT,
+    NO_HINT,
+    AMOUNT_HINT,
+    MUSIC_HINT,
+    AMOUNT_HINT,
+    AMOUNT_HINT,
+    LEVELING_HINT,
+    AUTO_HINT,
+    NO_HINT,
+]);
+
+static DIALOGUE_STEREO_PORTS: [c_int; 11] = [
+    AUDIO_IN,
+    AUDIO_IN,
+    AUDIO_OUT,
+    AUDIO_OUT,
+    CONTROL_IN,
+    CONTROL_IN,
+    CONTROL_IN,
+    CONTROL_IN,
+    CONTROL_IN,
+    CONTROL_IN,
+    CONTROL_OUT,
+];
+static DIALOGUE_STEREO_NAMES: Shared<[*const c_char; 11]> = Shared([
     text!("Input L"),
     text!("Input R"),
     text!("Output L"),
@@ -156,9 +172,10 @@ static DIALOGUE_STEREO_NAMES: Shared<[*const c_char; 10]> = Shared([
     VOICE_NAME,
     SIDES_NAME,
     LEVELING_NAME,
+    AUTO_NAME,
     LATENCY_NAME,
 ]);
-static DIALOGUE_STEREO_HINTS: Shared<[RangeHint; 10]> = Shared([
+static DIALOGUE_STEREO_HINTS: Shared<[RangeHint; 11]> = Shared([
     NO_HINT,
     NO_HINT,
     NO_HINT,
@@ -168,6 +185,7 @@ static DIALOGUE_STEREO_HINTS: Shared<[RangeHint; 10]> = Shared([
     AMOUNT_HINT,
     AMOUNT_HINT,
     LEVELING_HINT,
+    AUTO_HINT,
     NO_HINT,
 ]);
 
@@ -316,6 +334,7 @@ unsafe extern "C" fn run(plugin: *mut c_void, samples: c_ulong) {
         voice_db: value(2, 0.0, 60.0),
         sides_db: value(3, 0.0, 60.0),
         leveling: value(4, 0.0, 1.0),
+        auto: value(5, 0.0, 3.0),
     };
     let mut input = [null(); 2];
     for (to, from) in input.iter_mut().zip(&audio[..channels]) {

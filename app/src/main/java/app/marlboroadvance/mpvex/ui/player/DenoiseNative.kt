@@ -2,6 +2,8 @@ package app.marlboroadvance.mpvex.ui.player
 
 import android.content.Context
 import android.util.Log
+import androidx.annotation.StringRes
+import app.marlboroadvance.mpvex.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -13,6 +15,8 @@ import java.io.File
 object DenoiseNative {
   private const val TAG = "DenoiseNative"
   private const val LIBRARY = "mpvg_denoise"
+
+  const val AUTO_LISTENING = 1
 
   @Volatile private var speed = 1.0
 
@@ -68,6 +72,14 @@ object DenoiseNative {
     mutablePaused.value = active && inUse && isPaused()
   }
 
+  /** Auto starts to listen anew. Seeking does not count as a new recording. */
+  fun onNewRecording() {
+    if (inUse) startAutoOver()
+  }
+
+  /** What Auto is doing right now: bits as in [AutoFix], or [AUTO_LISTENING] while it does not know the voice yet. */
+  fun autoDoes(): Int = if (inUse) autoState() else AUTO_LISTENING
+
   /** Share of the available time that the filter takes, or null while it is paused. For [DialogueTest]. */
   fun load(): Double? = if (!inUse || isPaused()) null else currentLoad()
 
@@ -80,6 +92,10 @@ object DenoiseNative {
 
   private external fun isPaused(): Boolean
 
+  private external fun startAutoOver()
+
+  private external fun autoState(): Int
+
   private external fun currentLoad(): Double
 
   private external fun benchmarkCreate(channels: Int): Long
@@ -88,4 +104,17 @@ object DenoiseNative {
   external fun benchmarkFrame(handle: Long): Long
 
   external fun benchmarkFree(handle: Long)
+}
+
+/** Something that Auto can do about a voice. The bits are those of `native/denoise/src/auto.rs`. */
+enum class AutoFix(
+  val bit: Int,
+  @StringRes val title: Int,
+) {
+  Shout(64, R.string.dialogue_auto_shout),
+  Quiet(32, R.string.dialogue_auto_quiet),
+  Noise(2, R.string.dialogue_auto_noise),
+  Hum(4, R.string.dialogue_auto_hum),
+  Shrill(8, R.string.dialogue_auto_shrill),
+  Thin(16, R.string.dialogue_auto_thin),
 }

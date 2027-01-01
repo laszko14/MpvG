@@ -1,13 +1,14 @@
 package app.marlboroadvance.mpvex.ui.player.controls.components.panels
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -27,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,27 +43,33 @@ import app.marlboroadvance.mpvex.preferences.DialogueMine
 import app.marlboroadvance.mpvex.preferences.DialoguePresets
 import app.marlboroadvance.mpvex.preferences.DialogueScene
 import app.marlboroadvance.mpvex.preferences.DialogueSource
+import app.marlboroadvance.mpvex.preferences.DialogueVoice
 import app.marlboroadvance.mpvex.preferences.preference.Preference
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.presentation.components.SliderItem
+import app.marlboroadvance.mpvex.ui.player.AutoFix
 import app.marlboroadvance.mpvex.ui.player.DenoiseNative
 import app.marlboroadvance.mpvex.ui.player.DialogueTest
 import app.marlboroadvance.mpvex.ui.player.applyAudioChannels
 import app.marlboroadvance.mpvex.ui.player.controls.components.title
 import app.marlboroadvance.mpvex.ui.theme.spacing
+import kotlinx.coroutines.delay
 import org.koin.compose.koinInject
 
 private val LEVELS = listOf(1, 2, 3)
+private const val AUTO_REFRESH_MS = 500L
 
 private enum class DialogueTab(
   @StringRes val title: Int,
 ) {
+  Auto(R.string.dialogue_tab_auto),
+  Voice(R.string.dialogue_tab_voice),
   Mine(R.string.dialogue_tab_mine),
   Scene(R.string.dialogue_tab_scene),
   Switches(R.string.dialogue_tab_current),
 }
 
-/** All dialogue enhancers. The first and the last tab replace each other, the middle one works with either. */
+/** All dialogue enhancers. The tabs replace each other, except for [DialogueTab.Scene], which works with any. */
 @Composable
 fun DialoguePanel(
   test: DialogueTest,
@@ -76,8 +84,10 @@ fun DialoguePanel(
         // The result of the test is there
         test.state.value is DialogueTest.State.Done -> DialogueTab.Switches
         preferences.dialogueSource.get() == DialogueSource.Switches -> DialogueTab.Switches
+        preferences.dialogueSource.get() == DialogueSource.Voice -> DialogueTab.Voice
+        preferences.dialogueSource.get() == DialogueSource.Mine -> DialogueTab.Mine
         preferences.dialogueSource.get() == DialogueSource.None && preferences.dialogueEnabled.get() -> DialogueTab.Scene
-        else -> DialogueTab.Mine
+        else -> DialogueTab.Auto
       },
     )
   }
@@ -89,26 +99,28 @@ fun DialoguePanel(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.spacing.smaller),
       ) {
-        DialogueTab.entries.forEach { entry ->
-          val selected = tab == entry
-          Surface(
-            selected = selected,
-            onClick = { tab = entry },
-            shape = CircleShape,
-            color = if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f) else Color.Transparent,
-            contentColor =
-              if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-          ) {
-            Text(
-              stringResource(entry.title),
-              style = MaterialTheme.typography.labelLarge,
-              maxLines = 1,
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
-            )
+        // Scrolls only when the phone's font is large
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+          DialogueTab.entries.forEach { entry ->
+            val selected = tab == entry
+            Surface(
+              selected = selected,
+              onClick = { tab = entry },
+              shape = CircleShape,
+              color = if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f) else Color.Transparent,
+              contentColor =
+                if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            ) {
+              Text(
+                stringResource(entry.title),
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 5.dp, vertical = 14.dp),
+              )
+            }
           }
         }
-        Spacer(Modifier.weight(1f))
-        if (tab != DialogueTab.Switches) {
+        if (tab != DialogueTab.Switches && tab != DialogueTab.Auto) {
           IconButton(onClick = { preferences.setDialogueEnabled(!enabled) }, modifier = Modifier.size(40.dp)) {
             Icon(
               Icons.Default.PowerSettingsNew,
@@ -118,10 +130,11 @@ fun DialoguePanel(
           }
           IconButton(
             onClick = {
-              if (tab == DialogueTab.Mine) {
-                preferences.setDialogueMine(DialogueMine.entries.associateWith { 0 })
-              } else {
-                preferences.setDialogueScene(DialogueScene.entries.associateWith { 0 })
+              when (tab) {
+                DialogueTab.Mine -> preferences.setDialogueMine(DialogueMine.entries.associateWith { 0 })
+                DialogueTab.Voice -> preferences.setDialogueVoice(DialogueVoice.entries.associateWith { 0 })
+                DialogueTab.Scene -> preferences.setDialogueScene(DialogueScene.entries.associateWith { 0 })
+                DialogueTab.Auto, DialogueTab.Switches -> Unit
               }
             },
             modifier = Modifier.size(40.dp),
@@ -136,9 +149,68 @@ fun DialoguePanel(
     },
   ) {
     when (tab) {
-      DialogueTab.Mine -> DialogueMineTab(preferences)
+      DialogueTab.Auto -> DialogueAutoTab(preferences)
+      DialogueTab.Mine ->
+        DialogueLevelsTab(preferences, DialogueSource.Mine, preferences.dialogueMine, preferences::setDialogueMine)
+      DialogueTab.Voice ->
+        DialogueLevelsTab(preferences, DialogueSource.Voice, preferences.dialogueVoice, preferences::setDialogueVoice)
       DialogueTab.Scene -> DialogueSceneTab(preferences)
       DialogueTab.Switches -> DialogueSwitchesTab(preferences, test, onDismissRequest)
+    }
+  }
+}
+
+/** One switch: the plugin listens to the recording and decides. Below it is what it is doing right now. */
+@Composable
+private fun DialogueAutoTab(preferences: AudioPreferences) {
+  val source by preferences.dialogueSource.collectAsState()
+  val anyEnabled by preferences.dialogueEnabled.collectAsState()
+  val enabled = anyEnabled && source == DialogueSource.Auto
+  val strength by preferences.dialogueAutoStrength.collectAsState()
+  val paused by DenoiseNative.paused.collectAsState()
+  val doing by produceState(DenoiseNative.AUTO_LISTENING, enabled) {
+    while (enabled) {
+      value = DenoiseNative.autoDoes()
+      delay(AUTO_REFRESH_MS)
+    }
+  }
+
+  Column(
+    verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+    modifier = Modifier.padding(bottom = MaterialTheme.spacing.medium),
+  ) {
+    SwitchRow(
+      title = R.string.dialogue_auto_title,
+      description = R.string.dialogue_auto_desc,
+      checked = enabled,
+      onChange = preferences::setDialogueAuto,
+    )
+    Chips(
+      labels = listOf(R.string.dialogue_auto_gentle, R.string.dialogue_auto_normal, R.string.dialogue_strong),
+      selected = strength - 1,
+      onSelect = {
+        preferences.dialogueAutoStrength.set(it + 1)
+        preferences.setDialogueAuto(true)
+      },
+    )
+    if (enabled) {
+      if (paused) {
+        Note(R.string.dialogue_noise_paused, MaterialTheme.colorScheme.error)
+      } else {
+        val fixes = AutoFix.entries.filter { doing and it.bit != 0 }.map { stringResource(it.title) }
+        Text(
+          when {
+            fixes.isNotEmpty() -> stringResource(R.string.dialogue_auto_now, fixes.joinToString(" · "))
+            doing and DenoiseNative.AUTO_LISTENING != 0 -> stringResource(R.string.dialogue_auto_listening)
+            else -> stringResource(R.string.dialogue_auto_good)
+          },
+          style = MaterialTheme.typography.titleMedium,
+          color = MaterialTheme.colorScheme.primary,
+          // Two lines always, so that the panel does not jump
+          minLines = 2,
+          modifier = Modifier.padding(horizontal = MaterialTheme.spacing.medium),
+        )
+      }
     }
   }
 }

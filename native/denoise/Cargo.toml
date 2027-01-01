@@ -8,6 +8,10 @@ description = "DeepFilterNet3 as a LADSPA plugin for the player, see README.md"
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+# Prints what `auto.rs` measures and decides
+trace = []
+
 [dependencies]
 # The model itself is a part of this crate (feature "default-model")
 deep_filter = { git = "https://github.com/Rikorose/DeepFilterNet", rev = "7b14b895fe7fc42cab72b4a4c1e49c982bd6404b", default-features = false, features = ["tract", "default-model"] }

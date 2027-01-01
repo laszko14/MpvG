@@ -47,7 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.preferences.AudioPreferences
-import app.marlboroadvance.mpvex.preferences.DialogueMine
+import app.marlboroadvance.mpvex.preferences.DialogueLevel
 import app.marlboroadvance.mpvex.preferences.DialoguePresets
 import app.marlboroadvance.mpvex.preferences.DialogueScene
 import app.marlboroadvance.mpvex.preferences.DialogueSource
@@ -65,12 +65,17 @@ private const val REPEAT_MS = 180L
 /** How visible levels are that are saved but not in use. */
 private const val UNUSED_ALPHA = 0.5f
 
-/** One row for each enhancer. All six fit on a phone held sideways. */
+/** One row for each enhancer of [source]. Six of them fit on a phone held sideways. */
 @Composable
-internal fun DialogueMineTab(preferences: AudioPreferences) {
+internal fun <T : DialogueLevel> DialogueLevelsTab(
+  preferences: AudioPreferences,
+  source: DialogueSource,
+  levels: Map<T, Preference<Int>>,
+  onSet: (Map<T, Int>) -> Unit,
+) {
   val enabled by preferences.dialogueEnabled.collectAsState()
-  val source by preferences.dialogueSource.collectAsState()
-  val active = enabled && source == DialogueSource.Mine
+  val current by preferences.dialogueSource.collectAsState()
+  val active = enabled && current == source
   val paused by DenoiseNative.paused.collectAsState()
 
   Column(
@@ -78,10 +83,10 @@ internal fun DialogueMineTab(preferences: AudioPreferences) {
     modifier = Modifier.padding(horizontal = MaterialTheme.spacing.smaller).padding(bottom = MaterialTheme.spacing.smaller),
   ) {
     if (active && paused) Note(R.string.dialogue_noise_paused, MaterialTheme.colorScheme.error)
-    preferences.dialogueMine.forEach { (enhancer, preference) ->
+    levels.forEach { (enhancer, preference) ->
       val level by preference.collectAsState()
       val title = stringResource(enhancer.title)
-      val onStep = { step: Int -> preferences.setDialogueMine(mapOf(enhancer to preference.get() + step)) }
+      val onStep = { step: Int -> onSet(mapOf(enhancer to preference.get() + step)) }
       Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier =

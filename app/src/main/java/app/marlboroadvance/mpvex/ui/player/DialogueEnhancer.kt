@@ -3,6 +3,7 @@ package app.marlboroadvance.mpvex.ui.player
 import app.marlboroadvance.mpvex.preferences.DialogueMine
 import app.marlboroadvance.mpvex.preferences.DialoguePresets
 import app.marlboroadvance.mpvex.preferences.DialogueScene
+import app.marlboroadvance.mpvex.preferences.DialogueVoice
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.pow
@@ -23,7 +24,8 @@ import kotlin.math.pow
  *  3. clarity,
  *  4. loudness: compressor with make-up gain.
  *
- * The user's own set ([Settings.mine]) replaces the enhancers above, and [Settings.scene] comes after either of them.
+ * The user's own set ([Settings.mine]) or the one for recordings of speech ([Settings.speech]) replaces the enhancers
+ * above, and [Settings.scene] comes after any of them.
  */
 object DialogueEnhancer {
   /** What the user chose. A null means that the enhancer is off. Voice and clarity are preference values (tenths). */
@@ -37,27 +39,34 @@ object DialogueEnhancer {
     val classic: Boolean,
     /** Levels above 0. Its noise removal is in [noiseDb]. */
     val mine: Map<DialogueMine, Int> = emptyMap(),
+    /** Levels above 0. Its noise removal is in [noiseDb] as well. */
+    val speech: Map<DialogueVoice, Int> = emptyMap(),
+    /** 1 to 3: the plugin decides by itself what to do, and this is how much of it. */
+    val auto: Int? = null,
     /** Levels above 0. */
     val scene: Map<DialogueScene, Int> = emptyMap(),
   ) {
     val isOff
       get() =
         voiceStrength == null && clarityStrength == null && loudnessLevel == null && noiseDb == null &&
-          mine.isEmpty() && scene.isEmpty()
+          mine.isEmpty() && speech.isEmpty() && auto == null && scene.isEmpty()
 
     /** How even the plugin makes the loudness of the voice, 0 to 1. */
     val leveling
-      get() = mine[DialogueMine.Quiet]?.let { it / 10.0 } ?: loudnessLevel?.let { byLevel(it, 0.5, 0.7, 0.85) } ?: 0.0
+      get() =
+        (mine[DialogueMine.Quiet] ?: speech[DialogueVoice.Whisper])?.let { it / 10.0 }
+          ?: loudnessLevel?.let { byLevel(it, 0.5, 0.7, 0.85) }
+          ?: 0.0
 
     /** Whether DeepFilterNet3 takes part. */
-    val needsModel get() = noiseDb != null || (!classic && (voiceStrength != null || leveling > 0))
+    val needsModel get() = auto != null || noiseDb != null || (!classic && (voiceStrength != null || leveling > 0))
 
     /**
      * How many channels of a film with [channels] the model has to work on. For the voice the middle is enough: that is
      * where voices are, and it takes 40 % less time. To take noise away and nothing else it needs left and right.
      */
     fun modelChannels(channels: Int) =
-      if (channels == 1 || (!classic && (voiceStrength != null || noiseDb == null))) 1 else 2
+      if (channels == 1 || auto != null || (!classic && (voiceStrength != null || noiseDb == null))) 1 else 2
   }
 
   /** A filter option that can be changed while playing with `af-command`. */
@@ -90,7 +99,14 @@ object DialogueEnhancer {
     denoiserPath: String?,
   ): Graph? {
     if (denoiserPath == null && (!settings.classic || settings.noiseDb != null)) {
-      val rest = settings.copy(classic = true, noiseDb = null, mine = settings.mine - DialogueMine.Quiet)
+      val rest =
+        settings.copy(
+          classic = true,
+          noiseDb = null,
+          mine = settings.mine - DialogueMine.Quiet,
+          speech = settings.speech - DialogueVoice.Noise - DialogueVoice.Whisper,
+          auto = null,
+        )
       return build(rest, channels, null)
     }
     if (settings.isOff) return null
@@ -130,6 +146,13 @@ object DialogueEnhancer {
       )
     }
 
+    // Before the model, which then has less to do. Two filters make it steep, so it can come close to the voice.
+    settings.speech[DialogueVoice.Hum]?.let { level ->
+      val frequency = "frequency" to 50.0 + 8 * level
+      adjustable("highpass@hum1", "poles=2:width_type=q:width=0.54", frequency)
+      adjustable("highpass@hum2", "poles=2:width_type=q:width=1.31", frequency)
+    }
+
     if (!settings.classic && settings.needsModel) {
       val plugin =
         when {
@@ -145,6 +168,7 @@ object DialogueEnhancer {
           voice?.let { interpolate(it, 6.0, 9.0, 14.0) } ?: 0.0,
           voice?.let { interpolate(it, 4.0, 7.0, 11.0) } ?: 0.0,
           settings.leveling,
+          settings.auto?.toDouble() ?: 0.0,
         )
       chain += "$filter:controls=" + controls.withIndex().joinToString("|") { (index, value) -> "c$index=${num(value)}" }
       structure += filter
@@ -200,6 +224,40 @@ object DialogueEnhancer {
           "acompressor=threshold=-36dB:ratio=2.5:attack=15:release=350:knee=6dB:makeup=13dB:link=maximum",
           "acompressor=threshold=-40dB:ratio=3:attack=10:release=300:knee=6dB:makeup=17dB:link=maximum",
         ),
+      )
+    }
+
+    // Removing noise makes the voice 1 to 3 dB quieter
+    settings.speech[DialogueVoice.Noise]?.let { level ->
+      adjustable("volume@voice", "precision=float", "volume" to fromDb(0.5 + 0.17 * level))
+    }
+
+    settings.speech[DialogueVoice.Thin]?.let { it / 10.0 }?.let { strength ->
+      adjustable("bass@thin", "frequency=420:width_type=q:width=0.7", "gain" to 7 * strength)
+      adjustable("equalizer@nose", "frequency=1500:width_type=q:width=0.9", "gain" to -3 * strength)
+      adjustable("treble@thin", "frequency=3000:width_type=q:width=0.7", "gain" to -2 * strength)
+    }
+
+    // Leaves "s" alone. Applies twice the `range` in dB.
+    settings.speech[DialogueVoice.Shrill]?.let { it / 10.0 }?.let { strength ->
+      listOf(2700, 4200).forEach { frequency ->
+        adjustable(
+          "adynamicequalizer@shrill$frequency",
+          "mode=cutabove:dfrequency=$frequency:dqfactor=1.4:tfrequency=$frequency:tqfactor=1.4:attack=2:release=60",
+          "threshold" to 0.05 * 0.24.pow(strength),
+          "ratio" to 1 + 2 * strength,
+          "range" to 1 + 2.5 * strength,
+        )
+      }
+    }
+
+    // After the leveler, so that normal speech stays below the threshold
+    settings.speech[DialogueVoice.Shout]?.let { it / 10.0 }?.let { strength ->
+      adjustable(
+        "acompressor@shout",
+        "attack=2:release=180:knee=2:link=maximum",
+        "threshold" to fromDb(-8 - 13 * strength),
+        "ratio" to 1.6 + 4.4 * strength,
       )
     }
 
