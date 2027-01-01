@@ -1095,7 +1095,7 @@ To access private space, long press on the app name at the top of the main scree
     <string name="ctrl_dialogue">Dialogue</string>
     <string name="dialogue_tab_auto">Auto</string>
     <string name="dialogue_auto_title">Auto improves the voice</string>
-    <string name="dialogue_auto_desc">Listens to the recording and picks the filters by itself. A good recording stays as it is.</string>
+    <string name="dialogue_auto_desc">Checks the film ahead of time and picks the filters by itself. A good recording stays as it is.</string>
     <string name="dialogue_auto_gentle">Gentle</string>
     <string name="dialogue_auto_normal">Normal</string>
     <string name="dialogue_auto_listening">Listening to the recording…</string>

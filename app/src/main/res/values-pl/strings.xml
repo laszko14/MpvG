@@ -1100,7 +1100,7 @@ Aby uzyskać dostęp do przestrzeni prywatnej, przytrzymaj nazwę aplikacji u g�
     <string name="ctrl_dialogue">Dialogi</string>
     <string name="dialogue_tab_auto">Auto</string>
     <string name="dialogue_auto_title">Auto poprawia głos</string>
-    <string name="dialogue_auto_desc">Samo słucha nagrania i dobiera filtry. Dobre nagranie zostaje bez zmian.</string>
+    <string name="dialogue_auto_desc">Sprawdza film z wyprzedzeniem i samo dobiera filtry. Dobre nagranie zostaje bez zmian.</string>
     <string name="dialogue_auto_gentle">Delikatnie</string>
     <string name="dialogue_auto_normal">Normalnie</string>
     <string name="dialogue_auto_listening">Słucham nagrania…</string>

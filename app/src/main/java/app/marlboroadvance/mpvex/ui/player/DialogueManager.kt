@@ -37,6 +37,7 @@ class DialogueManager(
   // Conflated: while a slider is dragged only the newest state matters
   private val requests = Channel<Unit>(Channel.CONFLATED)
   private var started = false
+  private val scout = DialogueScout(context, scope)
 
   /** The graph running in mpv, including values changed by commands. */
   private var applied: DialogueEnhancer.Graph? = null
@@ -84,6 +85,7 @@ class DialogueManager(
       while (true) {
         delay(PAUSE_CHECK_MS)
         DenoiseNative.checkPaused(active = applied?.denoises == true)
+        if (handledSettings?.auto != null && applied?.denoises == true) scout.tick()
         if (DenoiseNative.paused.value && !pauseShown) {
           pauseShown = true
           onShowText(context.getString(R.string.dialogue_noise_paused))
@@ -116,6 +118,7 @@ class DialogueManager(
   fun onFileLoaded() {
     fileLoaded = true
     DenoiseNative.onNewRecording()
+    scout.reset()
     requests.trySend(Unit)
   }
 

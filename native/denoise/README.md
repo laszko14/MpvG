@@ -13,8 +13,11 @@
   1/3 mniej procesora. Kontrolki: `c0` szum (dB), `c1` oszczędzanie muzyki, `c2` wszystko poza głosem (dB), `c3` boki (dB),
   `c4` wyrównanie głośności (0-1), tylko samego głosu. Tło jest ściszane w pełni, gdy ktoś mówi, a poza tym w 30%. Opóźnienie 1,14 s, też wyrównywane.
 - **Tryb Auto** (`src/auto.rs`): kontrolka `c5` w tych samych wtyczkach. 0 = wyłączony, 1-3 = siła; wtedy `c0`-`c4` nic nie znaczą.
-  Co 0,25 s porównuje oddzielony głos z resztą i sam dobiera: tłumienie szumu (3-12 dB, przy szepcie najwyżej 6), buczenie
+  Co 0,25 s porównuje oddzielony głos z resztą i sam dobiera: tłumienie szumu (3-12 dB, przy nagraniu całym szeptem najwyżej 6), buczenie
   sieci 50/60 Hz, za piskliwy i za cienki głos oraz głośność szeptu i krzyku wobec zwykłej głośności mówiącego. Dobrego nagrania prawie nie rusza.
+  Żeby dźwięk nie falował, głośność stoi w miejscu przy zwykłej mowie (`Steady`), a tło zmienia się najwyżej o 0,7 dB na sekundę.
+  `DialogueScout.kt` wyjmuje z bufora mpv (`dump-cache`) 4 s z każdych 12 s filmu do 84 s naprzód i podaje je do `scanAuto`.
+  Bez tego (brak bufora, nieobsługiwany kodek) liczy się to, co już zagrało.
   Ocena nagrania przetrwa przewinięcie, `DenoiseNative.onNewRecording` ją zeruje. Pomiary na stderr: `--features trace`.
 - **JNI** (`src/jni.rs`): `DenoiseNative.kt`, czyli wczytanie modelu przed filmem i test szybkości.
 

@@ -65,6 +65,47 @@ pub extern "C" fn Java_app_marlboroadvance_mpvex_ui_player_DenoiseNative_startAu
     auto::start_over();
 }
 
+/// Tells Auto the time that plays now, in seconds.
+#[no_mangle]
+pub extern "C" fn Java_app_marlboroadvance_mpvex_ui_player_DenoiseNative_setPosition(
+    _env: *mut c_void,
+    _object: *mut c_void,
+    seconds: f64,
+) {
+    auto::set_position(seconds as f32);
+}
+
+/// Listens to a part of the film ahead of time, see [`auto::scan`]. `sound` is a direct `ByteBuffer` with `samples`
+/// floats for each of two channels. Takes about as long as the filter does for that much sound.
+///
+/// # Safety
+/// The first argument must be the JNI environment of this thread.
+#[no_mangle]
+pub unsafe extern "C" fn Java_app_marlboroadvance_mpvex_ui_player_DenoiseNative_scanAuto(
+    env: *mut *const *const c_void,
+    _object: *mut c_void,
+    at: f64,
+    sound: *mut c_void,
+    samples: i32,
+) -> u8 {
+    /// Places of the two functions in the table that the JNI specification lays down
+    const GET_DIRECT_BUFFER_ADDRESS: usize = 230;
+    const GET_DIRECT_BUFFER_CAPACITY: usize = 231;
+    type Address = unsafe extern "C" fn(*mut *const *const c_void, *mut c_void) -> *const f32;
+    type Capacity = unsafe extern "C" fn(*mut *const *const c_void, *mut c_void) -> i64;
+    if sound.is_null() || samples <= 0 {
+        return 0;
+    }
+    let address: Address = std::mem::transmute(*(*env).add(GET_DIRECT_BUFFER_ADDRESS));
+    let capacity: Capacity = std::mem::transmute(*(*env).add(GET_DIRECT_BUFFER_CAPACITY));
+    let (start, bytes) = (address(env, sound), capacity(env, sound));
+    if start.is_null() || !start.is_aligned() || bytes < samples as i64 * 8 {
+        return 0;
+    }
+    let sound = std::slice::from_raw_parts(start, samples as usize * 2);
+    catch_unwind(|| auto::scan(at as f32, sound)).unwrap_or(false) as u8
+}
+
 struct Benchmark {
     engine: Engine,
     sound: Vec<Vec<f32>>,

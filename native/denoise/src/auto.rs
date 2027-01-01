@@ -3,7 +3,8 @@
 //!
 //! Thresholds: measured on normal speech, whispers and shouts of the EARS recordings, alone and with noises of ESC-50.
 //! The model takes a whisper for noise in part, so a whisper gets less noise removal, and so does anything unclear.
-//! A good recording passes unchanged.
+//! A good recording passes unchanged. What is ahead is judged before it plays (see [`scan`]), and every amount changes
+//! so slowly that nobody hears it.
 
 use std::collections::VecDeque;
 use std::f32::consts::TAU;
@@ -13,7 +14,9 @@ use std::sync::{Arc, Mutex};
 use realfft::num_complex::Complex32;
 use realfft::{RealFftPlanner, RealToComplex};
 
-use crate::engine::{FRAME, SAMPLE_RATE};
+use crate::dialogue::VOICE_ONLY_DB;
+use crate::guard;
+use crate::engine::{Engine, FRAME, LATENCY, SAMPLE_RATE};
 
 pub const HARMONICS: usize = 6;
 
@@ -44,6 +47,69 @@ pub fn set_state(state: u32) {
 pub fn start_over() {
     RECORDING.fetch_add(1, Relaxed);
     set_state(LISTENING);
+}
+
+/// What was found in parts of the recording that have not been played yet, by their time in seconds
+static AHEAD: Mutex<(u32, Vec<(f32, Memory)>)> = Mutex::new((0, Vec::new()));
+/// The time that plays now, in hundredths of a second
+static POSITION: AtomicU32 = AtomicU32::new(0);
+/// The parts that count: from this long ago to this far ahead. Both ways, so that an amount changes around the time
+/// when the recording does, and not after it.
+const BEHIND_SECONDS: f32 = 60.0;
+const AHEAD_SECONDS: f32 = 90.0;
+const MOST_PARTS: usize = 1000;
+/// The model needs this long to settle.
+const SETTLE_FRAMES: usize = 30;
+
+pub fn set_position(seconds: f32) {
+    POSITION.store((seconds.max(0.0) * 100.0) as u32, Relaxed);
+}
+
+/// Listens to a part of the recording ahead of time: `sound` = left and right by turns, `at` = when it will play.
+/// Slow: it runs the model. False when that does not work.
+pub fn scan(at: f32, sound: &[f32]) -> bool {
+    let recording = RECORDING.load(Relaxed);
+    let clean = |x: f32| if x.is_finite() { x } else { 0.0 };
+    let mut voice: Vec<f32> = sound.chunks_exact(2).map(|s| (clean(s[0]) + clean(s[1])) / 2.0).collect();
+    let middle = voice.clone();
+    let mut engine = Engine::new(1, false);
+    engine.set_limit(VOICE_ONLY_DB);
+    engine.set_protect_music(false);
+    let mut voices = [std::mem::take(&mut voice)];
+    engine.run_in_place(&mut voices);
+    if !engine.is_working() {
+        return false;
+    }
+    let mut observer = Observer::blank(recording);
+    for frame in SETTLE_FRAMES..middle.len().saturating_sub(LATENCY) / FRAME {
+        for i in frame * FRAME..(frame + 1) * FRAME {
+            let voice = voices[0][i + LATENCY];
+            let side = (clean(sound[2 * i]) - clean(sound[2 * i + 1])) / 2.0;
+            observer.push(voice, middle[i] - voice, side);
+        }
+        observer.listen(true);
+    }
+    let mut ahead = AHEAD.lock().unwrap_or_else(|e| e.into_inner());
+    if ahead.0 != recording {
+        *ahead = (recording, Vec::new());
+    }
+    if RECORDING.load(Relaxed) == recording && ahead.1.len() < MOST_PARTS {
+        ahead.1.push((at, observer.memory));
+    }
+    true
+}
+
+/// Everything known from [`scan`] about the time around the one that plays now
+fn around(recording: u32) -> Option<Memory> {
+    let ahead = AHEAD.lock().unwrap_or_else(|e| e.into_inner());
+    if ahead.0 != recording {
+        return None;
+    }
+    let now = POSITION.load(Relaxed) as f32 / 100.0;
+    let mut parts = ahead.1.iter().filter(|(at, _)| (now - BEHIND_SECONDS..now + AHEAD_SECONDS).contains(at));
+    let mut all = parts.next()?.1.clone();
+    parts.for_each(|(_, part)| all.add(part));
+    Some(all)
 }
 
 const WINDOW: usize = 2048;
@@ -92,6 +158,51 @@ const NOISE_CAREFUL_DB: f32 = 6.0;
 const MUSIC_DB: f32 = 3.0;
 /// Noise quieter than this needs nothing.
 const NOISE_HEARD_DB: f32 = -60.0;
+/// Per frame, so 0.7 dB per second: the background must not come and go.
+const NOISE_STEP_DB: f32 = 0.007;
+/// A new amount that differs less is not worth a change.
+const NOISE_CHANGE_DB: f32 = 2.0;
+/// For this long everything gets there faster.
+const START_FRAMES: u32 = 1500;
+/// A whisper counts in full after 2 s, and as long afterwards.
+const WHISPER_STEP: f32 = 0.005;
+/// The model takes some of the voice away together with the noise: 1.4 dB of it at a limit of 12 dB.
+const VOICE_LOSS: f32 = 0.12;
+/// Of a whisper it takes more, 2 to 3.5 dB at 6 dB.
+const WHISPER_LOSS: f32 = 0.3;
+
+/// The loudness of a voice is the level that this share of its frames is below.
+const USUAL_SHARE: f32 = 0.7;
+const USUAL_FIRST_FRAMES: f32 = 50.0;
+/// Without a look ahead the usual loudness is that of about the last 40 s of speech.
+const USUAL_KEEP: f32 = 0.99975;
+/// The leveler aims at the usual loudness of the speaker, unless that is outside this range.
+const USUAL_LEAST_DB: f32 = -27.0;
+const USUAL_MOST_DB: f32 = -14.0;
+/// How loud somebody speaks now is taken from this many frames with a voice, the lookahead included. The end of a
+/// sentence is always quieter, so both have to agree: a change comes late, and ends as soon as the voice is back.
+const LEVEL_FRAMES: usize = 300;
+const LEVEL_NEWEST_FRAMES: usize = 100;
+const LEVEL_LEAST_FRAMES: usize = 120;
+/// Normal speech varies by this much, which has to stay.
+const RANGE_DB: f32 = 4.0;
+const BOOST_DB: f32 = 10.0;
+const CUT_DB: f32 = 6.0;
+/// The gain stays where it is until it is off by more than this.
+const GAIN_CHANGE_DB: f32 = 2.0;
+/// Per frame: 12 dB per second down, 6 up, and faster while nobody speaks.
+const GAIN_DOWN_DB: f32 = 0.12;
+const GAIN_UP_DB: f32 = 0.06;
+const GAIN_PAUSE_DB: f32 = 0.2;
+/// After this long without a voice the gain goes back to 0 dB.
+const GAIN_HOLD_FRAMES: u32 = 500;
+/// A shout is what is this much above the usual loudness for 0.1 s. It is turned down just before it comes, and the
+/// gain returns by 5 dB per second.
+const SHOUT_DB: f32 = 9.0;
+const SHOUT_FRAMES: usize = 10;
+const SHOUT_AHEAD_FRAMES: usize = 20;
+const SHOUT_DOWN_DB: f32 = 0.5;
+const SHOUT_BACK_DB: f32 = 0.05;
 
 const HUM_RATE: usize = SAMPLE_RATE / HUM_STEP;
 const HUM_STEP: usize = 24;
@@ -127,10 +238,15 @@ struct Levels {
 impl Levels {
     const KEEP: f32 = 0.999;
 
-    fn add(&mut self, level_db: f32) {
-        self.counts.iter_mut().for_each(|c| *c *= Self::KEEP);
+    fn add(&mut self, level_db: f32, keep: f32) {
+        self.counts.iter_mut().for_each(|c| *c *= keep);
         self.counts[(-level_db).clamp(0.0, 99.0) as usize] += 1.0;
-        self.total = self.total * Self::KEEP + 1.0;
+        self.total = self.total * keep + 1.0;
+    }
+
+    fn merge(&mut self, other: &Levels) {
+        self.counts.iter_mut().zip(&other.counts).for_each(|(c, other)| *c += other);
+        self.total += other.total;
     }
 
     /// The level that `share` of them are below
@@ -210,8 +326,42 @@ pub struct Memory {
     pub plan: Plan,
     /// The amounts in use, on their way to the plan
     pub now: Plan,
-    /// The usual loudness of the speaker in dB, and the frames that it is known from. Kept by the leveler
-    pub usual: (f32, f32),
+    /// Loudness of the voice by frame
+    voices: Levels,
+    /// Frames since the first one
+    age: u32,
+}
+
+impl Memory {
+    /// Takes in what is known about another part of the recording.
+    fn add(&mut self, other: &Memory) {
+        let share = |a: f32, b: f32| if b > 0.0 { b / (a + b) } else { 0.0 };
+        let speech = share(self.speech, other.speech);
+        self.voice += (other.voice - self.voice) * speech;
+        self.sides += (other.sides - self.sides) * speech;
+        self.speech += other.speech;
+        self.noise.merge(&other.noise);
+        self.rest.merge(&other.rest);
+        self.voices.merge(&other.voices);
+        self.bands.mix(&other.bands, share(self.spectra, other.spectra));
+        self.spectra += other.spectra;
+        if self.hum_bins.is_empty() {
+            self.hum_bins = other.hum_bins.clone();
+        } else if !other.hum_bins.is_empty() {
+            // A hum is always there, and what hides it in one part is not in all of them
+            self.hum_bins.iter_mut().zip(&other.hum_bins).for_each(|(bin, other)| *bin = bin.min(*other));
+        }
+        self.hum_spectra += other.hum_spectra;
+    }
+
+    fn says_enough(&self) -> bool {
+        self.speech >= 100.0
+    }
+
+    /// The level that the louder parts of words have
+    fn usual_db(&self) -> Option<f32> {
+        (self.voices.total >= USUAL_FIRST_FRAMES).then(|| self.voices.at(USUAL_SHARE))
+    }
 }
 
 impl Default for Memory {
@@ -222,7 +372,8 @@ impl Default for Memory {
             silent: 0,
             voice: 0.0,
             noise: levels.clone(),
-            rest: levels,
+            rest: levels.clone(),
+            voices: levels,
             sides: 0.0,
             spectra: 0.0,
             bands: Bands::default(),
@@ -230,7 +381,7 @@ impl Default for Memory {
             hum_spectra: 0,
             plan: Plan::default(),
             now: Plan::default(),
-            usual: (0.0, 0.0),
+            age: 0,
         }
     }
 }
@@ -251,21 +402,22 @@ pub struct Plan {
 
 impl Plan {
     /// Goes towards `to` by one frame. All of it is too slow to be heard as a change.
-    fn approach(&mut self, to: &Plan) {
-        let step = |now: &mut f32, to: f32, up: f32, down: f32| *now += (to - *now).clamp(-down, up);
-        // 3 dB per second down, 1.5 back. A whisper cannot wait that long.
-        let back = if self.noise_db > to.noise_db + 3.0 { 0.1 } else { 0.015 };
-        step(&mut self.noise_db, to.noise_db, 0.03, back);
-        step(&mut self.sides_db, to.sides_db, 0.03, back);
+    /// `starting` = the recording has just started, so this is not a change but the first amount.
+    fn approach(&mut self, to: &Plan, starting: bool) {
+        let step = |now: &mut f32, to: f32, step: f32| *now += (to - *now).clamp(-step, step);
+        let noise = if starting { 0.04 } else { NOISE_STEP_DB / guard::speed().max(1.0) };
+        step(&mut self.noise_db, to.noise_db, noise);
+        step(&mut self.sides_db, to.sides_db, noise);
         if self.mains != to.mains && self.hum_db.iter().all(|&h| h == 0.0) {
             self.mains = to.mains;
         }
         for (now, &to_db) in self.hum_db.iter_mut().zip(&to.hum_db) {
-            step(now, if self.mains == to.mains { to_db } else { 0.0 }, 0.03, 0.03);
+            step(now, if self.mains == to.mains { to_db } else { 0.0 }, 0.03);
         }
-        // 5 s for the whole way
-        step(&mut self.shrill, to.shrill, 0.002, 0.002);
-        step(&mut self.thin, to.thin, 0.002, 0.002);
+        // 10 s for the whole way, 2.5 s at the start
+        let tone = if starting { 0.004 } else { 0.001 };
+        step(&mut self.shrill, to.shrill, tone);
+        step(&mut self.thin, to.thin, tone);
     }
 }
 
@@ -274,6 +426,8 @@ struct Spectrum {
     window: Vec<f32>,
     samples: VecDeque<f32>,
     fresh: usize,
+    /// Until the window is full for the first time
+    missing: usize,
     work: Vec<f32>,
     bins: Vec<Complex32>,
     scratch: Vec<Complex32>,
@@ -286,6 +440,7 @@ impl Spectrum {
             window: (0..size).map(|i| (0.5 - 0.5 * (TAU * i as f32 / size as f32).cos()) * 2.0 / size as f32).collect(),
             samples: VecDeque::from(vec![0.0; size]),
             fresh: 0,
+            missing: size,
             work: fft.make_input_vec(),
             bins: fft.make_output_vec(),
             scratch: fft.make_scratch_vec(),
@@ -297,6 +452,7 @@ impl Spectrum {
         self.samples.pop_front();
         self.samples.push_back(sample);
         self.fresh += 1;
+        self.missing = self.missing.saturating_sub(1);
     }
 
     fn take(&mut self) -> Option<&[Complex32]> {
@@ -330,9 +486,16 @@ pub struct Observer {
     /// Of the last second of the sentence
     short: Bands,
     short_spectra: f32,
-    pub whisper: f32,
-    /// Whether the sentence is much quieter than usual, 0 to 1. Told by the leveler
-    pub quieter: f32,
+    whisper: f32,
+    /// Whether the voice is much quieter than usual, 0 to 1. Told by the leveler
+    quieter: f32,
+    /// Whether the model takes more of the voice than usual, because of the two above. Changes slowly
+    fragile: f32,
+    /// What was found ahead, as far as it says enough
+    ahead: Option<Memory>,
+    /// Of the newest frame, when it has a voice
+    newest: Option<f32>,
+    newest_power: f32,
     sharp: Band,
     vowels: Band,
 }
@@ -341,9 +504,19 @@ impl Observer {
     pub fn new() -> Self {
         let recording = RECORDING.load(Relaxed);
         let known = KNOWN.lock().unwrap_or_else(|e| e.into_inner()).take();
+        let mut observer = Self::blank(recording);
+        if let Some((_, memory)) = known.filter(|known| known.0 == recording) {
+            observer.memory = memory;
+        }
+        observer.ahead = around(recording).filter(Memory::says_enough);
+        observer
+    }
+
+    /// Knows nothing yet.
+    fn blank(recording: u32) -> Self {
         Self {
             recording,
-            memory: known.filter(|known| known.0 == recording).map(|known| known.1).unwrap_or_default(),
+            memory: Memory::default(),
             strength: 1.0,
             spectrum: Spectrum::new(WINDOW),
             hum: Spectrum::new(HUM_WINDOW),
@@ -359,6 +532,10 @@ impl Observer {
             short_spectra: 0.0,
             whisper: 0.0,
             quieter: 0.0,
+            fragile: 0.0,
+            ahead: None,
+            newest: None,
+            newest_power: 0.0,
             sharp: Band::pass(3300.0, 0.9),
             vowels: Band::pass(700.0, 0.6),
         }
@@ -397,11 +574,37 @@ impl Observer {
 
     /// Ends a frame. Returns how sharp the voice is in it, 0 to 1. `reliable` = the model is at work.
     pub fn end_frame(&mut self, reliable: bool, music: f32) -> f32 {
+        let sharp = self.listen(reliable);
+        self.memory.age = self.memory.age.saturating_add(1);
+        if self.frames % DECIDE_FRAMES == 0 {
+            self.ahead = around(self.recording).filter(Memory::says_enough);
+            self.decide(music);
+            let known = (self.recording, self.memory.clone());
+            *KNOWN.lock().unwrap_or_else(|e| e.into_inner()) = Some(known);
+        }
+        self.fragile += (self.whisper.max(self.quieter) - self.fragile).clamp(-WHISPER_STEP, WHISPER_STEP);
+        let Memory { now, plan, age, .. } = &mut self.memory;
+        now.approach(plan, *age < START_FRAMES);
+        sharp
+    }
+
+    /// By how much the model has made the voice quieter.
+    pub fn loss_db(&self) -> f32 {
+        (VOICE_LOSS + WHISPER_LOSS * self.fragile) * self.memory.now.noise_db
+    }
+
+    pub fn usual_db(&self) -> Option<f32> {
+        self.ahead.as_ref().unwrap_or(&self.memory).usual_db()
+    }
+
+    /// Measures a frame and returns how sharp the voice is in it.
+    fn listen(&mut self, reliable: bool) -> f32 {
         let recording = RECORDING.load(Relaxed);
         if recording != self.recording {
             let now = self.memory.now;
             self.recording = recording;
             self.memory = Memory { now, ..Memory::default() };
+            self.ahead = None;
             self.loudest = 0.0;
             self.loudest_spectrum = 0.0;
             self.whisper = 0.0;
@@ -412,14 +615,10 @@ impl Observer {
         self.frames = self.frames.wrapping_add(1);
         if reliable {
             self.measure(voice, rest, sides);
+        } else {
+            self.newest = None;
         }
-        if self.frames % DECIDE_FRAMES == 0 {
-            self.decide(music);
-            let known = (self.recording, self.memory.clone());
-            *KNOWN.lock().unwrap_or_else(|e| e.into_inner()) = Some(known);
-        }
-        let Memory { now, plan, .. } = &mut self.memory;
-        now.approach(plan);
+        self.newest_power = voice;
         // "s" and "sh" have no vowel in them and hurt less than they help
         let hiss = ramp(db(vowels) - db(voice), -18.0, -12.0);
         ramp(db(sharp) - db(vowels), -12.0, -3.0) * (0.4 + 0.6 * hiss)
@@ -437,19 +636,21 @@ impl Observer {
         if self.pause == SENTENCE_FRAMES {
             self.short_spectra = 0.0;
         }
+        self.newest = (faint && speaking).then(|| db(voice));
         let memory = &mut self.memory;
         memory.silent = if speaking { 0 } else { memory.silent.saturating_add(1) };
         if speaking && heard {
             memory.speech += 1.0;
+            memory.voices.add(db(voice), USUAL_KEEP);
             let share = 1.0 / memory.speech.min(1000.0);
             memory.voice += (voice - memory.voice) * share;
             memory.sides += (sides - memory.sides) * share;
         }
         // Digital silence says nothing about the noise in the rest of the recording
         if rest + voice > 1e-10 {
-            memory.rest.add(db(rest));
+            memory.rest.add(db(rest), Levels::KEEP);
             if self.pause >= PAUSE_FRAMES {
-                memory.noise.add(db(rest));
+                memory.noise.add(db(rest), Levels::KEEP);
             }
         }
         if self.frames as usize % HOP_FRAMES == 0 && speaking && faint {
@@ -465,7 +666,7 @@ impl Observer {
                 self.short.mix(&bands, 1.0 / self.short_spectra.min(SHORT_SPECTRA));
             }
         }
-        if self.hum.fresh >= HUM_HOP {
+        if self.hum.fresh >= HUM_HOP && self.hum.missing == 0 {
             if let Some(bins) = self.hum.take() {
                 let levels = bins[..HUM_BINS].iter().map(|b| db(b.norm_sqr()));
                 let step = if memory.hum_spectra < HUM_WARM_UP { 4.0 } else { 1.5 };
@@ -483,15 +684,15 @@ impl Observer {
 
     fn decide(&mut self, music: f32) {
         let strength = self.strength;
-        let memory = &mut self.memory;
+        // What is ahead counts more than what has been heard
+        let memory = self.ahead.as_ref().unwrap_or(&self.memory);
         let bands = &memory.bands;
         let seconds = memory.speech / 100.0;
         // Until enough of a sentence is known, it is taken for what the one before was
         if self.short_spectra >= 25.0 {
             self.whisper = ramp(db(self.short.breath) - db(self.short.middle), WHISPER_FROM_DB, WHISPER_TO_DB);
         }
-        let careful = self.whisper.max(self.quieter);
-        let old = memory.plan;
+        let old = self.memory.plan;
         let mut plan = Plan { mains: old.mains, ..Plan::default() };
 
         // Noise
@@ -510,16 +711,18 @@ impl Observer {
             0.0
         };
         let mut most = NOISE_MOST_DB * strength;
-        most -= (most - NOISE_CAREFUL_DB).max(0.0) * careful;
+        // Only for a recording that is a whisper as a whole: the background must not come back with every whisper
+        let whispered = ramp(db(bands.breath) - db(bands.middle), WHISPER_FROM_DB, WHISPER_TO_DB);
+        most -= (most - NOISE_CAREFUL_DB).max(0.0) * whispered;
         if seconds < FIRST_SECONDS {
             most = most.min(NOISE_CAREFUL_DB);
         }
-        if memory.silent > 800 {
+        if self.memory.silent > 800 {
             most -= (most - MUSIC_DB).max(0.0) * ramp(music, 0.8, 1.0);
         }
         plan.noise_db = (wanted * strength).min(most);
         // A change that nobody would notice is not worth a change
-        if (plan.noise_db - old.noise_db).abs() < 1.0 && (plan.noise_db > 0.0) == (old.noise_db > 0.0) {
+        if (plan.noise_db - old.noise_db).abs() < NOISE_CHANGE_DB && (plan.noise_db > 0.0) == (old.noise_db > 0.0) {
             plan.noise_db = old.noise_db;
         }
         // A voice on one side must not move to the middle
@@ -546,14 +749,13 @@ impl Observer {
         // The sound of the voice
         if seconds >= FIRST_SECONDS {
             let sure = (0.6 + 0.4 * ramp(seconds, FIRST_SECONDS, SURE_SECONDS)) * strength;
-            let voiced = (1.0 - self.whisper) * (1.0 - ramp(db(bands.breath) - db(bands.middle), -12.0, -9.0));
+            let voiced = (1.0 - self.fragile) * (1.0 - ramp(db(bands.breath) - db(bands.middle), -12.0, -9.0));
             let sharp = db(bands.sharp) - db(bands.vowels);
             let thin = db(bands.low) - db(bands.middle);
             let wide = |on: bool| if on { 1.0 } else { 0.0 };
             plan.shrill = ramp(sharp, -6.0 - wide(old.shrill > 0.0), -1.0) * voiced * sure;
             plan.thin = ramp(thin, -11.0 + wide(old.thin > 0.0), -15.0) * voiced * sure;
         }
-        memory.plan = plan;
         #[cfg(feature = "trace")]
         eprintln!(
             "{:6.1}s mowa {seconds:5.1} glos {voice_db:5.1} halas {noise_db:5.1} szept {:.2}/{:.2} EC {:5.1} ostro {:5.1} dol {:5.1} boki {:5.1} muz {music:.2} plan {plan:.2?}",
@@ -565,11 +767,12 @@ impl Observer {
             db(memory.bands.low) - db(memory.bands.middle),
             db(memory.sides) - voice_db,
         );
+        self.memory.plan = plan;
     }
 
     /// Whether anything is known yet
     pub fn is_listening(&self) -> bool {
-        self.memory.speech < 100.0 * FIRST_SECONDS
+        self.ahead.as_ref().unwrap_or(&self.memory).speech < 100.0 * FIRST_SECONDS
     }
 }
 
@@ -646,6 +849,11 @@ pub struct Shares {
 }
 
 impl Shares {
+    #[cfg(feature = "trace")]
+    pub fn trace(&self) -> f32 {
+        20.0 * (1.0 + self.sharp).log10()
+    }
+
     /// `sharp` = how sharp the voice is right now
     pub fn new(plan: &Plan, sharp: f32) -> Self {
         let share = |db: f32| 10f32.powf(db / 20.0) - 1.0;
@@ -725,5 +933,98 @@ impl Sharpness {
         let ahead = self.waiting.iter().take(2).copied().fold(0.0, f32::max);
         self.now = ahead.max(self.now - SHARP_BACK);
         self.now
+    }
+}
+
+/// Keeps the loudness of the voice even without anybody noticing: it stays where it is during normal speech, and
+/// changes only for a voice that is clearly quieter or louder than usual for a while.
+pub struct Steady {
+    lookahead: usize,
+    /// Level of the last frames with a voice
+    voices: VecDeque<f32>,
+    /// Power of the newest frames. The first one is about to leave.
+    powers: VecDeque<f32>,
+    /// Frames since the newest one with a voice
+    silent: u32,
+    /// What is aimed at
+    target_db: f32,
+    gain_db: f32,
+    /// By how much a shout is turned down
+    shout_db: f32,
+    pub level_db: f32,
+}
+
+impl Steady {
+    pub fn new(lookahead: usize) -> Self {
+        Self {
+            lookahead,
+            voices: VecDeque::new(),
+            powers: VecDeque::from(vec![0.0; lookahead]),
+            silent: u32::MAX,
+            target_db: 0.0,
+            gain_db: 0.0,
+            shout_db: 0.0,
+            level_db: -99.0,
+        }
+    }
+
+    /// Takes the newest frame, and returns the gain in dB for the one that is about to leave.
+    pub fn next(&mut self, observer: &mut Observer) -> f32 {
+        self.powers.push_back(observer.newest_power);
+        self.powers.pop_front();
+        self.silent = self.silent.saturating_add(1);
+        if let Some(level) = observer.newest {
+            self.silent = 0;
+            self.voices.push_back(level);
+            if self.voices.len() > LEVEL_FRAMES {
+                self.voices.pop_front();
+            }
+        }
+        let usual = observer.usual_db();
+        if let (Some(usual), true, 0) = (usual, self.voices.len() >= LEVEL_LEAST_FRAMES, self.silent) {
+            self.level_db = self.level(LEVEL_FRAMES);
+            let missing = |level: f32| usual.clamp(USUAL_LEAST_DB, USUAL_MOST_DB) - level;
+            let (long, short) = (missing(self.level_db), missing(self.level(LEVEL_NEWEST_FRAMES)));
+            observer.quieter = ramp(usual - self.level_db, 6.0, 10.0);
+            // Nothing within `RANGE_DB`, everything from twice that on
+            let change = if long > 0.0 {
+                let missing = long.min(short);
+                missing.min(2.0 * (missing - RANGE_DB)).clamp(0.0, BOOST_DB)
+            } else {
+                (long.max(short) + RANGE_DB).clamp(-CUT_DB, 0.0)
+            };
+            let change = (change * observer.strength()).clamp(-CUT_DB, BOOST_DB);
+            if (change - self.target_db).abs() > GAIN_CHANGE_DB || (change == 0.0 && self.target_db.abs() < 1.0) {
+                self.target_db = change;
+            }
+        } else if self.silent > GAIN_HOLD_FRAMES {
+            self.target_db = 0.0;
+        }
+        let pause = self.silent as usize > self.lookahead;
+        let (down, up) = if pause { (GAIN_PAUSE_DB, GAIN_PAUSE_DB) } else { (GAIN_DOWN_DB, GAIN_UP_DB) };
+        // Twice as fast must not wave twice as fast
+        let slower = guard::speed().max(1.0);
+        self.gain_db += (self.target_db - self.gain_db).clamp(-down / slower, up / slower);
+
+        let mut shout: f32 = 0.0;
+        if let Some(usual) = usual {
+            let most = usual.clamp(USUAL_LEAST_DB, USUAL_MOST_DB) + SHOUT_DB / observer.strength().sqrt();
+            for start in (0..SHOUT_AHEAD_FRAMES).step_by(SHOUT_FRAMES / 2) {
+                let power = self.powers.range(start..start + SHOUT_FRAMES).sum::<f32>() / SHOUT_FRAMES as f32;
+                shout = shout.max(db(power) + self.gain_db - most);
+            }
+        }
+        let shout = shout.min(CUT_DB + self.gain_db.min(0.0));
+        self.shout_db += (shout.max(0.0) - self.shout_db).clamp(-SHOUT_BACK_DB, SHOUT_DOWN_DB);
+        self.gain_db - self.shout_db
+    }
+
+    /// The level of the newest `frames` with a voice
+    fn level(&self, frames: usize) -> f32 {
+        let mut sorted: Vec<f32> = self.voices.iter().rev().take(frames).copied().collect();
+        let loudest = sorted.iter().copied().fold(f32::MIN, f32::max);
+        sorted.retain(|&level| level > loudest - VOICE_RANGE_DB);
+        let at = (sorted.len() as f32 * USUAL_SHARE) as usize;
+        *sorted.select_nth_unstable_by(at, f32::total_cmp).1
     }
 }

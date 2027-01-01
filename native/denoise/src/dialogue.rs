@@ -8,7 +8,7 @@
 
 use std::collections::VecDeque;
 
-use crate::auto::{self, Observer, Sharpness, Shares, Tone};
+use crate::auto::{self, Observer, Sharpness, Shares, Steady, Tone};
 use crate::engine::{Engine, FRAME, LATENCY, SAMPLE_RATE};
 
 /// The sound waits this long, so that the leveler knows how loud a sentence is before it starts.
@@ -16,7 +16,7 @@ const LOOKAHEAD_FRAMES: usize = 60;
 pub const DIALOGUE_LATENCY: usize = LATENCY + LOOKAHEAD_FRAMES * FRAME;
 
 /// The model is asked for (almost) nothing but the voice. How much of the rest stays is decided here.
-const VOICE_ONLY_DB: f32 = 60.0;
+pub const VOICE_ONLY_DB: f32 = 60.0;
 /// The most that music is turned down while it is protected.
 const MUSIC_LIMIT_DB: f32 = 3.0;
 /// The amounts never change faster than this per frame.
@@ -66,21 +66,6 @@ const GAIN_STEP_SHOUT_DB: f32 = 1.0;
 const HOLD_FRAMES: u32 = 100;
 const GAIN_STEP_BACK_DB: f32 = 0.1;
 
-/// On its own it aims at the usual loudness of the speaker, unless that is outside this range,
-const USUAL_LEAST_DB: f32 = -24.0;
-const USUAL_MOST_DB: f32 = -13.0;
-/// and leaves sentences alone that differ less than this.
-const AUTO_RANGE_DB: f32 = 3.0;
-const AUTO_BOOST_DB: f32 = 12.0;
-const AUTO_CUT_DB: f32 = 6.0;
-/// The usual loudness is the mean of this many frames of speech (20 s), and is not relied on before it has the first.
-const USUAL_FRAMES: f32 = 2000.0;
-const USUAL_FIRST_FRAMES: f32 = 50.0;
-const QUIETER_DB: f32 = 6.0;
-/// The model takes some of the voice away together with the noise: 1.4 dB of it at a limit of 12 dB.
-const VOICE_LOSS: f32 = 0.12;
-/// Of a whisper it takes more, 2 to 3.5 dB at 6 dB.
-const WHISPER_LOSS: f32 = 0.3;
 /// What the user is told stays true for this long at least.
 const SHOWN_FRAMES: u32 = 300;
 
@@ -143,6 +128,7 @@ pub struct Dialogue {
 /// What takes part only while the plugin decides by itself
 struct Auto {
     observer: Observer,
+    steady: Steady,
     sharpness: Sharpness,
     /// By channel of the model
     tones: Vec<Tone>,
@@ -155,6 +141,7 @@ impl Auto {
     fn new(channels: usize) -> Self {
         Self {
             observer: Observer::new(),
+            steady: Steady::new(LOOKAHEAD_FRAMES),
             sharpness: Sharpness::new(LOOKAHEAD_FRAMES),
             tones: (0..channels).map(|_| Tone::new()).collect(),
             shares: Default::default(),
@@ -292,7 +279,7 @@ impl Dialogue {
             None => target,
             Some(now) => now + (target - now).clamp(-AMOUNT_STEP_DB, AMOUNT_STEP_DB),
         };
-        let level_db = self.leveler.next_gain(Leveling::Fixed(leveling));
+        let level_db = self.leveler.next_gain(leveling);
         if self.leveler.quiet == 0 {
             self.room = (self.room + 1.0 / ROOM_FRAMES).min(1.0);
         } else if self.leveler.quiet > ROOM_HOLD_FRAMES {
@@ -312,33 +299,24 @@ impl Dialogue {
     fn next_auto_frame(&mut self) {
         let Some(auto) = &mut self.auto else { return };
         let sharp = auto.observer.end_frame(self.engine.is_at_work(), self.engine.music());
-        let strength = auto.observer.strength();
-        let memory = &mut auto.observer.memory;
-        let level_db = self.leveler.next_gain(Leveling::Auto { strength, usual: &mut memory.usual });
-        if let (Some(level), true) = (self.leveler.level_db, memory.usual.1 >= USUAL_FIRST_FRAMES) {
-            auto.observer.quieter = ((memory.usual.0 - level - QUIETER_DB) / 4.0).clamp(0.0, 1.0);
-        }
-        let plan = memory.now;
-        let loss_db = (VOICE_LOSS + WHISPER_LOSS * auto.observer.whisper.max(auto.observer.quieter)) * plan.noise_db;
+        let level_db = auto.steady.next(&mut auto.observer);
+        let loss_db = auto.observer.loss_db();
+        let plan = auto.observer.memory.now;
         for tone in &mut auto.tones {
             tone.set_mains(plan.mains);
         }
         auto.shares = (auto.shares.1, Shares::new(&plan, auto.sharpness.next(sharp)));
         auto.show(level_db);
+        #[cfg(feature = "trace")]
+        eprintln!("G {level_db:.2} {loss_db:.2} {:.2} {:.3} {:.2} {:.2} {:.2} {:.2}", plan.noise_db, auto.shares.1.trace(), plan.shrill, plan.thin, auto.steady.level_db, auto.observer.usual_db().unwrap_or(-99.0));
         self.background = (self.background.1, gain(-plan.noise_db));
         self.side_gain = (self.side_gain.1, gain(-plan.sides_db));
         self.level_gain = (self.level_gain.1, gain(level_db + loss_db));
         // Where the amounts start when the user takes over again
         (self.limit_db, self.sides_db) = (Some(plan.noise_db), Some(plan.sides_db));
+        self.leveler.next_gain(0.0);
+        self.leveler.gain_db = level_db;
     }
-}
-
-/// How the leveler knows what to aim at
-enum Leveling<'a> {
-    /// The share of the distance to `TARGET_DB` that it covers
-    Fixed(f32),
-    /// The usual loudness of the speaker, as far as it is known. Good recordings keep theirs.
-    Auto { strength: f32, usual: &'a mut (f32, f32) },
 }
 
 /// Measures the voice and says how much louder or quieter it should be.
@@ -392,7 +370,7 @@ impl Leveler {
     }
 
     /// Ends a frame and returns the gain in dB.
-    fn next_gain(&mut self, leveling: Leveling) -> f32 {
+    fn next_gain(&mut self, leveling: f32) -> f32 {
         if self.samples > 0 {
             self.measure(self.power / self.samples as f32, self.mix / self.samples as f32);
             (self.power, self.mix, self.samples) = (0.0, 0.0, 0);
@@ -408,43 +386,22 @@ impl Leveler {
         }
         self.quiet = if self.speech_left > 0 { 0 } else { self.quiet.saturating_add(1) };
         self.speech_left = self.speech_left.saturating_sub(1);
-        if matches!(leveling, Leveling::Fixed(share) if share <= 0.0) {
+        if leveling <= 0.0 {
             self.move_gain(0.0, GAIN_STEP_PAUSE_DB, GAIN_STEP_PAUSE_DB);
             return self.gain_db;
         }
         match self.level_db {
-            Some(level) if self.silent == 0 && !matches!(&leveling, Leveling::Auto { usual, .. } if usual.1 == 0.0 && self.quiet > 0) => {
-                let (target, loudest) = match leveling {
-                    Leveling::Fixed(share) => {
-                        // 9 dB at 0.5, 14 dB at 0.85
-                        let max_boost = (9.0 + (share - 0.5) * 5.0 / 0.35).max(0.0);
-                        (((TARGET_DB - level) * share).clamp(-MAX_CUT_DB, max_boost), TARGET_DB + SHOUT_DB)
-                    }
-                    Leveling::Auto { strength, usual } => {
-                        if speaking && self.quiet == 0 && self.age > UNSURE_FRAMES {
-                            usual.1 += 1.0;
-                            // Whispered sentences say little about how somebody usually talks
-                            let weight = if level < usual.0 - QUIETER_DB { 0.2 } else { 1.0 };
-                            usual.0 += (level - usual.0) * weight / usual.1.min(USUAL_FRAMES);
-                        }
-                        let known = usual.1 >= USUAL_FIRST_FRAMES;
-                        let aim = if known { usual.0 } else { level }.clamp(USUAL_LEAST_DB, USUAL_MOST_DB);
-                        // Nothing up to `AUTO_RANGE_DB`, everything from twice that on
-                        let missing = aim - level;
-                        let boost = missing.min(2.0 * (missing - AUTO_RANGE_DB));
-                        let boost = (boost * strength).clamp(0.0, AUTO_BOOST_DB);
-                        let cut = ((level - aim - AUTO_RANGE_DB) * strength).clamp(0.0, AUTO_CUT_DB);
-                        // 10, 8 or 7 dB above the usual loudness
-                        (boost - cut, aim + 6.0 + 2.0 / strength)
-                    }
-                };
+            Some(level) if self.silent == 0 => {
+                // 9 dB at 0.5, 14 dB at 0.85
+                let max_boost = (9.0 + (leveling - 0.5) * 5.0 / 0.35).max(0.0);
+                let target = ((TARGET_DB - level) * leveling).clamp(-MAX_CUT_DB, max_boost);
                 if !speaking {
                     self.move_gain(target, GAIN_STEP_PAUSE_DB, GAIN_STEP_PAUSE_DB);
                 } else if self.age + 3 > LOOKAHEAD_FRAMES {
                     self.move_gain(target, GAIN_STEP_DOWN_DB, GAIN_STEP_UP_DB);
                 } // else the end of the sentence before is leaving, and its gain stays
                 let shout = self.frames.range(now..now + SHOUT_FRAMES).map(|frame| frame.0).sum::<f32>();
-                let most = (loudest - decibels(shout / SHOUT_FRAMES as f32)).max(-MAX_CUT_DB);
+                let most = (TARGET_DB + SHOUT_DB - decibels(shout / SHOUT_FRAMES as f32)).max(-MAX_CUT_DB);
                 if self.gain_db > most {
                     self.move_gain(most, GAIN_STEP_SHOUT_DB, 0.0);
                 }

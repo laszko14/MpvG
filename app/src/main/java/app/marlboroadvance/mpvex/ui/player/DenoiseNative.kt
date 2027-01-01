@@ -7,6 +7,7 @@ import app.marlboroadvance.mpvex.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
+import java.nio.ByteBuffer
 
 /**
  * DeepFilterNet3 (sources: `native/denoise`). mpv loads the same library as a plugin of its `ladspa` filter. Both
@@ -77,6 +78,20 @@ object DenoiseNative {
     if (inUse) startAutoOver()
   }
 
+  /** Tells Auto which time plays now, in seconds, so that it knows which of the parts from [scan] are near. */
+  fun setPlayPosition(seconds: Double) {
+    if (inUse) setPosition(seconds)
+  }
+
+  /**
+   * Lets Auto listen to a part of the film that plays at [at] seconds: [sound] = direct buffer of 48 kHz stereo floats.
+   * Takes up to a few seconds.
+   */
+  fun scan(
+    at: Double,
+    sound: ByteBuffer,
+  ): Boolean = inUse && scanAuto(at, sound, sound.limit() / (2 * Float.SIZE_BYTES))
+
   /** What Auto is doing right now: bits as in [AutoFix], or [AUTO_LISTENING] while it does not know the voice yet. */
   fun autoDoes(): Int = if (inUse) autoState() else AUTO_LISTENING
 
@@ -95,6 +110,14 @@ object DenoiseNative {
   private external fun startAutoOver()
 
   private external fun autoState(): Int
+
+  private external fun setPosition(seconds: Double)
+
+  private external fun scanAuto(
+    at: Double,
+    sound: ByteBuffer,
+    samples: Int,
+  ): Boolean
 
   private external fun currentLoad(): Double
 
